@@ -2,7 +2,18 @@
 
 A desktop browser studio for planning a home. Start with household requirements, compare editable layouts, move walls, check furniture fit and explore the result in 3D.
 
-The design is approved and the workspace is scaffolded. The editor is still to be built. Open the [partition study](design/study.html) locally to try the design concept.
+The first runnable example covers two furnished bedrooms. Move the shared partition to see how clear areas change and where the bed or door needs more space. Full drawing tools and 3D are planned.
+
+## Run the bedroom study
+
+Use Node.js 24.22.3 and npm from the repository root.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by the dev server. Use the slider or arrow keys. At +300 mm the wall overlaps the second bed by 50 mm. At −200 mm the door falls 50 mm short of the study's side clearance. Restore original returns the rooms to 12.92 and 13.94 m². Changes are temporary.
 
 ## Repository map
 
@@ -21,6 +32,6 @@ The design is approved and the workspace is scaffolded. The editor is still to b
 
 ## Check the workspace
 
-Run `npm pkg get name --workspaces` from the repository root. It should list five private workspaces. The manifests currently have no external dependencies. The [decision brief](design/DECISION-BRIEF.md) describes how to reproduce the design experiments.
+Run `npm run check` for lint, strict type checking, tests and a production build. Use `npm test` for just the tests. The [decision brief](design/DECISION-BRIEF.md) describes how to reproduce the earlier design experiments.
 
 See [project scope](PROJECT.md), [product goals](PRODUCT.md), [domain terminology](CONTEXT.md) and [current progress](PROGRESS.md).

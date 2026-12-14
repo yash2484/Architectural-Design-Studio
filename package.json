@@ -1,5 +1,24 @@
 {
   "name": "architectural-design-studio",
   "private": true,
-  "workspaces": ["studio", "server", "packages/*"]
+  "type": "module",
+  "scripts": {
+    "dev": "vite studio",
+    "build": "vite build studio",
+    "lint": "biome lint packages studio server fixtures tests",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+  },
+  "workspaces": [
+    "studio",
+    "server",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.3"
+  }
 }
