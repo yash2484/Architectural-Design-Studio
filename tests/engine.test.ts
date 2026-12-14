@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { analyze, applyEdit, applyProposal } from "../packages/plan/engine.ts";
+import type { Plan, Wall } from "../packages/plan/model.ts";
+import { distance, project } from "../packages/plan/geometry.ts";
+import { topology } from "../packages/plan/topology.ts";
+
+function run(id: string, x: number, y: number, u: number, v: number): Wall {
+  return { id, start: { x, y }, end: { x: u, y: v }, thickness: 100 };
+}
+
+const shell: Plan = {
+  revision: 1,
+  level: { id: "ground", elevation: 0 },
+  walls: [run("n",0,0,6000,0),run("s",0,4000,6000,4000),run("w",0,0,0,4000),run("e",6000,0,6000,4000)],
+  rooms: [{ id: "a", name: "Study", anchor: { x: 800, y: 500 } }],
+  openings: [{ id: "window", kind: "window", host: "n", offset: 1700, width: 900 }],
+  items: [],
+};
+const split = { type: "createWall", wall: run("split",3000,0,3000,4000) } as const;
+
+test("the grid shortcut agrees with the general walk for uneven spacing and reversed runs", () => {
+  const walls = [...shell.walls,split.wall,run("row",6000,1750,0,1750),run("col",4670,4000,4670,0)]
+    .map((wall,i)=>({...wall,thickness:101+8*i}));
+  const grid = topology(walls);
+  // An isolated garden wall selects the general algorithm without changing the house.
+  const general = topology([...walls,run("garden",0,5000,2500,5000)]);
+  assert.deepEqual(grid.faces,general.faces);
+  assert.deepEqual(grid.segments,general.segments.slice(0,-1));
+  assert.deepEqual(grid.junctions,general.junctions.slice(0,-2));
+  assert.equal(grid.grossAreaMm2,general.grossAreaMm2);
+});
+
+test("reject malformed serialized plans before geometry processing", () => {
+  const badPlans = [
+    {...shell,items:[{id:"bed",footprint:[0,0]}]},
+    {...shell,openings:shell.openings.map(o=>({...o,kind:"unknown"}))},
+    {...shell,rooms:shell.rooms.map(room=>({...room,locked:"false"}))},
+    {...shell,walls:shell.walls.map(w=>({...w,id:17}))},
+    {...shell,level:{id:"",elevation:0}},
+  ];
+  for (const data of badPlans) assert.throws(()=>analyze(JSON.parse(JSON.stringify(data))));
+});
+
+test("a split keeps the anchored room, host identity and net areas", () => {
+  const plan = applyEdit(shell, split, 1);
+  const view = analyze(plan);
+  assert.equal(view.faces.length,2);
+  assert.equal(view.faces.find(f => f.room?.id === "a")?.areaMm2,11310000);
+  assert.equal(view.segments.length,7);
+  assert.deepEqual(view.cuts.get("window"),[1700,-50,900,100]);
+  assert.equal(view.grossAreaMm2,25010000);
+  assert.equal(shell.walls.length,4);
+  const merged = applyEdit(plan,{type:"deleteWall",id:"split"},2);
+  assert.equal(analyze(merged).faces[0]?.areaMm2,23010000);
+});
+
+test("perpendicular endpoints follow an exterior move while the window keeps its offset", () => {
+  const moved = applyEdit(shell,{type:"moveWall",id:"n",delta:-500},1);
+  assert.equal(analyze(moved).faces[0]?.areaMm2,25960000);
+  assert.deepEqual(analyze(moved).cuts.get("window"),[1700,-550,900,100]);
+});
+
+test("reject stale edits, host loss, junction through window and indirect lock changes", () => {
+  assert.throws(()=>applyEdit(shell,split,0),/revision/);
+  assert.throws(()=>applyEdit(shell,{type:"deleteWall",id:"n"},1),/host/);
+  assert.throws(()=>applyEdit(shell,{...split,wall:run("t",2000,0,2000,4000)},1),/opening/i);
+  const move = {type:"moveWall",id:"n",delta:100} as const;
+  for (const key of ["rooms","openings","walls"] as const) {
+    const plan = {...shell,[key]:shell[key].map(e=>({...e,locked:e.id!=="n"}))};
+    assert.throws(()=>applyEdit(plan,move,1),/locked/i);
+  }
+});
+
+test("projection clamps to a reversed run and an opening measures from the directed start", () => {
+  const reverse = run("n",6000,0,0,0);
+  const plan = {...shell,walls:[reverse,...shell.walls.slice(1)]};
+  assert.deepEqual(project({x:200,y:400},reverse), {x:200,y:0});
+  assert.equal(distance({x:-300,y:400},project({x:-300,y:400},reverse)),500);
+  assert.deepEqual(analyze(plan).cuts.get("window"),[3400,-50,900,100]);
+});
+
+test("a named merge requires resolving the second identity, then preserves the first", () => {
+  const divided = applyEdit(shell,split,1);
+  const named = applyEdit(divided,{type:"assignRoom",room:{id:"b",name:"Office",anchor:{x:4500,y:500}}},2);
+  const merge = {type:"deleteWall",id:"split"} as const;
+  assert.throws(()=>applyEdit(named,merge,3),/identity/);
+  const combined = applyProposal(named,[{type:"unassignRoom",id:"b"},merge],3);
+  assert.equal(combined.revision,4);
+  assert.equal(analyze(combined).faces[0]?.room?.id,"a");
+  assert.equal(named.rooms.length,2);
+  const resolved = applyEdit(named,{type:"unassignRoom",id:"b"},3);
+  assert.equal(analyze(applyEdit(resolved,merge,4)).faces[0]?.room?.id,"a");
+});
+
+test("a proposal cannot unlock geometry or leave behind a partial edit", () => {
+  const locked = applyEdit(shell,{type:"lock",id:"a",locked:true},1);
+  assert.throws(()=>applyProposal(locked,[{type:"lock",id:"a",locked:false},split],2),/lock/i);
+  assert.throws(()=>applyProposal(shell,[split,{type:"deleteWall",id:"n"}],1),/host/);
+  assert.equal(shell.walls.length,4);
+  assert.equal(shell.revision,1);
+});
+
+test("an opening cannot overlap a neighbor, cross a corner or duplicate an ID", () => {
+  const insert = (offset:number,id="door")=>applyEdit(shell,{
+    type:"createOpening", opening:{kind:"door",id,host:"n",offset,width:900},
+  },1);
+  assert.throws(()=>insert(2500),/opening/i);
+  assert.throws(()=>insert(5051),/opening/i);
+  assert.throws(()=>insert(3000,"a"),/duplicate/);
+  const plan = insert(3000);
+  assert.equal(analyze(plan).cuts.size,2);
+  assert.deepEqual(applyEdit(plan,{type:"deleteOpening",id:"door"},2).openings,shell.openings);
+});
+
+test("a move cannot jump over a window, even with a valid final position", () => {
+  const divided = applyEdit(shell,split,1);
+  assert.throws(()=>applyEdit(divided,{type:"moveWall",id:"split",delta:-1800},2),/opening/);
+});
+
+test("an explicit unlock permits edits again", () => {
+  const locked = applyEdit(shell,{type:"lock",id:"a",locked:true},1);
+  assert.throws(()=>applyEdit(locked,split,2),/locked/);
+  const unlocked = applyEdit(locked,{type:"lock",id:"a",locked:false},2);
+  assert.equal(analyze(applyEdit(unlocked,split,3)).faces.length,2);
+});
+
+test("a partition cannot jump past another parallel wall", () => {
+  const divided = applyEdit(shell,split,1);
+  const three = applyEdit(divided,{type:"createWall", wall:run("next",4500,0,4500,4000)},2);
+  assert.throws(()=>applyEdit(three,{type:"moveWall",id:"split",delta:2000},3),/parallel/);
+});
+
+test("room anchors belong strictly inside the finished surface", () => {
+  for (const x of [0,49,50,5950,6000]) {
+    const rooms = shell.rooms.map(room=>({...room,anchor:{x,y:500}}));
+    assert.throws(()=>analyze({...shell,rooms}),/anchor/);
+  }
+  const rooms = shell.rooms.map(room=>({...room,anchor:{x:51,y:500}}));
+  assert.equal(analyze({...shell,rooms}).faces[0]?.room?.id,"a");
+});
+
+test("thickening a partition removes equal floor strips from each side and respects room locks", () => {
+  const divided = applyEdit(shell,split,1);
+  const edit = {type:"setThickness",id:"split",thickness:200} as const;
+  const result = analyze(applyEdit(divided,edit,2));
+  assert.deepEqual(result.faces.map(face=>face.areaMm2),[2850*3900,2850*3900]);
+  const locked = applyEdit(divided,{type:"lock",id:"a",locked:true},2);
+  assert.throws(()=>applyEdit(locked,edit,3),/locked/);
+  assert.throws(()=>applyEdit(divided,{...edit,thickness:0},2));
+});
+
+test("construct an L from empty and measure the same inside and outside after winding reversal", () => {
+  const empty: Plan = {...shell,walls:[],rooms:[],openings:[],revision:0};
+  const boundary = [run("a",0,0,6000,0),run("b",6000,0,6000,2000),
+    run("c",6000,2000,3000,2000),run("d",3000,2000,3000,4000),
+    run("e",3000,4000,0,4000),run("f",0,4000,0,0)];
+  for (const walls of [boundary, boundary.map(w=>({...w,start:w.end,end:w.start})).reverse()]) {
+    const l = walls.reduce((p,wall)=>applyEdit(p,{type:"createWall",wall},p.revision),empty);
+    const view = analyze(l);
+    assert.equal(view.netAreaMm2,5900*3900-3000*2000);
+    assert.equal(view.grossAreaMm2,6100*4100-3000*2000);
+    assert.equal(view.faces[0]?.perimeterMm,19600);
+    const open = applyEdit(l,{type:"deleteWall",id:"c"},6);
+    assert.equal(analyze(open).faces.length,0);
+  }
+});

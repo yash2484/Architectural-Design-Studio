@@ -1,0 +1,11 @@
+# Single-level plan engine
+
+`Plan` is the input document. Store dimensions in integer millimetres. The origin is arbitrary, X increases to the right, and Y increases downwards. The DXF adapter reverses Y only at the drawing boundary. Each wall has a directed centerline. Its direction fixes the endpoint from which opening offsets are measured.
+
+Call `analyze(plan)` when loading a document. It returns junctions, atomic segments, enclosed faces, cutouts and visible wall rectangles. Derived measurements can include half millimetres for odd wall thicknesses. A window or door removes a section of visible wall but leaves its centerline connected for room detection. Net area excludes wall bands and thresholds. Gross area follows the exterior faces.
+
+Call `applyEdit(plan, edit, expectedRevision)` to get a new revision. A positive move pushes a vertical wall right or a horizontal wall down. Perpendicular wall ends follow their host. Opening offsets stay relative to the directed start. Explicit locks protect wall geometry, opening positions or room outlines. Validation failures throw and leave the previous document intact.
+
+Use `applyProposal(plan, edits, expectedRevision)` for an atomic group of edits. Only a direct edit can toggle a lock. A split keeps the name on the side containing the anchor. Other faces can stay unnamed. To merge two named rooms, unassign one identity and remove the partition in the same proposal. Moving a boundary onto an anchor requires resolving that anchor first.
+
+The [Willow House example](../../fixtures/willow.ts) demonstrates the conversion from measured geometry to a furnished plan and CAD linework. Run `npm run bench:plan` from the repository root to time edits to a synthetic floor with 196 internal partitions and four exterior walls. The benchmark covers the command and geometry work. Rendering and browser input latency require separate traces.
