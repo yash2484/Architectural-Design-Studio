@@ -1,0 +1,6 @@
+{
+  "name": "@studio/server",
+  "private": true,
+  "type": "module",
+  "description": "Optional service for interpreting design requests and enforcing provider budgets."
+}

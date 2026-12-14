@@ -1,0 +1,6 @@
+{
+  "name": "@studio/plan",
+  "private": true,
+  "type": "module",
+  "description": "Canonical spatial model, geometry, edit commands and validation."
+}

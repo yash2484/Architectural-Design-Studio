@@ -1,0 +1,30 @@
+# Architectural Design Studio
+
+The [approved direction](design/DECISION-BRIEF.md) starts with single-level whole-home design on desktop. The first useful journey runs from a household brief through a dimensioned layout, a furniture fit check and 3D inspection to a saved alternative and printable concept sheet.
+
+## First release
+
+Generate rectangular two- and three-bedroom concepts with one shared bathroom. Support manual orthogonal outlines including L shapes. Users can edit openings, lock boundaries, review suggested changes and undo an accepted change in one step. Keep projects local with a portable backup. Label exports as conceptual designs requiring professional review.
+
+Multi-floor plans follow the single-level baseline. Tablet editing, plan recognition and hosted collaboration are future scope.
+
+## Dependency boundaries
+
+Use one npm workspace repository so a change to the plan format and its consumers can be reviewed together. Keep the geometry package independent of the browser, network and storage. Both layout search and document loading validate plans through that package. The editor owns user interaction and local persistence. The server returns proposed intent and has no authority to commit a revision.
+
+The [delivery plan](design/DECISION-BRIEF.md#10-pstack-delivery-plan-and-evidence) defines the implementation sequence and acceptance checks. Create feature subdirectories as their first modules land.
+
+## Architecture decisions
+
+### 001 — Start with strict TypeScript and specialize by workload
+
+**Accepted 2026-12-14.** Use strict TypeScript for the initial editor, plan engine, document model, layout search and lightweight server. Sharing the same edit and validation rules across these components speeds up iteration and reduces the risk of conflicting measurements. Future subsystems can use other languages when the workload warrants it.
+
+We expect architectural intelligence to grow beyond interpreting prompts. A hybrid architecture is the likely direction. Introducing multiple toolchains now would add build, debugging and data exchange costs before we know which components benefit.
+
+| Candidate | When to revisit | Evidence to compare |
+| --- | --- | --- |
+| Python | When layout optimization, blueprint recognition, model training or dataset evaluation needs specialized tools. Start with an offline experiment before deciding whether to deploy a service. | Compare valid layout coverage, human preference, latency and cost on the same briefs. |
+| Rust via WebAssembly | When profiling identifies a persistent bottleneck in browser geometry, collision detection or mesh generation after algorithmic improvements. | Replay the same edits on representative hardware. Compare geometry correctness and end-to-end p95 latency, including data transfer and initialization. |
+
+Keep one authoritative plan validator. A future solver or AI subsystem returns proposals against a specific revision. At any language boundary, define units and identifiers in a versioned contract and use shared fixtures to verify that results agree. Record any migration as a follow-up decision with its measurements.

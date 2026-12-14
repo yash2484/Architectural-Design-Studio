@@ -1,0 +1,6 @@
+{
+  "name": "@studio/layout",
+  "private": true,
+  "type": "module",
+  "description": "Constraint-aware search and ranking of candidate floor plans."
+}

@@ -1,0 +1,6 @@
+{
+  "name": "@studio/editor",
+  "private": true,
+  "type": "module",
+  "description": "Desktop browser editor, plan and 3D views, local projects and export."
+}

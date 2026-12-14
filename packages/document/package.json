@@ -1,0 +1,6 @@
+{
+  "name": "@studio/document",
+  "private": true,
+  "type": "module",
+  "description": "Versioned project files, revision history and migrations."
+}
