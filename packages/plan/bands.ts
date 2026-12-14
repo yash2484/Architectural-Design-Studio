@@ -24,12 +24,13 @@ export function wallBands(plan: Plan) {
       : [at-half, lo, wall.thickness, hi-lo];
     let lo = run.min;
     let hi = run.max;
-    const spans: {id?:string;lo:number;hi:number}[] = plan.openings.filter(o => o.host === wall.id).map(o => {
+    const spans = plan.openings.filter(o => o.host === wall.id).map(o => {
       const a = start + sign * o.offset;
       const b = a + sign * o.width;
       return { id: o.id, lo: Math.min(a,b), hi: Math.max(a,b) };
     }).sort((a,b) => a.lo - b.lo);
-    const intersections = new Map<number,number>();
+    // Track each side independently. A through wall can change thickness at the join.
+    const joins = new Map<number, [number, number]>();
     for (const cross of runs) {
       if (cross.horizontal === horizontal || cross.at < run.min || cross.at > run.max ||
           at < cross.min || at > cross.max) continue;
@@ -40,29 +41,47 @@ export function wallBands(plan: Plan) {
       // Horizontal bands own X joins. At a T the through run owns the square.
       const continues = through(run,cross.at);
       const crossContinues = through(cross,at);
-      if (!horizontal && continues && crossContinues) {
-        intersections.set(cross.at,Math.max(radius,intersections.get(cross.at) ?? 0));
+      if (crossContinues && (!continues || !horizontal)) {
+        const sides = joins.get(cross.at) ?? [0,0];
+        if (cross.min < at) sides[0] = radius;
+        if (cross.max > at) sides[1] = radius;
+        joins.set(cross.at,sides);
         continue;
       }
-      const inset = continues ? 0 : !horizontal || crossContinues ? radius : -radius;
+      const inset = continues ? 0 : !horizontal ? radius : -radius;
       if (cross.at === run.min) lo = run.min + inset;
       if (cross.at === run.max) hi = run.max - inset;
     }
-    for (const [center,radius] of intersections) {
-      spans.push({lo:Math.max(run.min,center-radius),hi:Math.min(run.max,center+radius)});
-    }
-    if (intersections.size) spans.sort((a,b)=>a.lo-b.lo);
-    if (lo >= hi) throw new Error(`Wall ${wall.id} has no usable span`);
-    const pieces: Box[] = [];
+    let previous = Math.max(lo,run.min);
     for (const span of spans) {
-      if (span.lo < Math.max(lo,run.min) || span.hi > Math.min(hi,run.max)) {
+      if (span.lo < previous || span.hi > Math.min(hi,run.max)) {
         throw new Error(`Invalid or overlapping opening ${span.id}`);
       }
-      if (lo < span.lo) pieces.push(box(lo,span.lo));
-      if (span.id) cuts.set(span.id,box(span.lo,span.hi));
-      lo = span.hi;
+      cuts.set(span.id,box(span.lo,span.hi));
+      previous = span.hi;
     }
-    if (lo < hi) pieces.push(box(lo,hi));
+    const pieces: Box[] = [];
+    const stepped = [...joins.values()].some(([a,b])=>a!==b);
+    for (let side=0; side<(stepped ? 2 : 1); side++) {
+      const gaps: {lo:number;hi:number}[] = [...spans];
+      for (const [center,radii] of joins) {
+        const radius = radii[side === 0 ? 0 : 1];
+        gaps.push({lo:center-radius,hi:center+radius});
+      }
+      let cursor = lo;
+      const emit = (end:number) => {
+        if (end <= cursor) return;
+        const [x,y,w,h] = box(cursor,end);
+        if (!stepped) pieces.push([x,y,w,h]);
+        else if (horizontal) pieces.push([x,y+side*half,w,half]);
+        else pieces.push([x+side*half,y,half,h]);
+      };
+      for (const gap of gaps.sort((a,b)=>a.lo-b.lo)) {
+        emit(Math.min(hi,gap.lo));
+        cursor = Math.max(cursor,gap.hi);
+      }
+      emit(hi);
+    }
     solids.set(wall.id,pieces);
   }
   for (const opening of plan.openings) {

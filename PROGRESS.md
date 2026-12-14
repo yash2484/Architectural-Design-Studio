@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-15 — Phase 1 review corrections
+
+Independent code review **FAIL** at `2405848`. A stepped T double-counted 5,000 mm² and a stepped X omitted 10,000 mm² in the review fixtures. A numerical move or replacement could carry the Study label across its partition. Both defects escaped the earlier acceptance probes.
+
+Wall bands now subtract the occupied width on each side. Anchor checks cover numerical moves and replacement runs. Additional checks cover lock changes by ID reuse, zero moves, fully covered stubs and missing wall endpoints. All 63 local tests, lint, type checking and the production build passed. The 200-wall command measured 11.155 ms p50 and 25.711 ms p95 with five warm-ups and 30 samples on Node 24.22.3. Independent re-review is tracked in PR #3.
+
 ## 2026-12-15 — Phase 1, single-level geometry
 
 **Independent local PASS** for unit 02 at `5f379b9` against `6de0750`. A non-author verifier used a clean checkout on Windows, Node 24.22.3 and an i7-1265U. `npm ci` and `npm run check` passed, including 54 tests and the production build. The original branch had no general edit benchmark. `npm run bench:plan` measured 200 walls over five warm-ups and 30 edits at 8.509 ms p50 and 14.151 ms p95, below the 50 ms target.

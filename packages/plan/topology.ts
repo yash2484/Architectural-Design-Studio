@@ -237,6 +237,9 @@ function readRuns(walls: readonly Wall[]): Run[] {
     }
     if (seen.has(id)) throw new TopologyError("id", `Wall id ${id} is used more than once`, [id]);
     seen.add(id);
+    if (!start || !end || typeof start !== "object" || typeof end !== "object") {
+      throw new TopologyError("coordinate", `Wall ${id} needs two endpoints`, [id]);
+    }
     for (const value of [start.x, start.y, end.x, end.y]) {
       if (!Number.isInteger(value) || Math.abs(value) > COORDINATE_LIMIT_MM) {
         throw new TopologyError(

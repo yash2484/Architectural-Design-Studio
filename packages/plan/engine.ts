@@ -33,8 +33,8 @@ export function analyze(plan: Plan) {
   for (const {footprint: box} of plan.items) {
     if (box.length !== 4 || !box.every(Number.isSafeInteger) || box[2] <= 0 || box[3] <= 0) throw new Error("Invalid footprint");
   }
-  const bands = wallBands(plan);
   const graph = topology(plan.walls);
+  const bands = wallBands(plan);
   const faces = graph.faces.map(face => ({...face, room: undefined as Room | undefined}));
   for (const room of plan.rooms) {
     if (typeof room.name !== "string" || !room.name.trim()) throw new Error("Missing room name");
@@ -47,10 +47,23 @@ export function analyze(plan: Plan) {
   return {...graph, ...bands, faces, netAreaMm2: faces.reduce((a,f) => a + f.areaMm2,0)};
 }
 
+function checkAnchors(wall: Wall, target: number, rooms: readonly Room[]) {
+  const run = axis(wall);
+  for (const {anchor, id} of rooms) {
+    if (anchor[run.along] < run.min || anchor[run.along] > run.max) continue;
+    const position = anchor[run.across];
+    if (position >= Math.min(run.at,target) && position <= Math.max(run.at,target)) {
+      throw new Error(`Wall crosses the anchor of room ${id}`);
+    }
+  }
+}
+
 function move(plan: Plan, id: string, delta: number): readonly Wall[] {
   const wall = plan.walls.find(w => w.id === id);
   if (!wall || !Number.isSafeInteger(delta)) throw new Error("Invalid wall move");
+  if (delta === 0) return plan.walls;
   const run = axis(wall);
+  checkAnchors(wall,run.at+delta,plan.rooms);
   const shift = (p: Point) => ({...p, [run.across]: run.at + delta});
   return plan.walls.map(w => {
     if (w === wall) return {...w, start:shift(w.start), end:shift(w.end)};
@@ -132,6 +145,37 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   if (!edits.length || edits.some(edit=>edit.type === "lock")) throw new Error("Expected edits without lock changes");
   const next = {...edits.reduce(editPlan,plan),revision:plan.revision+1};
   const after = analyze(next);
+  if (edits.length > 1) {
+    const original = new Set([...plan.walls,...plan.openings,...plan.rooms].map(e=>e.id));
+    const locked = new Set([...plan.walls,...plan.openings,...plan.rooms].filter(e=>e.locked).map(e=>e.id));
+    for (const entity of [...next.walls,...next.openings,...next.rooms]) {
+      if (original.has(entity.id) && Boolean(entity.locked) !== locked.has(entity.id)) {
+        throw new Error(`Only a direct edit can change the lock on ${entity.id}`);
+      }
+    }
+    // A replaced partition can have a new ID and reversed drawing direction.
+    const removed = new Set(edits.filter(e=>e.type==="deleteWall").map(e=>e.id));
+    const added = new Set(edits.filter(e=>e.type==="createWall").map(e=>e.wall.id));
+    const retained = plan.rooms.filter(r=>next.rooms.some(n=>n.id===r.id));
+    const oldRuns = plan.walls.filter(w=>removed.has(w.id)).map(axis);
+    const newRuns = next.walls.filter(w=>added.has(w.id)).map(axis);
+    for (const {anchor,id} of retained) {
+      for (const along of ["x","y"] as const) {
+        const positions = (runs:typeof oldRuns) => new Set(runs.filter(r=>
+          r.along === along && r.min <= anchor[along] && anchor[along] <= r.max
+        ).map(r=>r.at));
+        const before = positions(oldRuns);
+        const after = positions(newRuns);
+        for (const at of before) if (after.delete(at)) before.delete(at);
+        const coordinate = along === "x" ? anchor.y : anchor.x;
+        const sides = (values:Set<number>) => new Set([...values].map(v=>Math.sign(v-coordinate)));
+        const from = sides(before), to = sides(after);
+        if ((from.has(-1) && to.has(1)) || (from.has(1) && to.has(-1))) {
+          throw new Error(`Replacement crosses the anchor of room ${id}`);
+        }
+      }
+    }
+  }
   if (![...plan.walls,...plan.openings,...plan.rooms].some(i=>i.locked)) return {plan:next, view:after};
   const before = analyze(plan);
   const check = (id:string, a:unknown, b:unknown) => {
