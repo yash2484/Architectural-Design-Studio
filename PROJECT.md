@@ -8,6 +8,18 @@ Generate rectangular two- and three-bedroom concepts with one shared bathroom. S
 
 Multi-floor plans follow the single-level baseline. Tablet editing, plan recognition and hosted collaboration are future scope.
 
+## CAD import and export
+
+The studio should support a two-way handoff with architectural drafting tools. Plan for this during geometry work. Keep model coordinates separate from screen coordinates, preserve real dimensions and orientation, and retain the transform between drawing origin and local plan origin. Ask for a known measurement when units are missing or ambiguous.
+
+Proposed sequence after the initial editor:
+
+1. Export a 1:1 2D DXF drawing with separate layers for walls, openings, furniture, labels and dimensions. Reopen it in a second CAD application and measure a known span and door width.
+2. Import DXF as a scaled, lockable reference. Preview layer selection and report unsupported or omitted entities. Verify alignment against a known point before committing.
+3. Let users convert selected linework into editable walls and openings. Preview uncertain matches and require confirmation. Test an import, edit and re-export with drawings from the target application.
+
+Confirm the target CAD software and required file versions before choosing a converter. Evaluate native DWG support if the handoff requires it. Keep the original drawing available because linework alone may omit room identities, locks and opening relationships.
+
 ## Dependency boundaries
 
 Use one npm workspace repository so a change to the plan format and its consumers can be reviewed together. Keep the geometry package independent of the browser, network and storage. Both layout search and document loading validate plans through that package. The editor owns user interaction and local persistence. The server returns proposed intent and has no authority to commit a revision.

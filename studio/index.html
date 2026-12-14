@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bedroom study · House Studies</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/main.ts"></script>
+</head>
+<body>
+  <header><strong>House Studies</strong><span>Ground floor &nbsp; / &nbsp; Bedroom study</span></header>
+  <main>
+    <figure>
+      <svg viewBox="-520 -650 9040 4550" role="img" aria-labelledby="title description">
+        <title id="title">Two bedrooms with a shared partition</title>
+        <desc id="description">Two beds and inward-opening doors. The dashed line marks the original position of the partition.</desc>
+        <defs>
+          <g id="bed" fill="#fffdf7" stroke="#72847c" stroke-width="15">
+            <rect width="1600" height="2000" rx="60"/>
+            <rect x="90" y="90" width="670" height="370" rx="85"/>
+            <rect x="840" y="90" width="670" height="370" rx="85"/>
+            <path d="M0 570H1600M0 670H1600M800 670V2000"/>
+          </g>
+          <path id="door" fill="none" stroke="#5a655c" stroke-width="16" d="M0 0V-900A900 900 0 0 1 900 0"/>
+        </defs>
+        <path d="M0 -200V-470M8000 -200V-470M0 -345H3450M4550 -345H8000" stroke="#69766f" stroke-width="12"/>
+        <text x="4000" y="-280">8.00 m</text>
+        <rect width="8000" height="3400" fill="#f4e9da"/>
+        <rect id="left" height="3400" fill="#deece5"/>
+        <use href="#bed" x="400" y="300"/><use id="rightBed" href="#bed" y="300"/>
+        <use href="#door" x="2600" y="3400"/><use href="#door" x="6600" y="3400"/>
+        <path stroke="#263e36" fill="none" stroke-width="100" d="M2600 3450H-50V-50H8050V3450H7500M3500 3450H6600"/>
+        <path d="M850 -50H2750M5250 -50H7150" stroke="#fff" stroke-width="65"/>
+        <path d="M850 -50H2750M5250 -50H7150" stroke="#263e36" stroke-width="14"/>
+        <path d="M3850 0V3400" stroke="#785433" stroke-width="20" stroke-dasharray="65 55"/>
+        <rect id="wall" width="100" height="3400" fill="#096857"/>
+        <text x="1250" y="2780">Bedroom 1</text><text x="1250" y="3090" id="first"></text>
+        <text x="5040" y="2780">Bedroom 2</text><text x="5040" y="3090" id="second"></text>
+      </svg>
+      <figcaption>Clear depth 3.40 m &nbsp; · &nbsp; Dashed line shows the original wall</figcaption>
+    </figure>
+    <section aria-labelledby="heading">
+      <h1 id="heading">Shared wall</h1>
+      <p>Move the partition to trade space between the bedrooms.</p>
+      <label for="move">Wall offset <output id="offset" for="move"></output></label>
+      <input type="range" id="move" min="-200" max="300" value="0" step="1">
+      <div class="limits"><span>−200 mm</span><span>+300 mm</span></div>
+      <p id="status" role="status"></p>
+      <button type="button" id="reset">Restore original</button>
+    </section>
+  </main>
+</body>
+</html>

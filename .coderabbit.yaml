@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  profile: assertive
+  auto_review:
+    enabled: true
+    drafts: false
+  tools:
+    eslint:
+      enabled: true
+    gitleaks:
+      enabled: true
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/*.lock"
+    - "!**/dist/**"
+    - "!**/build/**"
+    - "!**/*.tsbuildinfo"
+    - "!**/coverage/**"
+    - "!**/data/**"
+    - "!**/fixtures/**"
+  path_instructions:
+    - path: "packages/plan/**/*.ts"
+      instructions: |
+        Keep geometry independent of browser, network and storage APIs so layout
+        search and document loading can share validation. Flag wall subdivisions
+        that lose run identity or change an opening's host or offset.
+    - path: "**/*.{ts,tsx}"
+      instructions: |
+        Keep plan lengths in millimetres and convert only for display so drawings,
+        3D views and sheets agree. Flag edits that indirectly move locked geometry
+        or apply a proposal to a different revision than the one reviewed.
