@@ -1,5 +1,13 @@
 # Project progress
 
+## 2026-12-15 — Phase 1, single-level geometry
+
+**Independent local PASS** for unit 02 at `5f379b9` against `6de0750`. A non-author verifier used a clean checkout on Windows, Node 24.22.3 and an i7-1265U. `npm ci` and `npm run check` passed, including 54 tests and the production build. The original branch had no general edit benchmark. `npm run bench:plan` measured 200 walls over five warm-ups and 30 edits at 8.509 ms p50 and 14.151 ms p95, below the 50 ms target.
+
+Independent rectangle and L measurements, split and merge, crossings and 11 invalid or locked edits passed. Chromium 149 at 1440 × 900 and 1280 × 800 showed 82.20 m² net and 92.80 m² gross. A +200 mm move put the DXF partition faces at 4000 and 4100 mm while keeping a 900 mm door. Reset restored a byte-identical export. Local verification artifacts include `a71.mjs`, `a71.py` and `a71-{base,move,reset}.dxf` in the OpenCode temporary directory.
+
+The 9,801-room lattice initially failed at 184 ms p95. A direct calculation for full-span grids brought that 200-wall topology test to 12.51 ms p95 locally. Adding an isolated wall forces the general path and the independent run measured 73.19 ms p95. Track this limit for dense irregular designs. The 200-wall edit result does not predict browser frame time. See the [engine notes](packages/plan/README.md) for constraints. Next is the drawing and gesture comparison for Phase 2.
+
 ## 2026-12-15 — Willow House and DXF exchange
 
 **Local PASS** for the bounded study at `776fe63` against `a9336ae`. All ten tests, strict type checks, lint and build passed. An independent verifier used Chromium 149 at 1280 × 800 and 760 × 800 to exercise drag, Escape, keyboard input, clearance thresholds, layer toggles and file exchange. The narrower layout scrolls vertically.

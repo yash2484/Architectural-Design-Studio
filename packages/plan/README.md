@@ -1,5 +1,9 @@
 # Single-level plan engine
 
+The engine supports orthogonal runs and unfinished walls. It rejects diagonal runs, unsupported holes and collapsed faces. Coordinates are limited to ±1,000,000 mm and the compressed grid is capped at 4,194,304 cells. A closed courtyard counts as an enclosed room until the model gains explicit outdoor spaces.
+
+For a rectangular grid with every run spanning the envelope, adjacent rows and columns give the finished faces directly. Other shapes use directed edge walks and subtract wall bodies on a grid of exact boundary coordinates. A test adds an isolated wall to the same house and compares both algorithms.
+
 `Plan` is the input document. Store dimensions in integer millimetres. The origin is arbitrary, X increases to the right, and Y increases downwards. The DXF adapter reverses Y only at the drawing boundary. Each wall has a directed centerline. Its direction fixes the endpoint from which opening offsets are measured.
 
 Call `analyze(plan)` when loading a document. It returns junctions, atomic segments, enclosed faces, cutouts and visible wall rectangles. Derived measurements can include half millimetres for odd wall thicknesses. A window or door removes a section of visible wall but leaves its centerline connected for room detection. Net area excludes wall bands and thresholds. Gross area follows the exterior faces.
