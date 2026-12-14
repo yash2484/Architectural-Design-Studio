@@ -48,3 +48,16 @@ test("the T stem ends flush against a vertical through wall even when drawn in t
   assert.deepEqual(result.solids.get("b"),[[50.5,-100,1949.5,200]]);
   assert.deepEqual(result.solids.get("c"),[[ -50.5,-2000,101,2000]]);
 });
+
+test("a crossing has one owner even when both runs pass through the junction", () => {
+  const result = wallBands({
+    ...plan,
+    openings: [],
+    walls: [
+      {id:"v",start:{x:0,y:-1000},end:{x:0,y:1000},thickness:100},
+      {id:"h",start:{x:-1000,y:0},end:{x:1000,y:0},thickness:200},
+    ],
+  });
+  const area = [...result.solids.values()].flat().reduce((a,b)=>a+b[2]*b[3],0);
+  assert.equal(area,2000*100+2000*200-100*200);
+});
