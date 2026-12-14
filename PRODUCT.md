@@ -12,6 +12,8 @@ People planning a whole home without CAD experience. Later audiences include rem
 ## Product purpose
 Explore a household's requirements in a dimensioned, editable home, furnish it, see how it feels and refine it without losing prior work.
 
+The bedroom fixture demonstrates geometry only. Aim for a furnished whole-home plan with direct wall manipulation, editable dimensions, and a clear switch to a 3D cutaway. See the [illustrative plan study](design/editor-concept.html). Later, people should be able to [import and export CAD drawings](PROJECT.md#cad-import-and-export) to work with their designer.
+
 ## Positioning
 Consumer concept design. A useful plan to discuss with a professional. No certification or construction claims.
 
