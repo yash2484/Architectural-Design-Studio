@@ -12,4 +12,6 @@ Call `applyEdit(plan, edit, expectedRevision)` to get a new revision. A positive
 
 Use `applyProposal(plan, edits, expectedRevision)` for an atomic group of edits. Only a direct edit can toggle a lock. A split keeps the name on the side containing the anchor. Other faces can stay unnamed. To merge two named rooms, unassign one identity and remove the partition in the same proposal. Moving a boundary onto an anchor requires resolving that anchor first.
 
+When replacing walls divides a named space and joins part of it to a neighbor, the anchor alone can be misleading. The old room must contribute more floor area to the anchor's new enclosure than any single neighbor. Ties require an explicit choice. To make that choice, unassign the room before replacing the walls and assign it again with the intended anchor in the same proposal.
+
 The [Willow House example](../../fixtures/willow.ts) demonstrates the conversion from measured geometry to a furnished plan and CAD linework. Run `npm run bench:plan` from the repository root to time edits to a synthetic floor with 196 internal partitions and four exterior walls. The benchmark covers the command and geometry work. Rendering and browser input latency require separate traces.

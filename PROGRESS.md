@@ -1,5 +1,9 @@
 # Project progress
 
+## 2026-12-15 — Room identity after a turned partition replacement
+
+Independent re-review failed at `5f4c370`. Stepped junctions passed 609 independent probes, but a bent replacement still transferred the Study name into a neighboring space. The new regression reproduced this on the original revision. A replacement that splits and joins rooms now compares finished floor overlap before carrying a name forward. Explicit reassignment remains available. All 66 local tests, lint, strict type checking and production build passed. Independent re-review is pending.
+
 ## 2026-12-15 — Phase 1 review corrections
 
 Independent code review **FAIL** at `2405848`. A stepped T double-counted 5,000 mm² and a stepped X omitted 10,000 mm² in the review fixtures. A numerical move or replacement could carry the Study label across its partition. Both defects escaped the earlier acceptance probes.

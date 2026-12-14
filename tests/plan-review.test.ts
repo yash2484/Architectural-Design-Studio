@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { analyze, applyEdit, applyProposal } from "../packages/plan/engine.ts";
+import { overlapArea } from "../packages/plan/geometry.ts";
 import type { Plan, Wall } from "../packages/plan/model.ts";
 import { topology } from "../packages/plan/topology.ts";
 
@@ -38,6 +39,36 @@ test("replacing a partition cannot transfer an existing name",()=>{
 test("a proposal cannot set a lock via replacement",()=>{
   assert.throws(()=>applyProposal(plan,[{type:"deleteWall",id:"split"},
     {type:"createWall",wall:{...split,locked:true}}],0),/lock/);
+});
+const bent = [
+  {type:"deleteWall",id:"split"},
+  {type:"createWall",wall:wall("p1",3000,4000,3000,1000)},
+  {type:"createWall",wall:wall("p2",3000,1000,0,1000)},
+] as const;
+
+test("a turned partition cannot silently transfer the Study to its former neighbor",()=>{
+  for (const x of [800,2000]) {
+    const source = {...plan,rooms:[{id:"study",name:"Study",anchor:{x,y:500}}]};
+    assert.throws(()=>applyProposal(source,bent,0),/anchor/);
+  }
+});
+
+test("an explicit reassignment can keep the Study on the intended side",()=>{
+  const result = applyProposal(plan,[{type:"unassignRoom",id:"study"},...bent,
+    {type:"assignRoom",room:{id:"study",name:"Study",anchor:{x:800,y:2000}}}],0);
+  assert.equal(analyze(result).faces.find(f=>f.room?.id==="study")?.areaMm2,8410000);
+});
+test("the Study keeps its name when its anchor stays in the main remaining part",()=>{
+  const source = {...plan,rooms:[{id:"study",name:"Study",anchor:{x:800,y:2000}}]};
+  const result = analyze(applyProposal(source,bent,0));
+  const study = result.faces.find(f=>f.room?.id==="study");
+  const other = result.faces.find(f=>!f.room);
+  const original = analyze(source).faces.find(f=>f.room?.id==="study");
+  assert.ok(study && other && original);
+  assert.equal(study.areaMm2,8410000);
+  assert.equal(overlapArea(original.outline,other.outline),2900*900);
+  assert.equal(overlapArea(other.outline,other.outline),14010000);
+  assert.equal(overlapArea(other.outline,study.outline),0);
 });
 test("replacing both sides of a room in place and subdividing a wall preserves its identity",()=>{
   const result = applyProposal(plan,[

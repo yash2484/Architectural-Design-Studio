@@ -1,5 +1,5 @@
 import { wallBands } from "./bands.ts";
-import { axis, boundaryKey, contains, onRun } from "./geometry.ts";
+import { axis, boundaryKey, contains, onRun, overlapArea } from "./geometry.ts";
 import type { Opening, Plan, Point, Room, Wall } from "./model.ts";
 import { topology } from "./topology.ts";
 
@@ -156,7 +156,24 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
     // A replaced partition can have a new ID and reversed drawing direction.
     const removed = new Set(edits.filter(e=>e.type==="deleteWall").map(e=>e.id));
     const added = new Set(edits.filter(e=>e.type==="createWall").map(e=>e.wall.id));
-    const retained = plan.rooms.filter(r=>next.rooms.some(n=>n.id===r.id));
+    const released = new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
+    const retained = plan.rooms.filter(r=>!released.has(r.id));
+    if (removed.size && added.size && retained.length) {
+      const prior = analyze(plan);
+      for (const {id} of retained) {
+        const old = prior.faces.find(f=>f.room?.id===id);
+        const candidate = after.faces.find(f=>f.room?.id===id);
+        if (!old || !candidate) throw new Error(`Missing room ${id}`);
+        // Pure splits keep the anchor. Pure merges keep the remaining name.
+        // When both occur, a neighboring room may now dominate the anchor's face.
+        const split = after.faces.some(f=>f!==candidate && overlapArea(old.outline,f.outline)>0);
+        if (!split) continue;
+        const shared = overlapArea(old.outline,candidate.outline);
+        if (prior.faces.some(f=>f!==old && overlapArea(f.outline,candidate.outline)>=shared)) {
+          throw new Error(`Ambiguous anchor for room ${id}. Reassign the room explicitly.`);
+        }
+      }
+    }
     const oldRuns = plan.walls.filter(w=>removed.has(w.id)).map(axis);
     const newRuns = next.walls.filter(w=>added.has(w.id)).map(axis);
     for (const {anchor,id} of retained) {

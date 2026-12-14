@@ -40,6 +40,34 @@ export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+/** Intersection area of two clockwise orthogonal outlines in square mm. */
+export function overlapArea(a: readonly Point[], b: readonly Point[]): number {
+  // Each vertical edge adds or removes a strip extending to the left.
+  // Pairwise signed strip intersections also handle concave outlines.
+  let total = 0;
+  let p = a.at(-1);
+  if (!p) return 0;
+  for (const q of a) {
+    if (p.x === q.x) {
+      let r = b.at(-1);
+      if (!r) return 0;
+      for (const s of b) {
+        if (r.x === s.x) {
+          const top = Math.max(Math.min(p.y,q.y),Math.min(r.y,s.y));
+          const bottom = Math.min(Math.max(p.y,q.y),Math.max(r.y,s.y));
+          if (bottom > top) {
+            const sign = (q.y > p.y) === (s.y > r.y) ? 1 : -1;
+            total += sign * Math.min(q.x,s.x) * (bottom-top);
+          }
+        }
+        r = s;
+      }
+    }
+    p = q;
+  }
+  return total;
+}
+
 /** Ignore the traversal origin, direction and extra points on a straight edge. */
 export function boundaryKey(outline: readonly Point[]): string {
   const corners = outline.filter((point,i) => {
