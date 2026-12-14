@@ -1,25 +1,38 @@
 * { box-sizing: border-box; }
-body { margin: 0; color: #203d34; background: #f9f8f2; font: 16px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-header, label, .limits { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-header { border-bottom: 1px solid #d4dad2; padding: 18px 4vw; }
-strong, h1 { font: 500 28px Georgia, serif; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 310px; min-height: calc(100svh - 75px); }
-figure { align-self: center; margin: 3vw; text-align: center; }
-svg { width: 100%; max-width: 1160px; }
-text { fill: #203d34; text-anchor: middle; font: 500 192px system-ui; }
-section { padding: 36px 24px; background: #fffefa; border-left: 1px solid #d4dad2; }
-h1 { margin: 0; }
-header span, figcaption, .limits { color: #506259; font-size: 14px; }
-label { margin-top: 36px; font-weight: 600; }
-input { width: 100%; margin: 12px 0 0; height: 28px; accent-color: #096857; }
-#status { min-height: 72px; margin-top: 32px; border-left: 3px solid; padding-left: 14px; }
-.warning { color: #993d17; }
-button { background: #155545; color: white; border: 0; border-radius: 6px; padding: 10px 18px; font: inherit; cursor: pointer; }
-button:hover { background: #0b4033; }
-:focus-visible { outline: 3px solid #90441d; outline-offset: 4px; }
-@media (max-width: 900px) {
-  main { display: block; }
-  figure { margin: 24px 1vw; }
-  section { padding: 24px; border: 0; border-top: 1px solid #d4dad2; }
-  #status { min-height: 48px; }
-}
+body { margin:0; background:#fcfdfb; color:#233d36; font:15px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+header,nav,footer,.row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+header { padding:15px 3vw; border-bottom:1px solid #d6dcd7; }
+strong,h1 { font:normal 28px Georgia,serif; }
+header span { margin-right:auto; border-left:1px solid #c7cfc8; padding-left:18px; margin-left:10px; }
+button,input,select { font:inherit; color:inherit; accent-color:#10604c; }
+button,select,input[type=number] { border:1px solid #bac8bf; border-radius:6px; background:white; padding:8px 14px; }
+button { cursor:pointer; }
+button:hover { background:#e6f0e9; }
+#export,button[aria-pressed=true],button[type=submit] { background:#165842; color:white; border-color:#165842; }
+button:disabled { opacity:.48; cursor:default; }
+:focus-visible { outline:3px solid #ac5936; outline-offset:3px; }
+main { display:grid; grid-template-columns:minmax(0,1fr) 310px; min-height:calc(100svh - 72px); }
+section { display:flex; flex-direction:column; justify-content:space-between; background:radial-gradient(#d8ded7 .75px,transparent .95px) 0 0/20px 20px,#f6f8f5; }
+nav,footer { padding:18px 3vw; font-size:14px; }
+nav span { margin-left:auto; }
+svg { display:block; width:100%; height:min(71svh,65vw); }
+text { text-anchor:middle; font:500 215px system-ui; fill:#233b36; }
+.names text,#measurements text { paint-order:stroke; stroke:#fffdf5; stroke-width:67; stroke-linejoin:round; font-weight:600; }
+#handle { cursor:ew-resize; touch-action:none; }
+#drawing { user-select:none; }
+aside { border-left:1px solid #d6dcd7; padding:36px 24px; overflow-wrap:anywhere; }
+small { font-weight:650; letter-spacing:.12em; color:#52695e; }
+h1 { margin:8px 0; }
+p,footer,.row { color:#4f625b; }
+label { display:block; margin:20px 0 6px; }
+input:not([type=checkbox]),select { width:100%; margin:0; }
+#move { height:28px; margin-top:10px; }
+.row { justify-content:space-between; font-size:13px; }
+dl { display:grid; grid-template-columns:1fr auto; border-block:1px solid #d6dcd7; gap:12px; padding:18px 0; margin:26px 0; }
+dd { margin:0; font-weight:600; }
+#status { border-left:3px solid; padding-left:12px; min-height:68px; }
+.warning,#error { color:#9a401b; }
+#back { margin-top:30px; }
+dialog { color:inherit; border:0; border-radius:10px; padding:26px; max-width:min(410px,94vw); }
+dialog::backdrop { background:#0b292657; }
+@media(max-width:900px){main{display:block}aside{border-top:1px solid #d6dcd7;padding:20px}svg{height:70vw}header span{border:0;margin:0;padding:0}nav,footer{padding:12px}}
