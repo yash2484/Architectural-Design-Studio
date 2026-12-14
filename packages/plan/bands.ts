@@ -27,8 +27,13 @@ export function wallBands(plan: Plan) {
         throw new Error(`A junction intersects an opening on ${wall.id}`);
       }
       // At a corner horizontal bands own the square. At a T the through run owns it.
-      const trim = !horizontal || (cross.min < at && at < cross.max);
-      const inset = trim ? radius : -radius;
+      if (cross.at !== run.min && cross.at !== run.max) continue;
+      const continues = runs.some(other => other !== run && other.horizontal === horizontal &&
+        other.at === at && (other.min === cross.at || other.max === cross.at));
+      const crossContinues = (cross.min < at && at < cross.max) || runs.some(other =>
+        other !== cross && other.horizontal === cross.horizontal && other.at === cross.at &&
+        (other.min === at || other.max === at));
+      const inset = continues ? 0 : !horizontal || crossContinues ? radius : -radius;
       if (cross.at === run.min) lo = run.min + inset;
       if (cross.at === run.max) hi = run.max - inset;
     }

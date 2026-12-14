@@ -30,3 +30,21 @@ test("the corner does not change when both runs reverse direction", () => {
   });
   assert.deepEqual(reversed, wallBands(plan));
 });
+
+test("two collinear runs at a T do not extend beyond the through wall", () => {
+  const result = wallBands({
+    ...plan,
+    walls:[...plan.walls, {id:"c",start:{x:0,y:0},end:{x:-2000,y:0},thickness:200}],
+  });
+  assert.deepEqual(result.solids.get("b"),[[0,-100,2000,200]]);
+  assert.deepEqual(result.solids.get("c"),[[-2000,-100,2000,200]]);
+});
+
+test("the T stem ends flush against a vertical through wall even when drawn in two runs", () => {
+  const result = wallBands({
+    ...plan,
+    walls:[...plan.walls, {id:"c",start:{x:0,y:-2000},end:{x:0,y:0},thickness:101}],
+  });
+  assert.deepEqual(result.solids.get("b"),[[50.5,-100,1949.5,200]]);
+  assert.deepEqual(result.solids.get("c"),[[ -50.5,-2000,101,2000]]);
+});
