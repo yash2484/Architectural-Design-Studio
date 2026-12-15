@@ -2,7 +2,9 @@
 
 ## 2026-12-15 — Named-room identity review and benchmark
 
-Opus 5.5 at extra-high effort returned **PASS** on `fff29a7`: the create-and-move transfer and unassign-neighbor bypass are blocked. The review also found that the earlier geometry benchmark contained no room identities. `bench:plan` now moves a 200-wall plan with 197 named rooms. Five warm-ups and 30 samples on Node 24.22.3 measured 23.409 ms p50 and 42.492 ms p95 against a 50 ms budget. This local run is close to the limit; retain it as a signal and investigate if repeated CI or reference-hardware runs exceed budget. The identity check is scoped to compound proposals so ordinary one-wall drags avoid its overlap comparisons.
+Opus 5.5 at extra-high effort returned **PASS** on `fff29a7`: the create-and-move transfer and unassign-neighbor bypass are blocked. The review also found that the earlier geometry benchmark contained no room identities. `bench:plan` now moves a 200-wall plan with 197 named rooms. Five warm-ups and 30 samples on Node 24.22.3 measured 32.224 ms p50 and 48.799 ms p95 against a 50 ms budget on the latest integration run. This exceeds 23.409 ms p50 and 42.492 ms p95 measured on `fff29a7`. The identity check applies to wall edits in proposals with multiple operations; ordinary one-wall drag proposals do not run the overlap comparisons. Benchmark variance and limited headroom remain follow-up performance work.
+
+The latest review also exercised replacement walls split into collinear pieces, preserved host offsets under same-direction translations, and explicit opening remaps when host direction reverses. Paper-space DXF input remains unsupported; imported LINE entities are treated as model geometry.
 
 ## 2026-12-15 — Room identity after a turned partition replacement
 

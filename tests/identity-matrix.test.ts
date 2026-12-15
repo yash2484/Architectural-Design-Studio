@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { test } from "node:test";
 import { analyze, applyProposal } from "../packages/plan/engine.ts";
+import type { Edit } from "../packages/plan/engine.ts";
 import type { Plan, Wall } from "../packages/plan/model.ts";
 
 const wall=(id:string,x:number,y:number,u:number,v:number):Wall=>({id,start:{x,y},end:{x:u,y:v},thickness:100});
@@ -46,6 +47,44 @@ test("reject the reviewed create-and-move proposal that transfers the Study into
   const edits=[{type:"createWall",wall:wall("new",1500,0,1500,4000)},
     {type:"moveWall",id:"split",delta:2500}] as const;
   assert.throws(()=>applyProposal(source,edits,0),/Ambiguous.*study/);
+});
+
+test("replacement detection handles an old run split into collinear segments",()=>{
+  const source:Plan={...plan,walls:[...shell,wall("sa",5500,0,5500,1000),wall("sb",5500,1000,5500,4000)],
+    rooms:[{id:"study",name:"Study",anchor:{x:5400,y:500}}]};
+  assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"sa"},{type:"deleteWall",id:"sb"},
+    {type:"createWall",wall:wall("replacement",4900,0,4900,4000)}],0),/anchor.*study/i);
+});
+
+test("replacement matching uses the deleted segment that covers the room anchor",()=>{
+  const source:Plan={...plan,walls:[...shell,wall("sa",5500,0,5500,1000),wall("sb",5500,1000,5500,4000)],
+    rooms:[{id:"study",name:"Study",anchor:{x:5400,y:500}}]};
+  assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"sa"},{type:"deleteWall",id:"sb"},
+    {type:"createWall",wall:wall("replacement",4900,0,4900,4000)}],0),/anchor.*study/i);
+});
+
+test("whole-plan translation with a retained opening carries the opening with its host",()=>{
+  const source:Plan={...plan,openings:[{id:"door",host:"split",kind:"door",offset:500,width:900}]};
+  const translate:Edit[]=source.walls.map(w=>({type:"deleteWall",id:w.id}));
+  for(const w of source.walls)translate.push({type:"createWall" as const,wall:{...w,start:{x:w.start.x+100,y:w.start.y},end:{x:w.end.x+100,y:w.end.y}}});
+  const result=applyProposal(source,translate,0);
+  assert.equal(analyze(result).cuts.get("door")?.[0],3050);
+});
+
+test("horizontal openings retain their local offset when the building translates",()=>{
+  const source:Plan={...plan,openings:[{id:"window",host:"n",kind:"window",offset:1700,width:900}]};
+  const edits=[...source.walls.map(w=>({type:"deleteWall" as const,id:w.id})),
+    ...source.walls.map(w=>({type:"createWall" as const,wall:{...w,start:{x:w.start.x+100,y:w.start.y+100},end:{x:w.end.x+100,y:w.end.y+100}}}))];
+  assert.deepEqual(analyze(applyProposal(source,edits,0)).cuts.get("window"),[1800,50,900,100]);
+});
+
+test("a reversed replacement host requires deleting and explicitly remapping its opening",()=>{
+  const source:Plan={...plan,openings:[{id:"window",host:"split",kind:"window",offset:1700,width:900}]};
+  const reversed={...wall("split",3000,4000,3000,0)};
+  assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"split"},{type:"createWall",wall:reversed}],0),/opening.*remap/i);
+  const edits=[{type:"deleteWall",id:"split"},{type:"deleteOpening",id:"window"},
+    {type:"createWall",wall:reversed},{type:"createOpening",opening:{id:"window",host:"split",kind:"window" as const,offset:1400,width:900}}] as const;
+  assert.equal(analyze(applyProposal(source,edits,0)).cuts.get("window")?.[1],1700);
 });
 
 test("a replacement wall cannot cross a retained room anchor",()=>{

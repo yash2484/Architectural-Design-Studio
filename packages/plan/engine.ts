@@ -128,13 +128,6 @@ function editPlan(plan:Plan, edit:Edit):Plan {
   }
 }
 
-function openingWorldSpan(plan:Plan, opening:Opening) {
-  const host=plan.walls.find(w=>w.id===opening.host);
-  if(!host) throw new Error(`Missing host for opening ${opening.id}`);
-  const run=axis(host),start=run.start+run.sign*opening.offset,end=start+run.sign*opening.width;
-  return {horizontal:run.horizontal,across:run.at,lo:Math.min(start,end),hi:Math.max(start,end)};
-}
-
 function identityView(plan:Plan) {
   const view = analyze(plan);
   const byRoom = new Map<string, (typeof view.faces)[number]>();
@@ -172,15 +165,22 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   const after = analyze(next);
   const removedWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteWall"}>=>e.type==="deleteWall").map(e=>e.id));
   const createdWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"createWall"}>=>e.type==="createWall").map(e=>e.wall.id));
+  const deletedOpeningIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteOpening"}>=>e.type==="deleteOpening").map(e=>e.id));
+  const createdOpenings=new Set(edits.filter((e):e is Extract<Edit,{type:"createOpening"}>=>e.type==="createOpening").map(e=>e.opening.id));
   if(removedWallIds.size && createdWallIds.size) {
-    const originalWalls=new Map(plan.walls.map(w=>[w.id,w]));
     for(const opening of plan.openings) {
       if(!removedWallIds.has(opening.host) || !createdWallIds.has(opening.host)) continue;
-      const old=openingWorldSpan(plan,opening), current=openingWorldSpan(next,opening);
-      if(old.horizontal!==current.horizontal || old.across!==current.across || old.lo!==current.lo || old.hi!==current.hi) {
-        throw new Error(`Opening ${opening.id} changed position with its replacement host. Explicit remapping is required.`);
+      if(deletedOpeningIds.has(opening.id)) continue;
+      const oldHost=plan.walls.find(w=>w.id===opening.host);
+      const newHost=next.walls.find(w=>w.id===opening.host);
+      const current=next.openings.find(o=>o.id===opening.id);
+      if(!current) continue;
+      if(!oldHost || !newHost || current.host!==opening.host) {
+        throw new Error(`Opening ${opening.id} changed host. Explicit remapping is required.`);
       }
-      if(!originalWalls.has(opening.host)) throw new Error(`Missing original host for opening ${opening.id}`);
+      if(axis(oldHost).sign!==axis(newHost).sign && !createdOpenings.has(opening.id)) {
+        throw new Error(`Opening ${opening.id} changed direction with its replacement host. Explicit remapping is required.`);
+      }
     }
   }
   const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));
@@ -202,14 +202,13 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
         const bo=Math.min(b.run.max,nextRun.max)-Math.max(b.run.min,nextRun.min);
         return bo-ao || Math.abs(a.run.at-nextRun.at)-Math.abs(b.run.at-nextRun.at);
       });
-      const match=matches[0];
-      if (!match || match.run.at===nextRun.at) continue;
-      const lo=Math.max(match.run.min,nextRun.min),hi=Math.min(match.run.max,nextRun.max);
       for (const room of plan.rooms) {
-        if (released.has(room.id) || room.anchor[match.run.along]<lo || room.anchor[match.run.along]>hi) continue;
-        const before=match.run.at-room.anchor[match.run.across];
+        if (released.has(room.id) || room.anchor[nextRun.along]<nextRun.min || room.anchor[nextRun.along]>nextRun.max) continue;
+        const match=matches.find(({run})=>run.min<=room.anchor[nextRun.along] && room.anchor[nextRun.along]<=run.max);
+        if(!match || match.run.at===nextRun.at) continue;
+        const before=match.run.at-room.anchor[nextRun.across];
         const after=nextRun.at-room.anchor[nextRun.across];
-        if (before===0 || after===0 || Math.sign(before)!==Math.sign(after)) {
+        if(before===0 || after===0 || Math.sign(before)!==Math.sign(after)) {
           throw new Error(`Replacement crosses the anchor of room ${room.id}`);
         }
       }
