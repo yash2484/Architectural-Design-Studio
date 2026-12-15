@@ -110,20 +110,20 @@ export function indexFaceBounds<T extends {outline:readonly Point[]}>(faces:read
       if(bucket)bucket.push(face);else grid.set(k,[face]);
     }
   }
-  const seen=new Set<T>(), result:T[]=[];
   return (box:ReturnType<typeof bounds>)=>{
-    result.length=0;seen.clear();
-    for(let x=Math.floor(box.minX/cellSize);x<=Math.floor(box.maxX/cellSize);x++)
-      for(let y=Math.floor(box.minY/cellSize);y<=Math.floor(box.maxY/cellSize);y++)
-        for(const face of grid.get(key(x,y))??[]) if(!seen.has(face)) {
-          seen.add(face);const b=bounds(face.outline);
-          if(!(b.minX>=box.maxX||box.minX>=b.maxX||b.minY>=box.maxY||box.minY>=b.maxY))result.push(face);
-        }
-    for(const face of broad) if(!seen.has(face)) {
-      const b=bounds(face.outline);
-      if(!(b.minX>=box.maxX||box.minX>=b.maxX||b.minY>=box.maxY||box.minY>=b.maxY))result.push(face);
+    const x0=Math.floor(box.minX/cellSize),x1=Math.floor(box.maxX/cellSize);
+    const y0=Math.floor(box.minY/cellSize),y1=Math.floor(box.maxY/cellSize);
+    const intersects = (face:T) => {
+      const b = bounds(face.outline);
+      return b.minX < box.maxX && box.minX < b.maxX && b.minY < box.maxY && box.minY < b.maxY;
+    };
+    // Inspect actual faces instead of walking a large, mostly empty grid.
+    if ((x1-x0+1)*(y1-y0+1)>256) return faces.filter(intersects);
+    const candidates = new Set(broad);
+    for(let x=x0;x<=x1;x++) for(let y=y0;y<=y1;y++) {
+      for(const face of grid.get(key(x,y))??[]) candidates.add(face);
     }
-    return result;
+    return [...candidates].filter(intersects);
   };
 }
 

@@ -3,10 +3,19 @@ import { performance } from "node:perf_hooks";
 import { test } from "node:test";
 import { analyze, applyProposal } from "../packages/plan/engine.ts";
 import type { Edit } from "../packages/plan/engine.ts";
+import { indexFaceBounds } from "../packages/plan/geometry.ts";
 import type { Plan, Wall } from "../packages/plan/model.ts";
 
 const wall=(id:string,x:number,y:number,u:number,v:number):Wall=>({id,start:{x,y},end:{x:u,y:v},thickness:100});
 const shell=[wall("n",0,0,6000,0),wall("s",0,4000,6000,4000),wall("e",6000,0,6000,4000),wall("w",0,0,0,4000)];
+
+test("large queries include broad and small faces but exclude edge-only contact",()=>{
+  const face = (x:number,size:number) => ({outline:[{x,y:0},{x:x+size,y:0},{x:x+size,y:size},{x,y:size}]});
+  const large=face(-900000,800000), small=face(0,2000), outside=face(3000,500);
+  const query=indexFaceBounds([large,small,outside]);
+  assert.deepEqual(query({minX:-950000,minY:-1000,maxX:3000,maxY:990000}),[large,small]);
+  assert.deepEqual(query({minX:-100001,minY:0,maxX:-99999,maxY:10}),[large]);
+});
 const plan:Plan={revision:0,level:{id:"ground",elevation:0},walls:[...shell,wall("split",3000,0,3000,4000)],
   rooms:[{id:"study",name:"Study",anchor:{x:2000,y:2000}}],items:[],openings:[]};
 const moveWholeHouse=()=>applyProposal(plan,[
@@ -56,11 +65,31 @@ test("replacement detection handles an old run split into collinear segments",()
     {type:"createWall",wall:wall("replacement",4900,0,4900,4000)}],0),/anchor.*study/i);
 });
 
-test("replacement matching uses the deleted segment that covers the room anchor",()=>{
+test("rebuilding or extending an unrelated exterior wall cannot hide a divider crossing",()=>{
   const source:Plan={...plan,walls:[...shell,wall("sa",5500,0,5500,1000),wall("sb",5500,1000,5500,4000)],
     rooms:[{id:"study",name:"Study",anchor:{x:5400,y:500}}]};
-  assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"sa"},{type:"deleteWall",id:"sb"},
-    {type:"createWall",wall:wall("replacement",4900,0,4900,4000)}],0),/anchor.*study/i);
+  for (const west of [0,-1000]) {
+    const edits: Edit[] = [
+      {type:"deleteWall",id:"sa"},{type:"deleteWall",id:"sb"},{type:"deleteWall",id:"w"},
+      {type:"createWall",wall:wall("replacement",4900,4000,4900,0)},
+      {type:"createWall",wall:wall("w",west,0,west,4000)},
+    ];
+    if (west) edits.push({type:"createWall",wall:wall("north",west,0,0,0)},
+      {type:"createWall",wall:wall("south",west,4000,0,4000)});
+    assert.throws(()=>applyProposal(source,edits,0),/anchor.*study/i);
+  }
+});
+
+test("a shortened host cannot silently relocate a window to the other fragment",()=>{
+  const window = {id:"win",host:"split",kind:"window",offset:500,width:900} as const;
+  const source: Plan = {...plan,openings:[window]};
+  const replace: Edit[] = [{type:"deleteWall",id:"split"},
+    {type:"createWall",wall:wall("split",3000,2000,3000,4000)},
+    {type:"createWall",wall:wall("upper",3000,0,3000,2000)}];
+  assert.throws(()=>applyProposal(source,replace,0),/opening.*remap/i);
+  const remapped = applyProposal(source,[...replace,{type:"deleteOpening",id:"win"},
+    {type:"createOpening",opening:{...window,host:"upper"}}],0);
+  assert.deepEqual(analyze(remapped).cuts.get("win"),[2950,500,100,900]);
 });
 
 test("whole-plan translation with a retained opening carries the opening with its host",()=>{

@@ -128,11 +128,35 @@ function editPlan(plan:Plan, edit:Edit):Plan {
   }
 }
 
+// Compare the final cross-section through each anchor, not pairs selected by
+// segment length. Collinear fragments count once, even at their common endpoint.
+function checkReplacement(oldWalls: readonly Wall[], newWalls: readonly Wall[], room: Room) {
+  for (const along of ["x", "y"] as const) {
+    const sides = (walls: readonly Wall[]) => {
+      const low = new Set<number>(), high = new Set<number>();
+      for (const wall of walls) {
+        const run = axis(wall);
+        const pos = room.anchor[along];
+        if (run.along !== along || pos < run.min || pos > run.max) continue;
+        (run.at < room.anchor[run.across] ? low : high).add(run.at);
+      }
+      return [low.size, high.size] as const;
+    };
+    const [left, right] = sides(oldWalls);
+    const [newLeft, newRight] = sides(newWalls);
+    // A split or a merge alone changes one side. A crossing loses a boundary
+    // on one side and gains one on the other, regardless of wall IDs or order.
+    if ((newLeft-left)*(newRight-right) < 0) {
+      throw new Error(`Replacement crosses the anchor of room ${room.id}`);
+    }
+  }
+}
+
 function identityView(plan:Plan) {
   const view = analyze(plan);
   const byRoom = new Map<string, (typeof view.faces)[number]>();
   for (const face of view.faces) if (face.room) byRoom.set(face.room.id,face);
-  return {view,byRoom,bounds:view.faces.map(face=>({face,box:bounds(face.outline)})),query:indexFaceBounds(view.faces)};
+  return {view,byRoom,query:indexFaceBounds(view.faces)};
 }
 
 export function applyEdit(plan:Plan, edit:Edit, expectedRevision:number):Plan {
@@ -166,20 +190,16 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   const removedWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteWall"}>=>e.type==="deleteWall").map(e=>e.id));
   const createdWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"createWall"}>=>e.type==="createWall").map(e=>e.wall.id));
   const deletedOpeningIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteOpening"}>=>e.type==="deleteOpening").map(e=>e.id));
-  const createdOpenings=new Set(edits.filter((e):e is Extract<Edit,{type:"createOpening"}>=>e.type==="createOpening").map(e=>e.opening.id));
   if(removedWallIds.size && createdWallIds.size) {
     for(const opening of plan.openings) {
       if(!removedWallIds.has(opening.host) || !createdWallIds.has(opening.host)) continue;
       if(deletedOpeningIds.has(opening.id)) continue;
       const oldHost=plan.walls.find(w=>w.id===opening.host);
       const newHost=next.walls.find(w=>w.id===opening.host);
-      const current=next.openings.find(o=>o.id===opening.id);
-      if(!current) continue;
-      if(!oldHost || !newHost || current.host!==opening.host) {
-        throw new Error(`Opening ${opening.id} changed host. Explicit remapping is required.`);
-      }
-      if(axis(oldHost).sign!==axis(newHost).sign && !createdOpenings.has(opening.id)) {
-        throw new Error(`Opening ${opening.id} changed direction with its replacement host. Explicit remapping is required.`);
+      if (!oldHost || !newHost ||
+          newHost.start.x-oldHost.start.x !== newHost.end.x-oldHost.end.x ||
+          newHost.start.y-oldHost.start.y !== newHost.end.y-oldHost.end.y) {
+        throw new Error(`Opening ${opening.id} needs explicit remapping after a host shape or direction change.`);
       }
     }
   }
@@ -190,29 +210,8 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
     const prior = identityView(plan);
     priorView = prior.view;
     const queryNext=indexFaceBounds(after.faces);
-    const removedWalls = edits.filter((e): e is Extract<Edit,{type:"deleteWall"}> => e.type === "deleteWall")
-      .map(e=>plan.walls.find(w=>w.id===e.id)).filter((w): w is Wall => w !== undefined);
-    const addedWalls = edits.filter((e): e is Extract<Edit,{type:"createWall"}> => e.type === "createWall").map(e=>e.wall);
-    for (const replacement of addedWalls) {
-      const nextRun=axis(replacement);
-      const matches=removedWalls.map(oldWall=>({wall:oldWall,run:axis(oldWall)})).filter(({run})=>
-        run.horizontal===nextRun.horizontal && Math.max(run.min,nextRun.min)<Math.min(run.max,nextRun.max));
-      matches.sort((a,b)=>{
-        const ao=Math.min(a.run.max,nextRun.max)-Math.max(a.run.min,nextRun.min);
-        const bo=Math.min(b.run.max,nextRun.max)-Math.max(b.run.min,nextRun.min);
-        return bo-ao || Math.abs(a.run.at-nextRun.at)-Math.abs(b.run.at-nextRun.at);
-      });
-      for (const room of plan.rooms) {
-        if (released.has(room.id) || room.anchor[nextRun.along]<nextRun.min || room.anchor[nextRun.along]>nextRun.max) continue;
-        const match=matches.find(({run})=>run.min<=room.anchor[nextRun.along] && room.anchor[nextRun.along]<=run.max);
-        if(!match || match.run.at===nextRun.at) continue;
-        const before=match.run.at-room.anchor[nextRun.across];
-        const after=nextRun.at-room.anchor[nextRun.across];
-        if(before===0 || after===0 || Math.sign(before)!==Math.sign(after)) {
-          throw new Error(`Replacement crosses the anchor of room ${room.id}`);
-        }
-      }
-    }
+    const removedWalls = plan.walls.filter(w=>removedWallIds.has(w.id));
+    const addedWalls = next.walls.filter(w=>createdWallIds.has(w.id));
     const nextById = new Map<string, (typeof after.faces)[number]>();
     for (const face of after.faces) if (face.room) nextById.set(face.room.id,face);
     // Retain released rooms as geometric sources. Names can be reassigned, but
@@ -223,14 +222,9 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       const candidate = nextById.get(room.id);
       if (!old || !candidate) throw new Error(`Missing room ${room.id}`);
       if (boundaryKey(old.outline) === boundaryKey(candidate.outline)) continue;
+      if (removedWalls.length && addedWalls.length) checkReplacement(removedWalls,addedWalls,room);
       const oldBox=bounds(old.outline);
-      const split=queryNext(oldBox).some(face=>{
-        if(face===candidate)return false;
-        const faceBox=bounds(face.outline);
-        return !(faceBox.minX>=oldBox.maxX || oldBox.minX>=faceBox.maxX ||
-          faceBox.minY>=oldBox.maxY || oldBox.minY>=faceBox.maxY) &&
-          overlapArea(old.outline,face.outline)>0;
-      });
+      const split=queryNext(oldBox).some(face=>face!==candidate && overlapArea(old.outline,face.outline)>0);
       // A pure merge retains the remaining room identity. Ambiguity arises when
       // the old room is also split and one of its fragments joins another room.
       if(!split)continue;
