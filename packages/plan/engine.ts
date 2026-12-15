@@ -91,13 +91,23 @@ function move(plan: Plan, id: string, delta: number): readonly Wall[] {
       const crosses = (x:number) => other.min <= x && x <= other.max;
       if (crosses(run.at) !== crosses(run.at+delta)) throw new Error("Move would change a junction");
     }
-    // A large numerical move must not jump over a hosted opening.
+    // Compare in the opening's frame: if the directed start moves, every
+    // stationary junction travels by -delta and the carried corner stays put.
     for (const o of plan.openings) {
-      if (o.host !== w.id || start !== w.start) continue;
+      if (o.host !== w.id) continue;
       const a = other.start + other.sign * o.offset;
       const b = a + other.sign * o.width;
-      if (Math.min(run.at,run.at+delta) < Math.max(a,b) && Math.max(run.at,run.at+delta) > Math.min(a,b)) {
-        throw new Error("Move crosses an opening");
+      const checkSweep = (at:number, travel:number, radius:number) => {
+        if (Math.min(at,at+travel)-radius < Math.max(a,b) && Math.max(at,at+travel)+radius > Math.min(a,b)) {
+          throw new Error(`Move crosses an opening on ${w.id}`);
+        }
+      };
+      if (start === w.start) checkSweep(run.at,delta,wall.thickness/2);
+      else for (const fixed of plan.walls) {
+        if (fixed===wall) continue;
+        const cross=axis(fixed);
+        if (cross.horizontal===other.horizontal || other.at<cross.min || other.at>cross.max) continue;
+        checkSweep(cross.at,-delta,fixed.thickness/2);
       }
     }
     return {...w,start,end};
@@ -161,22 +171,37 @@ function translation(before:ReturnType<typeof boundaries>, after:ReturnType<type
 // Locate the anchor's open interval on each axis. Geometry behind the first
 // wall cannot help establish continuity of this room. Keep the full position
 // sets to distinguish a removed boundary from one hidden by a new partition.
-function section(runs:readonly ReturnType<typeof axis>[], anchor:Point, along:"x"|"y", side:-1|1) {
-  let low=-Infinity, high=Infinity;
-  const positions=new Set<number>();
-  for (const run of runs) {
-    if (run.along!==along || anchor[along]<run.min || anchor[along]>run.max) continue;
-    if (anchor[along]===(side===-1 ? run.min : run.max)) continue;
-    positions.add(run.at);
-    if (run.at<anchor[run.across]) low=Math.max(low,run.at);
-    else high=Math.min(high,run.at);
-  }
-  return {low,high,positions};
+function sections(runs:ReturnType<typeof boundaries>) {
+  // Within one proposal all anchors on a scanline share the same sorted cuts.
+  const cache=new Map<string,{cuts:number[];positions:Set<number>}>();
+  return (anchor:Point, along:"x"|"y", side:-1|1)=>{
+    const line=anchor[along], key=`${along}/${line}/${side}`;
+    let row=cache.get(key);
+    if (!row) {
+      const cuts:number[]=[];
+      for (const run of runs) {
+        if (run.along!==along || line<run.min || line>run.max) continue;
+        if (line===(side===-1 ? run.min : run.max)) continue;
+        cuts.push(run.at);
+      }
+      row={cuts,positions:new Set(cuts)};
+      if (cache.size<256) cache.set(key,row);
+    }
+    const {cuts,positions}=row, at=along==="x"?anchor.y:anchor.x;
+    let left=0,right=cuts.length;
+    while (left<right) {
+      const mid=(left+right)>>>1;
+      if ((cuts[mid] as number)<at) left=mid+1;
+      else right=mid;
+    }
+    return {low:cuts[left-1]??-Infinity,high:cuts[left]??Infinity,positions};
+  };
 }
 
 function replacementGuard(before:readonly TopologySegment[], after:readonly TopologySegment[]) {
   const oldRuns=boundaries(before), newRuns=boundaries(after);
   const shift=translation(oldRuns,newRuns);
+  const oldSection=sections(oldRuns), newSection=sections(newRuns);
   return (room:Room)=>{
     if (shift) {
       // Anchors stay in world coordinates. A translated divider can still cross one.
@@ -194,7 +219,7 @@ function replacementGuard(before:readonly TopologySegment[], after:readonly Topo
     // Check both one-sided limits at vertices. A corner on one side of the
     // scanline cannot supply a missing boundary on its other side.
     for (const along of ["x","y"] as const) for (const side of [-1,1] as const) {
-      const old=section(oldRuns,room.anchor,along,side), next=section(newRuns,room.anchor,along,side);
+      const old=oldSection(room.anchor,along,side), next=newSection(room.anchor,along,side);
       if ((!next.positions.has(old.low) && !old.positions.has(next.high)) ||
           (!next.positions.has(old.high) && !old.positions.has(next.low))) {
         throw new Error(`Ambiguous replacement crosses the anchor of room ${room.id}. Reassign it explicitly.`);

@@ -113,6 +113,22 @@ test("an opening cannot overlap a neighbor, cross a corner or duplicate an ID", 
   assert.deepEqual(applyEdit(plan,{type:"deleteOpening",id:"door"},2).openings,shell.openings);
 });
 
+test("moving a host start cannot carry a window through a stationary junction",()=>{
+  const opening={id:"window",kind:"window",host:"n",offset:3200,width:900} as const;
+  const source:Plan={...shell,walls:[...shell.walls,split.wall],openings:[opening],rooms:[
+    {id:"a",name:"Bedroom",anchor:{x:1500,y:2000}}, {id:"b",name:"Living",anchor:{x:4500,y:2000}}]};
+  const move=(delta:number)=>({type:"moveWall",id:"w",delta} as const);
+  for(const delta of [-1199,-1500,-200]) assert.throws(()=>applyEdit(source,move(delta),1),/opening/i);
+  assert.deepEqual(analyze(applyEdit(source,move(-150),1)).cuts.get("window"),[3050,-50,900,100]);
+  const remapped=applyProposal(source,[{type:"deleteOpening",id:"window"},move(-1500),
+    {type:"createOpening",opening:{...opening,offset:4700}}],1);
+  assert.deepEqual(analyze(remapped).cuts.get("window"),[3200,-50,900,100]);
+  const reversed={...source,walls:source.walls.map(w=>w.id==="n"?run("n",6000,0,0,0):w),
+    openings:[{...opening,offset:1900}]};
+  assert.deepEqual(analyze(applyEdit(reversed,move(-1500),1)).cuts.get("window"),[3200,-50,900,100]);
+  assert.throws(()=>applyEdit(reversed,{type:"moveWall",id:"e",delta:-1300},1),/opening/i);
+});
+
 test("a move cannot jump over a window, even with a valid final position", () => {
   const divided = applyEdit(shell,split,1);
   assert.throws(()=>applyEdit(divided,{type:"moveWall",id:"split",delta:-1800},2),/opening/);

@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import type { Plan, Wall } from '../packages/plan/model.ts';
-import { applyEdit } from '../packages/plan/engine.ts';
+import { applyEdit, applyProposal } from '../packages/plan/engine.ts';
 
 const WARMUPS = 5;
 const MEASUREMENTS = 30;
@@ -51,39 +51,43 @@ function percentile(sorted: readonly number[], fraction: number): number {
   return result;
 }
 
-let plan = makePlan();
-const durations: number[] = [];
-let operationIndex = 0;
+function benchmark(operation: 'moveWall' | 'replaceWall') {
+  let plan = makePlan();
+  const durations: number[] = [];
+  for (let index = 0; index < WARMUPS + MEASUREMENTS; index += 1) {
+    const partitionIndex = (index % PARTITION_COUNT) + 1;
+    const delta = index % 2 === 0 ? 100 : -100;
+    const id = `partition-${partitionIndex}`;
+    const x = partitionIndex * PARTITION_SPACING_MM + delta;
+    const startedAt = performance.now();
+    if (operation === 'moveWall') {
+      plan = applyEdit(plan, { type: 'moveWall', id, delta }, plan.revision);
+    } else {
+      const wall = { id, start: { x, y: 0 }, end: { x, y: PLAN_HEIGHT_MM }, thickness: WALL_THICKNESS_MM };
+      plan = applyProposal(plan, [{ type: 'deleteWall', id }, { type: 'createWall', wall }], plan.revision);
+    }
+    const elapsedMs = performance.now() - startedAt;
+    if (index >= WARMUPS) durations.push(elapsedMs);
+  }
 
-for (let index = 0; index < WARMUPS + MEASUREMENTS; index += 1) {
-  const partitionIndex = (operationIndex % PARTITION_COUNT) + 1;
-  const delta = operationIndex % 2 === 0 ? 100 : -100;
-  const startedAt = performance.now();
-  plan = applyEdit(
-    plan,
-    { type: 'moveWall', id: `partition-${partitionIndex}`, delta },
-    plan.revision,
-  );
-  const elapsedMs = performance.now() - startedAt;
-  if (index >= WARMUPS) durations.push(elapsedMs);
-  operationIndex += 1;
+  durations.sort((left, right) => left - right);
+  const p50Ms = percentile(durations, 0.5);
+  const p95Ms = percentile(durations, 0.95);
+  console.log(JSON.stringify({
+    benchmark: operation === 'moveWall' ? 'plan.applyEdit.moveWall.namedRooms' : 'plan.applyProposal.replaceWall.namedRooms',
+    node: process.version,
+    wallCount: plan.walls.length,
+    interiorPartitionCount: PARTITION_COUNT,
+    namedRoomCount: plan.rooms.length,
+    warmups: WARMUPS,
+    measurements: MEASUREMENTS,
+    targetMs: TARGET_MS,
+    p50Ms: Number(p50Ms.toFixed(3)),
+    p95Ms: Number(p95Ms.toFixed(3)),
+    targetMet: p95Ms <= TARGET_MS,
+  }, null, 2));
+  if (p95Ms > TARGET_MS) process.exitCode = 1;
 }
 
-const sortedDurations = [...durations].sort((left, right) => left - right);
-const p50Ms = percentile(sortedDurations, 0.5);
-const p95Ms = percentile(sortedDurations, 0.95);
-
-console.log(JSON.stringify({
-  benchmark: 'plan.applyEdit.moveWall.namedRooms',
-  node: process.version,
-  wallCount: plan.walls.length,
-  interiorPartitionCount: PARTITION_COUNT,
-  namedRoomCount: plan.rooms.length,
-  warmups: WARMUPS,
-  measurements: MEASUREMENTS,
-  targetMs: TARGET_MS,
-  p50Ms: Number(p50Ms.toFixed(3)),
-  p95Ms: Number(p95Ms.toFixed(3)),
-  targetMet: p95Ms <= TARGET_MS,
-}, null, 2));
-if (p95Ms > TARGET_MS) process.exitCode = 1;
+benchmark('moveWall');
+benchmark('replaceWall');

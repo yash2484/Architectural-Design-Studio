@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-15 — Carried openings and replacement benchmark
+
+Opus 5.5 xhigh independent review **FAIL** on `c2a79a6`: extending the west wall by 1199 or 1500 mm carried a north window through the partition into Bedroom. Identity passed the 6,480-case masking sweep. The verifier also passed 576 raster comparisons, the Willow drag, keyboard cancellation and DXF restore journey at two viewport sizes, and ten direct-move runs (4.08–6.00 ms p95).
+
+The new engine test reproduced the silent transfer. Moves now check junction travel relative to the opening, including when the directed start moves. The regression covers safe clearance, both host directions and explicit remapping. Proposal-local scanline reuse reduces repeated work for named rooms. `npm run check` passed with 92 tests. Seven fresh `npm run bench:plan` processes on Node 24.22.3 measured 4.062–6.009 ms p95 for moves and 6.572–10.800 ms for replacements (200 walls, 197 named rooms, five warm-ups and 30 samples per operation). Both paths enforce the 50 ms target. Independent recheck pending.
+
 ## 2026-12-15 — Phase 1 enclosure continuity
 
 Local integration: `npm run check` passed (91 tests, lint, types and build). Seven fresh `npm run bench:plan` processes on Node 24.22.3 measured 3.932–6.262 ms p95 with the existing 200-wall, 197-room workload and 50 ms budget.
