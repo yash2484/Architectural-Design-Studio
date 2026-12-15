@@ -1,5 +1,15 @@
 # Project progress
 
+## 2026-12-15 — Phase 1 enclosure continuity
+
+Local integration: `npm run check` passed (91 tests, lint, types and build). Seven fresh `npm run bench:plan` processes on Node 24.22.3 measured 3.932–6.262 ms p95 with the existing 200-wall, 197-room workload and 50 ms budget.
+
+Opus 5.5 xhigh reproduced the slowdown by restricting the process to one efficiency core. In ten interleaved runs per version, median p95 went from 61.2 ms (9 misses) to 15.2 ms (0 misses) with the performance patch alone. Default scheduling went from 18.8 to 6.6 ms median p95. The profiler found all-pairs wall scans and repeated optimizing compilation. Wall bands now index perpendicular runs and hosted openings, and face queries share a numeric grid builder. A separate constrained run still reached 64.6 ms. Scheduling on the original review machine was not recorded. These are command timings, not a browser latency guarantee.
+
+Independent Opus 5.5 xhigh review **FAIL** on `c857fc3`. Removing an unrelated partition or adding a stub cancelled a crossing in the wall counts. Both accepted an invalid proposal locally. A third probe showed the reverse: a remote merge blocked a valid local split. The reviewer also measured 55–84 ms p95 across seven 200-wall runs, exceeding the 50 ms budget.
+
+The replacement guard now uses edges separating distinct faces, checks the nearest enclosure boundaries on either side of each anchor and handles a proven common translation separately. The identity matrix includes both axes, explicit reassignment, a stub at the original position, a corner on the scanline and renamed, subdivided translated walls. Local public-interface sweep: 64 combinations of remote additions/deletions × four orientations × two directions of change. All 256 crossings rejected and all 256 same-side replacements accepted. The 52 focused tests passed. Independent recheck pending.
+
 ## 2026-12-15 — Replacement and query regression checks
 
 Local verification of the corrections following `e90bb9a`: lint, strict type checking, all 83 tests and the build passed. The separate 200-wall, 197-named-room benchmark measured 8.343 ms p50 and 17.655 ms p95 on Node 24.22.3 (five warm-ups, 30 measured edits). This measures a single partition move, not the cost of replacing the entire plan. Independent verification of this revision is tracked on [PR #3](https://github.com/yash2484/Architecture-project/pull/3).

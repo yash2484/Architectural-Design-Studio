@@ -14,7 +14,7 @@ export function contains(outline: readonly Point[], point: Point): boolean {
   return inside;
 }
 
-export function axis(wall: Wall) {
+export function axis(wall: Pick<Wall,"start"|"end">) {
   const horizontal = wall.start.y === wall.end.y;
   const along = horizontal ? "x" : "y";
   const across = horizontal ? "y" : "x";
@@ -76,21 +76,31 @@ export function bounds(outline:readonly Point[]) {
   return {minX,minY,maxX,maxY};
 }
 
-export function indexFaces<T extends {outline:readonly Point[]}>(faces:readonly T[],cellSize=3000) {
-  const grid=new Map<string,T[]>(), broad:T[]=[];
-  const key=(x:number,y:number)=>`${x}/${y}`;
+// Bucket faces by the cells their bounds cover. Faces over many cells stay in a broad list.
+// Number keys equate -0 with 0 and NaN with itself, as the former "x/y" strings did.
+function faceGrid<T extends {outline:readonly Point[]}>(faces:readonly T[],cellSize:number) {
+  const grid=new Map<number,Map<number,T[]>>(), broad:T[]=[];
   for(const face of faces) {
     const b=bounds(face.outline);
     const x0=Math.floor(b.minX/cellSize),x1=Math.floor(b.maxX/cellSize);
     const y0=Math.floor(b.minY/cellSize),y1=Math.floor(b.maxY/cellSize);
     if((x1-x0+1)*(y1-y0+1)>256) { broad.push(face); continue; }
-    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++) {
-      const k=key(x,y),bucket=grid.get(k);
-      if(bucket)bucket.push(face);else grid.set(k,[face]);
+    for(let x=x0;x<=x1;x++) {
+      const column=grid.get(x)??new Map<number,T[]>();
+      grid.set(x,column);
+      for(let y=y0;y<=y1;y++) {
+        const bucket=column.get(y);
+        if(bucket)bucket.push(face);else column.set(y,[face]);
+      }
     }
   }
+  return {broad,cell:(x:number,y:number)=>grid.get(x)?.get(y)};
+}
+
+export function indexFaces<T extends {outline:readonly Point[]}>(faces:readonly T[],cellSize=3000) {
+  const {broad,cell}=faceGrid(faces,cellSize);
   return (point:Point)=>{
-    const candidates=grid.get(key(Math.floor(point.x/cellSize),Math.floor(point.y/cellSize)))??[];
+    const candidates=cell(Math.floor(point.x/cellSize),Math.floor(point.y/cellSize))??[];
     for(const face of candidates) if(contains(face.outline,point))return face;
     for(const face of broad) if(contains(face.outline,point))return face;
     return undefined;
@@ -98,18 +108,7 @@ export function indexFaces<T extends {outline:readonly Point[]}>(faces:readonly 
 }
 
 export function indexFaceBounds<T extends {outline:readonly Point[]}>(faces:readonly T[],cellSize=3000) {
-  const grid=new Map<string,T[]>(), broad:T[]=[];
-  const key=(x:number,y:number)=>`${x}/${y}`;
-  for(const face of faces) {
-    const b=bounds(face.outline);
-    const x0=Math.floor(b.minX/cellSize),x1=Math.floor(b.maxX/cellSize);
-    const y0=Math.floor(b.minY/cellSize),y1=Math.floor(b.maxY/cellSize);
-    if((x1-x0+1)*(y1-y0+1)>256) { broad.push(face); continue; }
-    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++) {
-      const k=key(x,y),bucket=grid.get(k);
-      if(bucket)bucket.push(face);else grid.set(k,[face]);
-    }
-  }
+  const {broad,cell}=faceGrid(faces,cellSize);
   return (box:ReturnType<typeof bounds>)=>{
     const x0=Math.floor(box.minX/cellSize),x1=Math.floor(box.maxX/cellSize);
     const y0=Math.floor(box.minY/cellSize),y1=Math.floor(box.maxY/cellSize);
@@ -121,7 +120,7 @@ export function indexFaceBounds<T extends {outline:readonly Point[]}>(faces:read
     if ((x1-x0+1)*(y1-y0+1)>256) return faces.filter(intersects);
     const candidates = new Set(broad);
     for(let x=x0;x<=x1;x++) for(let y=y0;y<=y1;y++) {
-      for(const face of grid.get(key(x,y))??[]) candidates.add(face);
+      for(const face of cell(x,y)??[]) candidates.add(face);
     }
     return [...candidates].filter(intersects);
   };
@@ -135,8 +134,10 @@ export function boundaryKey(outline: readonly Point[]): string {
     return !(prev?.x === point.x && point.x === next?.x) &&
       !(prev?.y === point.y && point.y === next?.y);
   });
-  return corners.map((p,i) => {
-    const q = corners.at(i-1);
-    return [`${p.x},${p.y}`,`${q?.x},${q?.y}`].sort().join("/");
+  // Write each corner once. String < orders by code unit, as the default sort does.
+  const names = corners.map(p => `${p.x},${p.y}`);
+  return names.map((p,i) => {
+    const q = names.at(i-1) as string;
+    return p < q ? `${p}/${q}` : `${q}/${p}`;
   }).sort().join("|");
 }

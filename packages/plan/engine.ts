@@ -1,7 +1,7 @@
 import { wallBands } from "./bands.ts";
 import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, onRun, overlapArea } from "./geometry.ts";
 import type { Opening, Plan, Point, Room, Wall } from "./model.ts";
-import { topology } from "./topology.ts";
+import { deriveTopology, type TopologySegment } from "./topology.ts";
 
 export type Edit =
   | { type: "createWall"; wall: Wall }
@@ -15,6 +15,10 @@ export type Edit =
   | { type: "lock"; id: string; locked: boolean };
 
 export function analyze(plan: Plan) {
+  return analyzePlan(plan);
+}
+
+function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
   if (!Number.isSafeInteger(plan.revision) || plan.revision < 0 || !Number.isSafeInteger(plan.level.elevation)) {
     throw new Error("Invalid revision or level");
   }
@@ -33,7 +37,7 @@ export function analyze(plan: Plan) {
   for (const {footprint: box} of plan.items) {
     if (box.length !== 4 || !box.every(Number.isSafeInteger) || box[2] <= 0 || box[3] <= 0) throw new Error("Invalid footprint");
   }
-  const graph = topology(plan.walls);
+  const graph = deriveTopology(plan.walls,separators);
   const bands = wallBands(plan);
   const faces = graph.faces.map(face => ({...face, room: undefined as Room | undefined}));
   const locate = indexFaces(faces);
@@ -128,32 +132,79 @@ function editPlan(plan:Plan, edit:Edit):Plan {
   }
 }
 
-// Compare the final cross-section through each anchor, not pairs selected by
-// segment length. Collinear fragments count once, even at their common endpoint.
-function checkReplacement(oldWalls: readonly Wall[], newWalls: readonly Wall[], room: Room) {
-  for (const along of ["x", "y"] as const) {
-    const sides = (walls: readonly Wall[]) => {
-      const low = new Set<number>(), high = new Set<number>();
-      for (const wall of walls) {
-        const run = axis(wall);
-        const pos = room.anchor[along];
-        if (run.along !== along || pos < run.min || pos > run.max) continue;
-        (run.at < room.anchor[run.across] ? low : high).add(run.at);
-      }
-      return [low.size, high.size] as const;
-    };
-    const [left, right] = sides(oldWalls);
-    const [newLeft, newRight] = sides(newWalls);
-    // A split or a merge alone changes one side. A crossing loses a boundary
-    // on one side and gains one on the other, regardless of wall IDs or order.
-    if ((newLeft-left)*(newRight-right) < 0) {
-      throw new Error(`Replacement crosses the anchor of room ${room.id}`);
-    }
+// Canonical enclosure geometry, independent of host IDs, direction and subdivision.
+function boundaries(edges:readonly TopologySegment[]) {
+  const ordered=edges.map(axis).sort((a,b)=>Number(a.horizontal)-Number(b.horizontal) || a.at-b.at || a.min-b.min);
+  const runs:ReturnType<typeof axis>[]=[];
+  for (const run of ordered) {
+    const last=runs.at(-1);
+    if (last && last.horizontal===run.horizontal && last.at===run.at && last.max===run.min) {
+      runs[runs.length-1]={...last,max:run.max};
+    } else runs.push(run);
   }
+  return runs;
 }
 
-function identityView(plan:Plan) {
-  const view = analyze(plan);
+function translation(before:ReturnType<typeof boundaries>, after:ReturnType<typeof boundaries>) {
+  const first=before[0], target=after[0];
+  if (!first || !target || before.length!==after.length) return;
+  // Bounded faces always have vertical edges, which sort first.
+  const shift={x:target.at-first.at,y:target.min-first.min};
+  for (const [i,run] of before.entries()) {
+    const next=after[i];
+    if (!next || run.horizontal!==next.horizontal || next.at-run.at!==shift[run.across] ||
+        next.min-run.min!==shift[run.along] || next.max-run.max!==shift[run.along]) return;
+  }
+  return shift;
+}
+
+// Locate the anchor's open interval on each axis. Geometry behind the first
+// wall cannot help establish continuity of this room. Keep the full position
+// sets to distinguish a removed boundary from one hidden by a new partition.
+function section(runs:readonly ReturnType<typeof axis>[], anchor:Point, along:"x"|"y", side:-1|1) {
+  let low=-Infinity, high=Infinity;
+  const positions=new Set<number>();
+  for (const run of runs) {
+    if (run.along!==along || anchor[along]<run.min || anchor[along]>run.max) continue;
+    if (anchor[along]===(side===-1 ? run.min : run.max)) continue;
+    positions.add(run.at);
+    if (run.at<anchor[run.across]) low=Math.max(low,run.at);
+    else high=Math.min(high,run.at);
+  }
+  return {low,high,positions};
+}
+
+function replacementGuard(before:readonly TopologySegment[], after:readonly TopologySegment[]) {
+  const oldRuns=boundaries(before), newRuns=boundaries(after);
+  const shift=translation(oldRuns,newRuns);
+  return (room:Room)=>{
+    if (shift) {
+      // Anchors stay in world coordinates. A translated divider can still cross one.
+      for (const run of oldRuns) {
+        const distance=room.anchor[run.across]-run.at;
+        const delta=shift[run.across];
+        if (!delta || distance*delta<0 || Math.abs(distance)>Math.abs(delta)) continue;
+        // Compare at the crossing time distance/delta without rounding a vertex hit.
+        const scale=Math.abs(delta);
+        const pos=room.anchor[run.along]*scale-shift[run.along]*Math.abs(distance);
+        if (pos>=run.min*scale && pos<=run.max*scale) throw new Error(`Replacement crosses the anchor of room ${room.id}`);
+      }
+      return;
+    }
+    // Check both one-sided limits at vertices. A corner on one side of the
+    // scanline cannot supply a missing boundary on its other side.
+    for (const along of ["x","y"] as const) for (const side of [-1,1] as const) {
+      const old=section(oldRuns,room.anchor,along,side), next=section(newRuns,room.anchor,along,side);
+      if ((!next.positions.has(old.low) && !old.positions.has(next.high)) ||
+          (!next.positions.has(old.high) && !old.positions.has(next.low))) {
+        throw new Error(`Ambiguous replacement crosses the anchor of room ${room.id}. Reassign it explicitly.`);
+      }
+    }
+  };
+}
+
+function identityView(plan:Plan, separators?:TopologySegment[]) {
+  const view = analyzePlan(plan,separators);
   const byRoom = new Map<string, (typeof view.faces)[number]>();
   for (const face of view.faces) if (face.room) byRoom.set(face.room.id,face);
   return {view,byRoom,query:indexFaceBounds(view.faces)};
@@ -186,9 +237,11 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       throw new Error(`Only a direct edit can create a locked element ${entity.id}`);
     }
   }
-  const after = analyze(next);
   const removedWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteWall"}>=>e.type==="deleteWall").map(e=>e.id));
   const createdWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"createWall"}>=>e.type==="createWall").map(e=>e.wall.id));
+  const rebuilding=removedWallIds.size && createdWallIds.size && plan.rooms.length;
+  const newEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
+  const after = analyzePlan(next,newEdges);
   const deletedOpeningIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteOpening"}>=>e.type==="deleteOpening").map(e=>e.id));
   if(removedWallIds.size && createdWallIds.size) {
     for(const opening of plan.openings) {
@@ -207,11 +260,11 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   const released = new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
   let priorView:ReturnType<typeof analyze>|undefined;
   if (hasWallEdits && plan.rooms.length) {
-    const prior = identityView(plan);
+    const oldEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
+    const prior = identityView(plan,oldEdges);
     priorView = prior.view;
     const queryNext=indexFaceBounds(after.faces);
-    const removedWalls = plan.walls.filter(w=>removedWallIds.has(w.id));
-    const addedWalls = next.walls.filter(w=>createdWallIds.has(w.id));
+    const checkReplacement = oldEdges && newEdges ? replacementGuard(oldEdges,newEdges) : undefined;
     const nextById = new Map<string, (typeof after.faces)[number]>();
     for (const face of after.faces) if (face.room) nextById.set(face.room.id,face);
     // Retain released rooms as geometric sources. Names can be reassigned, but
@@ -221,8 +274,11 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       const old = prior.byRoom.get(room.id);
       const candidate = nextById.get(room.id);
       if (!old || !candidate) throw new Error(`Missing room ${room.id}`);
-      if (boundaryKey(old.outline) === boundaryKey(candidate.outline)) continue;
-      if (removedWalls.length && addedWalls.length) checkReplacement(removedWalls,addedWalls,room);
+      checkReplacement?.(room);
+      if (old.outline.length===candidate.outline.length && old.outline.every((p,i)=>{
+        const q=candidate.outline[i];
+        return q && p.x===q.x && p.y===q.y;
+      })) continue;
       const oldBox=bounds(old.outline);
       const split=queryNext(oldBox).some(face=>face!==candidate && overlapArea(old.outline,face.outline)>0);
       // A pure merge retains the remaining room identity. Ambiguity arises when

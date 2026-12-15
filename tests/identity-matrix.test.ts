@@ -80,6 +80,65 @@ test("rebuilding or extending an unrelated exterior wall cannot hide a divider c
   }
 });
 
+for (const mask of ["remote merge", "stub", "second divider"] as const) {
+  test(`an anchor crossing survives a simultaneous ${mask} on either axis`,()=>{
+    for (const transpose of [false,true]) {
+      const point=({x,y}:{x:number;y:number})=>transpose?{x:y,y:x}:{x,y};
+      const transform=(w:Wall)=>({...w,start:point(w.start),end:point(w.end)});
+      const divider=mask==="remote merge" ? [wall("d",5500,0,5500,4000)] :
+        [wall("a",5500,0,5500,500),wall("b",5500,500,5500,4000)];
+      const source:Plan={...plan,rooms:[{id:"study",name:"Study",anchor:point({x:5400,y:500})}],
+        walls:[...shell,wall("p1",1000,0,1000,4000),wall("p2",2000,0,2000,4000),...divider].map(transform)};
+      const changes:Edit[]=divider.map(w=>({type:"deleteWall",id:w.id}));
+      changes.push(mask==="remote merge"?{type:"deleteWall",id:"p1"}:
+        {type:"createWall",wall:transform(wall("extra",5800,0,5800,mask==="stub"?1000:4000))});
+      changes.push({type:"createWall",wall:transform(wall("new",4900,4000,4900,0))});
+      assert.throws(()=>applyProposal(source,changes,0),/anchor.*study/i);
+      const reassigned=applyProposal(source,[{type:"unassignRoom",id:"study"},...changes,
+        {type:"assignRoom",room:{id:"study",name:"Study",anchor:point({x:3000,y:500})}}],0);
+      assert.equal(analyze(reassigned).faces.find(f=>f.room)?.areaMm2,2800*3900);
+    }
+  });
+}
+
+test("a remote merge beyond a fixed wall cannot veto a local split",()=>{
+  const source={...plan,walls:[...plan.walls,wall("remote",5000,0,5000,4000)]};
+  const result=applyProposal(source,[{type:"deleteWall",id:"remote"},
+    {type:"createWall",wall:wall("local",1200,0,1200,4000)}],0);
+  assert.equal(analyze(result).faces.find(f=>f.room)?.areaMm2,1700*3900);
+});
+
+test("a stub left on the old centerline does not preserve a room boundary",()=>{
+  const source={...plan,walls:[...shell,wall("d",5500,0,5500,4000)],
+    rooms:[{id:"study",name:"Study",anchor:{x:5400,y:500}}]};
+  assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"d"},
+    {type:"createWall",wall:wall("stub",5500,0,5500,1000)},
+    {type:"createWall",wall:wall("new",4900,0,4900,4000)}],0),/anchor.*study/i);
+});
+
+test("a retained upper fragment ending on the anchor line cannot mask a crossing below",()=>{
+  const source={...plan,walls:[...shell,wall("d",5500,0,5500,4000)],
+    rooms:[{id:"study",name:"Study",anchor:{x:5400,y:500}}]};
+  assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"d"},
+    {type:"createWall",wall:wall("upper",5500,0,5500,500)},
+    {type:"createWall",wall:wall("link",5500,500,6000,500)},
+    {type:"createWall",wall:wall("new",4900,0,4900,4000)}],0),/anchor.*study/i);
+});
+
+test("a translation can reverse, rename and subdivide the original walls",()=>{
+  const walls=[...shell,wall("a",3000,0,3000,1000),wall("b",3000,1000,3000,4000)];
+  const shifted=applyProposal(plan,[...plan.walls.map(w=>({type:"deleteWall" as const,id:w.id})),
+    ...walls.map(w=>({type:"createWall" as const,wall:wall(`new-${w.id}`,w.end.x+200,w.end.y,w.start.x+200,w.start.y)}))],0);
+  assert.equal(analyze(shifted).faces.find(f=>f.room)?.areaMm2,2900*3900);
+});
+
+test("a rigid translation cannot put a stationary anchor into the next room",()=>{
+  const source={...plan,rooms:[{id:"study",name:"Study",anchor:{x:2949,y:500}}]};
+  const edits:Edit[]=[...source.walls.map(w=>({type:"deleteWall" as const,id:w.id})),
+    ...source.walls.map(w=>({type:"createWall" as const,wall:{...w,start:{...w.start,x:w.start.x-200},end:{...w.end,x:w.end.x-200}}}))];
+  assert.throws(()=>applyProposal(source,edits,0),/anchor.*study/i);
+});
+
 test("a shortened host cannot silently relocate a window to the other fragment",()=>{
   const window = {id:"win",host:"split",kind:"window",offset:500,width:900} as const;
   const source: Plan = {...plan,openings:[window]};

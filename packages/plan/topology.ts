@@ -190,11 +190,19 @@ interface Body {
 }
 
 export function topology(walls: readonly Wall[]): Topology {
+  return deriveTopology(walls);
+}
+
+/** Optionally collect edges separating distinct faces during the same walk. */
+export function deriveTopology(walls: readonly Wall[], separators?: TopologySegment[]): Topology {
   const runs = readRuns(walls);
   if (runs.length === 0) return { junctions: [], segments: [], faces: [], grossAreaMm2: 0 };
   const grid = makeGrid(runs);
   const rectangular = rectangularGrid(runs);
-  if (rectangular) return rectangular;
+  if (rectangular) {
+    if (separators) for (const segment of rectangular.segments) separators.push(segment);
+    return rectangular;
+  }
   const meets = connect(runs);
   const graph = buildGraph(runs, grid);
   const faces = walkFaces(graph);
@@ -215,11 +223,15 @@ export function topology(walls: readonly Wall[]): Topology {
   const segments: TopologySegment[] = new Array(segRun.length);
   for (let s = 0; s < segRun.length; s++) {
     const host = (runs[at(segRun, s)] as Run).id;
-    segments[s] = {
+    const segment = {
       host,
       start: points[at(segFrom, s)] as Point,
       end: points[at(segTo, s)] as Point,
     };
+    segments[s] = segment;
+    // Both sides of a dangling branch belong to the same face. Its solid
+    // affects net area, but it cannot preserve or replace an enclosure.
+    if (separators && faces.halfFace[2*s] !== faces.halfFace[2*s+1]) separators.push(segment);
   }
   return {
     junctions,
