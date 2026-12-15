@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { performance } from "node:perf_hooks";
+import { test } from "node:test";
+import { analyze, applyProposal } from "../packages/plan/engine.ts";
+import type { Plan, Wall } from "../packages/plan/model.ts";
+
+const wall=(id:string,x:number,y:number,u:number,v:number):Wall=>({id,start:{x,y},end:{x:u,y:v},thickness:100});
+const shell=[wall("n",0,0,6000,0),wall("s",0,4000,6000,4000),wall("e",6000,0,6000,4000),wall("w",0,0,0,4000)];
+const plan:Plan={revision:0,level:{id:"ground",elevation:0},walls:[...shell,wall("split",3000,0,3000,4000)],
+  rooms:[{id:"study",name:"Study",anchor:{x:2000,y:2000}}],items:[],openings:[]};
+const moveWholeHouse=()=>applyProposal(plan,[
+  ...plan.walls.map(w=>({type:"deleteWall" as const,id:w.id})),
+  ...plan.walls.map(w=>({type:"createWall" as const,wall:{...w,start:{x:w.start.x+100,y:w.start.y},end:{x:w.end.x+100,y:w.end.y}}})),
+],0);
+
+test("preserve the room through delete and recreate for an unchanged, translated or thicker boundary",()=>{
+  for(const result of [
+    applyProposal(plan,[{type:"deleteWall",id:"n"},{type:"createWall",wall:wall("n",0,0,6000,0)}],0),
+    moveWholeHouse(),
+    applyProposal(plan,[{type:"setThickness",id:"split",thickness:300}],0),
+    applyProposal(plan,[{type:"deleteWall",id:"split"},{type:"createWall",wall:wall("replacement",3000,0,3000,4000)}],0),
+  ]) assert.equal(analyze(result).faces.find(f=>f.room?.id==="study")?.room?.name,"Study");
+});
+
+test("retain identity across a bent edit when its previous room contributes the most floor",()=>{
+  const oldL=[{type:"deleteWall",id:"split"},
+    {type:"createWall",wall:wall("p1",3000,4000,3000,1000)},
+    {type:"createWall",wall:wall("p2",3000,1000,0,1000)}] as const;
+  const movedSplit=[{type:"createWall",wall:wall("p2",1500,0,1500,4000)},
+    {type:"moveWall",id:"split",delta:2500}] as const;
+  assert.equal(analyze(applyProposal(plan,oldL,0)).faces.find(f=>f.room?.id==="study")?.areaMm2,8410000);
+  assert.throws(()=>applyProposal(plan,movedSplit,0),/Ambiguous.*room study/);
+});
+
+test("reassignment lets the user deliberately choose a room where its old contribution is not largest",()=>{
+  const edits=[{type:"unassignRoom",id:"study"},
+    {type:"createWall",wall:wall("p2",1500,0,1500,4000)},
+    {type:"moveWall",id:"split",delta:2500},
+    {type:"assignRoom",room:{id:"study",name:"Study",anchor:{x:3000,y:2000}}}] as const;
+  const result=applyProposal(plan,edits,0);
+  assert.equal(analyze(result).faces.find(f=>f.room?.id==="study")?.room?.name,"Study");
+});
+
+test("reject the reviewed create-and-move proposal that transfers the Study into its neighbor",()=>{
+  const source={...plan,rooms:[{id:"study",name:"Study",anchor:{x:2000,y:2000}}]};
+  const edits=[{type:"createWall",wall:wall("new",1500,0,1500,4000)},
+    {type:"moveWall",id:"split",delta:2500}] as const;
+  assert.throws(()=>applyProposal(source,edits,0),/Ambiguous.*study/);
+});
+
+test("identity overlap checks stay bounded for 100 shifted named rooms",()=>{
+  const n=10, size=n*3000, walls:Wall[]=[], rooms=[];
+  for(let i=0;i<=n;i++) {
+    walls.push(wall(`h${i}`,0,i*3000,size,i*3000));
+    walls.push(wall(`v${i}`,i*3000,0,i*3000,size));
+    if(i<n) for(let j=0;j<n;j++) rooms.push({id:`r${i}-${j}`,name:"Room",anchor:{x:i*3000+1500,y:j*3000+1500}});
+  }
+  const source:Plan={revision:0,level:{id:"ground",elevation:0},walls,rooms,items:[],openings:[]};
+  const edits=[...walls.map(w=>({type:"deleteWall" as const,id:w.id})),
+    ...walls.map(w=>({type:"createWall" as const,wall:{...w,start:{x:w.start.x+100,y:w.start.y},end:{x:w.end.x+100,y:w.end.y}}}))];
+  const times:number[]=[];
+  for(let i=0;i<25;i++){const start=performance.now();applyProposal(source,edits,0);if(i>=5)times.push(performance.now()-start);}
+  times.sort((a,b)=>a-b);
+  assert.ok((times[18]??Infinity)<50,`100-room identity check p95 ${times[18]?.toFixed(2)} ms`);
+});

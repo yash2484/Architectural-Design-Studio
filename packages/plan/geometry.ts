@@ -68,6 +68,14 @@ export function overlapArea(a: readonly Point[], b: readonly Point[]): number {
   return total;
 }
 
+export function bounds(outline:readonly Point[]) {
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for (const {x,y} of outline) {
+    minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+  }
+  return {minX,minY,maxX,maxY};
+}
+
 /** Ignore the traversal origin, direction and extra points on a straight edge. */
 export function boundaryKey(outline: readonly Point[]): string {
   const corners = outline.filter((point,i) => {

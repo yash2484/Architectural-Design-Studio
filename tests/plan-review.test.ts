@@ -34,7 +34,7 @@ test("a numeric edit cannot move the Study name across a partition",()=>{
 });
 test("replacing a partition cannot transfer an existing name",()=>{
   assert.throws(()=>applyProposal(plan,[{type:"deleteWall",id:"split"},
-    {type:"createWall",wall:wall("new",500,4000,500,0)}],0),/anchor/);
+    {type:"createWall",wall:wall("new",500,4000,500,0)}],0),/anchor|Ambiguous/);
 });
 test("a proposal cannot set a lock via replacement",()=>{
   assert.throws(()=>applyProposal(plan,[{type:"deleteWall",id:"split"},
@@ -49,7 +49,7 @@ const bent = [
 test("a turned partition cannot silently transfer the Study to its former neighbor",()=>{
   for (const x of [800,2000]) {
     const source = {...plan,rooms:[{id:"study",name:"Study",anchor:{x,y:500}}]};
-    assert.throws(()=>applyProposal(source,bent,0),/anchor/);
+    assert.throws(()=>applyProposal(source,bent,0),/anchor|Ambiguous/);
   }
 });
 
