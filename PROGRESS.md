@@ -1,5 +1,9 @@
 # Project progress
 
+## 2026-12-15 — Named-room identity review and benchmark
+
+Opus 5.5 at extra-high effort returned **PASS** on `fff29a7`: the create-and-move transfer and unassign-neighbor bypass are blocked. The review also found that the earlier geometry benchmark contained no room identities. `bench:plan` now moves a 200-wall plan with 197 named rooms. Five warm-ups and 30 samples on Node 24.22.3 measured 23.409 ms p50 and 42.492 ms p95 against a 50 ms budget. This local run is close to the limit; retain it as a signal and investigate if repeated CI or reference-hardware runs exceed budget. The identity check is scoped to compound proposals so ordinary one-wall drags avoid its overlap comparisons.
+
 ## 2026-12-15 — Room identity after a turned partition replacement
 
 Independent re-review failed at `5f4c370`. Stepped junctions passed 609 independent probes, but a bent replacement still transferred the Study name into a neighboring space. The new regression reproduced this on the original revision. A replacement that splits and joins rooms now compares finished floor overlap before carrying a name forward. Explicit reassignment remains available. All 66 local tests, lint, strict type checking and production build passed. Independent re-review is pending.

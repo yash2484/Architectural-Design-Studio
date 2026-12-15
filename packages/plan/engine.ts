@@ -1,5 +1,5 @@
 import { wallBands } from "./bands.ts";
-import { axis, boundaryKey, bounds, contains, onRun, overlapArea } from "./geometry.ts";
+import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, onRun, overlapArea } from "./geometry.ts";
 import type { Opening, Plan, Point, Room, Wall } from "./model.ts";
 import { topology } from "./topology.ts";
 
@@ -36,10 +36,11 @@ export function analyze(plan: Plan) {
   const graph = topology(plan.walls);
   const bands = wallBands(plan);
   const faces = graph.faces.map(face => ({...face, room: undefined as Room | undefined}));
+  const locate = indexFaces(faces);
   for (const room of plan.rooms) {
     if (typeof room.name !== "string" || !room.name.trim()) throw new Error("Missing room name");
     if (![room.anchor.x,room.anchor.y].every(Number.isSafeInteger)) throw new Error("Invalid room anchor");
-    const face = faces.find(f => contains(f.outline, room.anchor));
+    const face = locate(room.anchor);
     if (!face) throw new Error(`Room ${room.id} lost its enclosure or anchor`);
     if (face.room) throw new Error("Choose which room identity to keep before merging");
     face.room = room;
@@ -127,11 +128,18 @@ function editPlan(plan:Plan, edit:Edit):Plan {
   }
 }
 
+function openingWorldSpan(plan:Plan, opening:Opening) {
+  const host=plan.walls.find(w=>w.id===opening.host);
+  if(!host) throw new Error(`Missing host for opening ${opening.id}`);
+  const run=axis(host),start=run.start+run.sign*opening.offset,end=start+run.sign*opening.width;
+  return {horizontal:run.horizontal,across:run.at,lo:Math.min(start,end),hi:Math.max(start,end)};
+}
+
 function identityView(plan:Plan) {
   const view = analyze(plan);
   const byRoom = new Map<string, (typeof view.faces)[number]>();
   for (const face of view.faces) if (face.room) byRoom.set(face.room.id,face);
-  return {view,byRoom,bounds:view.faces.map(face=>({face,box:bounds(face.outline)}))};
+  return {view,byRoom,bounds:view.faces.map(face=>({face,box:bounds(face.outline)})),query:indexFaceBounds(view.faces)};
 }
 
 export function applyEdit(plan:Plan, edit:Edit, expectedRevision:number):Plan {
@@ -152,9 +160,9 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   if (!edits.length || edits.some(edit=>edit.type === "lock")) throw new Error("Expected edits without lock changes");
   const next = {...edits.reduce(editPlan,plan),revision:plan.revision+1};
   const original = new Set([...plan.walls,...plan.openings,...plan.rooms].map(e=>e.id));
-  const locked = new Set([...plan.walls,...plan.openings,...plan.rooms].filter(e=>e.locked).map(e=>e.id));
+  const lockStates = new Map([...plan.walls,...plan.openings,...plan.rooms].map(e=>[e.id, Boolean(e.locked)]));
   for (const entity of [...next.walls,...next.openings,...next.rooms]) {
-    if (original.has(entity.id) && Boolean(entity.locked) !== locked.has(entity.id)) {
+    if (original.has(entity.id) && Boolean(entity.locked) !== lockStates.get(entity.id)) {
       throw new Error(`Only a direct edit can change the lock on ${entity.id}`);
     }
     if (!original.has(entity.id) && entity.locked) {
@@ -162,32 +170,75 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
     }
   }
   const after = analyze(next);
+  const removedWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteWall"}>=>e.type==="deleteWall").map(e=>e.id));
+  const createdWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"createWall"}>=>e.type==="createWall").map(e=>e.wall.id));
+  if(removedWallIds.size && createdWallIds.size) {
+    const originalWalls=new Map(plan.walls.map(w=>[w.id,w]));
+    for(const opening of plan.openings) {
+      if(!removedWallIds.has(opening.host) || !createdWallIds.has(opening.host)) continue;
+      const old=openingWorldSpan(plan,opening), current=openingWorldSpan(next,opening);
+      if(old.horizontal!==current.horizontal || old.across!==current.across || old.lo!==current.lo || old.hi!==current.hi) {
+        throw new Error(`Opening ${opening.id} changed position with its replacement host. Explicit remapping is required.`);
+      }
+      if(!originalWalls.has(opening.host)) throw new Error(`Missing original host for opening ${opening.id}`);
+    }
+  }
   const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));
   const released = new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
   let priorView:ReturnType<typeof analyze>|undefined;
   if (hasWallEdits && plan.rooms.length) {
     const prior = identityView(plan);
     priorView = prior.view;
+    const queryNext=indexFaceBounds(after.faces);
+    const removedWalls = edits.filter((e): e is Extract<Edit,{type:"deleteWall"}> => e.type === "deleteWall")
+      .map(e=>plan.walls.find(w=>w.id===e.id)).filter((w): w is Wall => w !== undefined);
+    const addedWalls = edits.filter((e): e is Extract<Edit,{type:"createWall"}> => e.type === "createWall").map(e=>e.wall);
+    for (const replacement of addedWalls) {
+      const nextRun=axis(replacement);
+      const matches=removedWalls.map(oldWall=>({wall:oldWall,run:axis(oldWall)})).filter(({run})=>
+        run.horizontal===nextRun.horizontal && Math.max(run.min,nextRun.min)<Math.min(run.max,nextRun.max));
+      matches.sort((a,b)=>{
+        const ao=Math.min(a.run.max,nextRun.max)-Math.max(a.run.min,nextRun.min);
+        const bo=Math.min(b.run.max,nextRun.max)-Math.max(b.run.min,nextRun.min);
+        return bo-ao || Math.abs(a.run.at-nextRun.at)-Math.abs(b.run.at-nextRun.at);
+      });
+      const match=matches[0];
+      if (!match || match.run.at===nextRun.at) continue;
+      const lo=Math.max(match.run.min,nextRun.min),hi=Math.min(match.run.max,nextRun.max);
+      for (const room of plan.rooms) {
+        if (released.has(room.id) || room.anchor[match.run.along]<lo || room.anchor[match.run.along]>hi) continue;
+        const before=match.run.at-room.anchor[match.run.across];
+        const after=nextRun.at-room.anchor[nextRun.across];
+        if (before===0 || after===0 || Math.sign(before)!==Math.sign(after)) {
+          throw new Error(`Replacement crosses the anchor of room ${room.id}`);
+        }
+      }
+    }
     const nextById = new Map<string, (typeof after.faces)[number]>();
     for (const face of after.faces) if (face.room) nextById.set(face.room.id,face);
-    // Unassigning a room releases its own name, but its old floor still belongs
-    // to the building and cannot be absorbed silently by a different label.
+    // Retain released rooms as geometric sources. Names can be reassigned, but
+    // deleting one must not change how much former floor supports other names.
     for (const room of plan.rooms) {
       if (released.has(room.id)) continue;
       const old = prior.byRoom.get(room.id);
       const candidate = nextById.get(room.id);
       if (!old || !candidate) throw new Error(`Missing room ${room.id}`);
       if (boundaryKey(old.outline) === boundaryKey(candidate.outline)) continue;
+      const oldBox=bounds(old.outline);
+      const split=queryNext(oldBox).some(face=>{
+        if(face===candidate)return false;
+        const faceBox=bounds(face.outline);
+        return !(faceBox.minX>=oldBox.maxX || oldBox.minX>=faceBox.maxX ||
+          faceBox.minY>=oldBox.maxY || oldBox.minY>=faceBox.maxY) &&
+          overlapArea(old.outline,face.outline)>0;
+      });
       // A pure merge retains the remaining room identity. Ambiguity arises when
       // the old room is also split and one of its fragments joins another room.
-      const split = after.faces.some(face => face !== candidate && overlapArea(old.outline,face.outline)>0);
-      if (!split) continue;
+      if(!split)continue;
       const box = bounds(candidate.outline);
       const ownContribution = overlapArea(old.outline,candidate.outline);
-      for (const {face:source,box:other} of prior.bounds) {
+      for (const source of prior.query(box)) {
         if (source === old) continue;
-        if (other.minX >= box.maxX || box.minX >= other.maxX ||
-            other.minY >= box.maxY || box.minY >= other.maxY) continue;
         if (overlapArea(source.outline,candidate.outline) >= ownContribution) {
           throw new Error(`Ambiguous room ${room.id}: its new boundary contains more floor from another room. Reassign it explicitly.`);
         }

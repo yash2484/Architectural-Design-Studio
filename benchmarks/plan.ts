@@ -29,12 +29,18 @@ function makePlan(): Plan {
     });
   }
 
+  const rooms = Array.from({length:PARTITION_COUNT+1},(_,index)=>({
+    id:`room-${index}`,
+    name:`Room ${index+1}`,
+    anchor:{x:index*PARTITION_SPACING_MM+PARTITION_SPACING_MM/2,y:PLAN_HEIGHT_MM/2},
+  }));
+
   return {
     revision: 0,
     level: { id: 'level-1', elevation: 0 },
     walls,
     openings: [],
-    rooms: [],
+    rooms,
     items: [],
   };
 }
@@ -68,10 +74,11 @@ const p50Ms = percentile(sortedDurations, 0.5);
 const p95Ms = percentile(sortedDurations, 0.95);
 
 console.log(JSON.stringify({
-  benchmark: 'plan.applyEdit.moveWall',
+  benchmark: 'plan.applyEdit.moveWall.namedRooms',
   node: process.version,
   wallCount: plan.walls.length,
   interiorPartitionCount: PARTITION_COUNT,
+  namedRoomCount: plan.rooms.length,
   warmups: WARMUPS,
   measurements: MEASUREMENTS,
   targetMs: TARGET_MS,

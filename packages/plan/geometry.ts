@@ -76,6 +76,57 @@ export function bounds(outline:readonly Point[]) {
   return {minX,minY,maxX,maxY};
 }
 
+export function indexFaces<T extends {outline:readonly Point[]}>(faces:readonly T[],cellSize=3000) {
+  const grid=new Map<string,T[]>(), broad:T[]=[];
+  const key=(x:number,y:number)=>`${x}/${y}`;
+  for(const face of faces) {
+    const b=bounds(face.outline);
+    const x0=Math.floor(b.minX/cellSize),x1=Math.floor(b.maxX/cellSize);
+    const y0=Math.floor(b.minY/cellSize),y1=Math.floor(b.maxY/cellSize);
+    if((x1-x0+1)*(y1-y0+1)>256) { broad.push(face); continue; }
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++) {
+      const k=key(x,y),bucket=grid.get(k);
+      if(bucket)bucket.push(face);else grid.set(k,[face]);
+    }
+  }
+  return (point:Point)=>{
+    const candidates=grid.get(key(Math.floor(point.x/cellSize),Math.floor(point.y/cellSize)))??[];
+    for(const face of candidates) if(contains(face.outline,point))return face;
+    for(const face of broad) if(contains(face.outline,point))return face;
+    return undefined;
+  };
+}
+
+export function indexFaceBounds<T extends {outline:readonly Point[]}>(faces:readonly T[],cellSize=3000) {
+  const grid=new Map<string,T[]>(), broad:T[]=[];
+  const key=(x:number,y:number)=>`${x}/${y}`;
+  for(const face of faces) {
+    const b=bounds(face.outline);
+    const x0=Math.floor(b.minX/cellSize),x1=Math.floor(b.maxX/cellSize);
+    const y0=Math.floor(b.minY/cellSize),y1=Math.floor(b.maxY/cellSize);
+    if((x1-x0+1)*(y1-y0+1)>256) { broad.push(face); continue; }
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++) {
+      const k=key(x,y),bucket=grid.get(k);
+      if(bucket)bucket.push(face);else grid.set(k,[face]);
+    }
+  }
+  const seen=new Set<T>(), result:T[]=[];
+  return (box:ReturnType<typeof bounds>)=>{
+    result.length=0;seen.clear();
+    for(let x=Math.floor(box.minX/cellSize);x<=Math.floor(box.maxX/cellSize);x++)
+      for(let y=Math.floor(box.minY/cellSize);y<=Math.floor(box.maxY/cellSize);y++)
+        for(const face of grid.get(key(x,y))??[]) if(!seen.has(face)) {
+          seen.add(face);const b=bounds(face.outline);
+          if(!(b.minX>=box.maxX||box.minX>=b.maxX||b.minY>=box.maxY||box.minY>=b.maxY))result.push(face);
+        }
+    for(const face of broad) if(!seen.has(face)) {
+      const b=bounds(face.outline);
+      if(!(b.minX>=box.maxX||box.minX>=b.maxX||b.minY>=box.maxY||box.minY>=b.maxY))result.push(face);
+    }
+    return result;
+  };
+}
+
 /** Ignore the traversal origin, direction and extra points on a straight edge. */
 export function boundaryKey(outline: readonly Point[]): string {
   const corners = outline.filter((point,i) => {

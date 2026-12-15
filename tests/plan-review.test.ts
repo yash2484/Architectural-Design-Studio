@@ -93,3 +93,9 @@ test("null wall endpoints report coordinate errors at both entry points",()=>{
     assert.throws(operation,{name:"TopologyError",code:"coordinate"});
   }
 });
+
+test("reversing a replaced host wall cannot relocate its existing unlocked opening",()=>{
+  const replace=[{type:"deleteWall",id:"n"},{type:"createWall",wall:wall("n",6000,0,0,0)}] as const;
+  const source={...plan,openings:[{id:"window",host:"n",kind:"window" as const,offset:1700,width:900}]};
+  assert.throws(()=>applyProposal(source,replace,0),/opening.*remap/i);
+});

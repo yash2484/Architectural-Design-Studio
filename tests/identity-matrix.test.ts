@@ -48,6 +48,14 @@ test("reject the reviewed create-and-move proposal that transfers the Study into
   assert.throws(()=>applyProposal(source,edits,0),/Ambiguous.*study/);
 });
 
+test("a replacement wall cannot cross a retained room anchor",()=>{
+  const source:Plan={...plan,walls:[...shell,wall("split",5500,0,5500,4000)],
+    rooms:[{id:"study",name:"Study",anchor:{x:5400,y:2000}}]};
+  const replace=[{type:"deleteWall",id:"split"},{type:"createWall",wall:wall("replacement",4900,0,4900,4000)}] as const;
+  assert.throws(()=>applyProposal(source,replace,0),/anchor.*study/i);
+  assert.doesNotThrow(()=>applyProposal(source,[{type:"unassignRoom",id:"study"},...replace],0));
+});
+
 test("identity overlap checks stay bounded for 100 shifted named rooms",()=>{
   const n=10, size=n*3000, walls:Wall[]=[], rooms=[];
   for(let i=0;i<=n;i++) {
@@ -74,7 +82,7 @@ test("reassigning Study does not remove its former floor from Living identity ch
     {type:"createWall",wall:wall("p1",1500,0,1500,4000)},
     {type:"createWall",wall:wall("p2",4000,0,4000,4000)},
     {type:"assignRoom",room:{id:"study",name:"Study",anchor:{x:1000,y:2000}}}] as const;
-  assert.throws(()=>applyProposal(source,replacement,0),/Ambiguous.*living/);
+  assert.throws(()=>applyProposal(source,replacement,0),/Ambiguous.*living|crosses the anchor of room living/);
 });
 
 test("releasing a neighboring room does not allow Study to absorb its floor",()=>{
