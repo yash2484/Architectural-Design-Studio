@@ -51,8 +51,13 @@ function percentile(sorted: readonly number[], fraction: number): number {
   return result;
 }
 
-function benchmark(operation: 'moveWall' | 'replaceWall') {
+function benchmark(operation: 'moveWall' | 'replaceWall', withWindows = false) {
   let plan = makePlan();
+  if (withWindows) {
+    plan = { ...plan, openings: plan.rooms.map((room, index) => ({
+      id: `window-${index}`, host: 'shell-top', kind: 'window', offset: room.anchor.x - 450, width: 900,
+    })) };
+  }
   const durations: number[] = [];
   for (let index = 0; index < WARMUPS + MEASUREMENTS; index += 1) {
     const partitionIndex = (index % PARTITION_COUNT) + 1;
@@ -74,7 +79,9 @@ function benchmark(operation: 'moveWall' | 'replaceWall') {
   const p50Ms = percentile(durations, 0.5);
   const p95Ms = percentile(durations, 0.95);
   console.log(JSON.stringify({
-    benchmark: operation === 'moveWall' ? 'plan.applyEdit.moveWall.namedRooms' : 'plan.applyProposal.replaceWall.namedRooms',
+    benchmark: withWindows ? 'plan.applyProposal.replaceWall.namedRooms.windows' :
+      operation === 'moveWall' ? 'plan.applyEdit.moveWall.namedRooms' : 'plan.applyProposal.replaceWall.namedRooms',
+    openingCount: plan.openings.length,
     node: process.version,
     wallCount: plan.walls.length,
     interiorPartitionCount: PARTITION_COUNT,
@@ -91,3 +98,4 @@ function benchmark(operation: 'moveWall' | 'replaceWall') {
 
 benchmark('moveWall');
 benchmark('replaceWall');
+benchmark('replaceWall', true);

@@ -234,38 +234,54 @@ function replacementGuard(before:readonly TopologySegment[], after:readonly Topo
   };
 }
 
-// Recover junction correspondence from persistent runs and from positions
-// that survive a rebuild under different IDs. Include the entire host line:
-// a sliding fragment can pass a junction and leave it on another fragment.
-function checkOpeningCarry(before:Plan, after:Plan, host:Wall, target:Wall, opening:Opening) {
-  const old=axis(host), next=axis(target);
-  const travel=next.start-old.start;
-  if (!travel) return;
-  const a=old.start+old.sign*opening.offset, b=a+old.sign*opening.width;
-  const intersects=(run:ReturnType<typeof axis>, line:number)=>
-    run.horizontal!==old.horizontal && run.min<=line && line<=run.max;
-  const byId=new Map<string,number>(), positions=new Set<number>();
-  for (const wall of after.walls) {
-    const run=axis(wall);
-    if (!intersects(run,next.at)) continue;
-    byId.set(wall.id,run.at);
-    positions.add(run.at);
-  }
-  for (const wall of before.walls) {
-    const run=axis(wall);
-    if (!intersects(run,old.at)) continue;
-    const at=byId.get(wall.id);
-    // Both endpoints have already passed wallBands clearance validation.
-    // Only an actual change of side remains to be checked here.
-    if ((at!==undefined && crossesOpening(a,b,run.at,at-travel,0)) ||
-        (positions.has(run.at) && crossesOpening(a,b,run.at,run.at-travel,0))) {
+// Inspect both sides separately: a T on the far side of a door must not
+// cancel a crossing on the near side. Finished faces lie on a half-mm grid.
+function openingContext(plan:Plan, view:ReturnType<typeof analyze>) {
+  const locate=indexFaces(view.faces), runs=boundaries(view.segments), section=sections(runs);
+  const hosts=new Map(plan.walls.map(w=>[w.id,w]));
+  const profiles=new Map<typeof runs[number],Map<number,Set<number>>>();
+  return (opening:Opening, side:-1|1)=>{
+    const host=hosts.get(opening.host);
+    if (!host) throw new Error(`Missing host for ${opening.id}`);
+    const run=axis(host);
+    const center=run.start+run.sign*(opening.offset+opening.width/2);
+    const point=run.horizontal?{x:center,y:run.at}:{x:run.at,y:center};
+    const floor={...point,[run.across]:run.at+side*(host.thickness/2+0.25)};
+    const line=runs.find(r=>r.horizontal===run.horizontal && r.at===run.at && r.min<center && center<r.max);
+    if (!line) throw new Error(`Missing host span for ${opening.id}`);
+    const cuts=section(point,run.across,side);
+    let sides=profiles.get(line);
+    if (!sides) { sides=new Map(); profiles.set(line,sides); }
+    let positions=sides.get(side);
+    if (!positions) {
+      positions=new Set<number>();
+      for (const at of cuts.positions) if (at>=line.min && at<=line.max) positions.add(at);
+      sides.set(side,positions);
+    }
+    return {positions,center,low:cuts.low,high:cuts.high,room:locate(floor)?.room};
+  };
+}
+
+function checkOpeningContinuity(oldContext:ReturnType<typeof openingContext>, newContext:ReturnType<typeof openingContext>,
+  opening:Opening, released:Set<string>) {
+  for (const side of [-1,1] as const) {
+    const old=oldContext(opening,side), next=newContext(opening,side);
+    const changedRoom=old.room && !released.has(old.room.id) && next.room?.id!==old.room.id;
+    // Compare the junctions in the opening's frame first. A translated
+    // facade has the same profile even if another component stayed put.
+    const delta=next.center-old.center;
+    const translated=delta!==0 && old.positions.size===next.positions.size &&
+      [...old.positions].every(x=>next.positions.has(x+delta));
+    const crossed=delta!==0 && [...old.positions].some(x=>next.positions.has(x) && (x<old.center)!==(x<next.center));
+    const replaced=(a:number,b:number)=>old.positions.has(a) && !next.positions.has(a) &&
+      next.positions.has(b) && !old.positions.has(b);
+    if (changedRoom || (!translated && (crossed || replaced(old.low,next.high) || replaced(old.high,next.low)))) {
       throw new Error(`Opening ${opening.id} needs explicit remapping across a junction.`);
     }
   }
 }
 
-function identityView(plan:Plan, separators?:TopologySegment[]) {
-  const view = analyzePlan(plan,separators);
+function identityView(view:ReturnType<typeof analyze>) {
   const byRoom = new Map<string, (typeof view.faces)[number]>();
   for (const face of view.faces) if (face.room) byRoom.set(face.room.id,face);
   return {view,byRoom,query:indexFaceBounds(view.faces)};
@@ -300,41 +316,32 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   }
   const removedWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteWall"}>=>e.type==="deleteWall").map(e=>e.id));
   const createdWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"createWall"}>=>e.type==="createWall").map(e=>e.wall.id));
-  const rebuilding=removedWallIds.size && createdWallIds.size && plan.rooms.length;
+  const rebuilding=removedWallIds.size && createdWallIds.size && (plan.rooms.length || plan.openings.length);
   const newEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
   const after = analyzePlan(next,newEdges);
   const deletedOpeningIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteOpening"}>=>e.type==="deleteOpening").map(e=>e.id));
-  if(removedWallIds.size && createdWallIds.size) {
-    // A rigid translation can put a different junction at a former junction's
-    // world position. Prove the displacement from the entire directed plan.
+  const released = new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
+  const oldEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
+  const originalView=oldEdges ? analyzePlan(plan,oldEdges) : undefined;
+  if(oldEdges && newEdges && originalView && plan.openings.length) {
     const targets=new Map(next.walls.map(w=>[w.id,w]));
-    let rigid:boolean|undefined;
+    const oldContext=openingContext(plan,originalView), newContext=openingContext(next,after);
     for(const opening of plan.openings) {
-      if(!removedWallIds.has(opening.host) || !createdWallIds.has(opening.host)) continue;
       if(deletedOpeningIds.has(opening.id)) continue;
       const oldHost=plan.walls.find(w=>w.id===opening.host);
       const newHost=targets.get(opening.host);
-      if (!oldHost || !newHost ||
+      if (!oldHost || !newHost || (removedWallIds.has(opening.host) && (
           newHost.start.x-oldHost.start.x !== newHost.end.x-oldHost.end.x ||
-          newHost.start.y-oldHost.start.y !== newHost.end.y-oldHost.end.y) {
+          newHost.start.y-oldHost.start.y !== newHost.end.y-oldHost.end.y))) {
         throw new Error(`Opening ${opening.id} needs explicit remapping after a host shape or direction change.`);
       }
-      const dx=newHost.start.x-oldHost.start.x, dy=newHost.start.y-oldHost.start.y;
-      if (!dx && !dy) continue;
-      rigid ??= plan.walls.length===next.walls.length && plan.walls.every(w=>{
-        const moved=targets.get(w.id);
-        return moved && moved.start.x-w.start.x===dx && moved.start.y-w.start.y===dy &&
-          moved.end.x-w.end.x===dx && moved.end.y-w.end.y===dy;
-      });
-      if (!rigid) checkOpeningCarry(plan,next,oldHost,newHost,opening);
+      checkOpeningContinuity(oldContext,newContext,opening,released);
     }
   }
   const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));
-  const released = new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
   let priorView:ReturnType<typeof analyze>|undefined;
   if (hasWallEdits && plan.rooms.length) {
-    const oldEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
-    const prior = identityView(plan,oldEdges);
+    const prior = identityView(originalView ?? analyze(plan));
     priorView = prior.view;
     const queryNext=indexFaceBounds(after.faces);
     const checkReplacement = oldEdges && newEdges ? replacementGuard(oldEdges,newEdges) : undefined;

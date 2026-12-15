@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-15 — Verify both sides of retained openings
+
+Opus 5.5 xhigh review **FAIL** on `be0344d`. Reproduced two silent transfers: a replacement partition jumped an opening on an untouched host, and a renamed divider shifted by 1 mm bypassed the host-slide guard. Rebuilds now check the rooms and junctions beside each retained opening. Regression cases include unnamed rooms, unfinished walls, remapping and a house translated independently of a garden wall.
+
+Local `npm run check` passed (96 tests, lint, types and build). Five Node 24.22.3 benchmark processes measured 4.089–6.579 ms p95 for moves, 6.704–9.733 ms for replacements and 11.563–16.988 ms for replacements with 197 windows. Independent recheck pending.
+
 ## 2026-12-15 — Replacement opening continuity
 
 Opus 5.5 xhigh on `ecb57e4`: unit 02 verification **PASS**, review **FAIL**. Direct moves passed 256,100 probes, but rebuilding the north facade moved a window from Living into Bedroom in all 128 crossing cases. Reproduced with an equal-length host sliding 1500 mm past the fixed divider. The replacement check now compares opening travel with surviving perpendicular runs and fixed junction positions, even if a run ID is reused elsewhere. Tests include exact clearance, explicit remapping and a whole-plan translation.

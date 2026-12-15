@@ -138,6 +138,10 @@ test("rebuilding a straight facade cannot carry an opening through a fixed parti
     {type:"createWall",wall:run("n",x,0,x+4500,0)},
     {type:"createWall",wall:run("n1",x+4500,0,6000,0)}] as const;
   assert.throws(()=>applyProposal(source,slide(0),1),/opening.*remap/i);
+  for (const x of [2999,3001]) {
+    assert.throws(()=>applyProposal(source,[...slide(0),{type:"deleteWall",id:"split"},
+      {type:"createWall",wall:run("div",x,4000,x,0)}],1),/opening.*remap/i);
+  }
   assert.throws(()=>applyProposal(source,[...slide(0),{type:"deleteWall",id:"split"},
     {type:"createWall",wall:run("renamed",3000,4000,3000,0)}],1),/opening.*remap/i);
   assert.throws(()=>applyProposal(source,[...slide(0),{type:"deleteWall",id:"split"},
@@ -151,6 +155,32 @@ test("rebuilding a straight facade cannot carry an opening through a fixed parti
   const translated=applyProposal(source,[...source.walls.map(w=>({type:"deleteWall" as const,id:w.id})),
     ...source.walls.map(w=>({type:"createWall" as const,wall:run(w.id,w.start.x-1500,w.start.y,w.end.x-1500,w.end.y)}))],1);
   assert.deepEqual(analyze(translated).cuts.get("window"),[1700,-50,900,100]);
+});
+
+test("a rebuilt partition cannot jump a retained window even on an untouched host",()=>{
+  const opening={id:"window",kind:"window",host:"n",offset:3200,width:900} as const;
+  const rooms=[{id:"a",name:"Bedroom",anchor:{x:1000,y:2000}},{id:"b",name:"Living",anchor:{x:5500,y:2000}}];
+  for (const labels of [rooms,[]]) for (const id of ["split","div"]) {
+    const source={...shell,walls:[...shell.walls,split.wall],rooms:labels,openings:[opening]};
+    const edits=[{type:"deleteWall",id:"split"},{type:"createWall",wall:run(id,4500,0,4500,4000)}] as const;
+    assert.throws(()=>applyProposal(source,edits,1),/opening.*remap/i);
+    assert.doesNotThrow(()=>applyProposal(source,[{type:"deleteOpening",id:"window"},...edits,
+      {type:"createOpening",opening}],1));
+  }
+});
+
+test("a replacement T cannot jump an opening before the room is enclosed",()=>{
+  const source={...shell,rooms:[],walls:[run("n",0,0,6000,0),run("t",3000,0,3000,1000)]};
+  assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"t"},
+    {type:"createWall",wall:run("new",1000,0,1000,1000)}],1),/opening.*remap/i);
+});
+
+test("translating a house with a separate stationary garden wall preserves its openings",()=>{
+  const house=[...shell.walls,split.wall];
+  const source={...shell,rooms:[],walls:[...house,run("garden",0,7000,5000,7000)]};
+  const result=applyProposal(source,[...house.map(w=>({type:"deleteWall" as const,id:w.id})),
+    ...house.map(w=>({type:"createWall" as const,wall:run(w.id,w.start.x+3000,w.start.y,w.end.x+3000,w.end.y)}))],1);
+  assert.deepEqual(analyze(result).cuts.get("window"),[4700,-50,900,100]);
 });
 
 test("a move cannot jump over a window, even with a valid final position", () => {
