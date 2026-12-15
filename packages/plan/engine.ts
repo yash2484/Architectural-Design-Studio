@@ -63,6 +63,12 @@ function checkAnchors(wall: Wall, target: number, rooms: readonly Room[]) {
   }
 }
 
+// Compare signed clearance in the opening's frame. A zero gap is allowed;
+// moving from one clear side to the other still crosses the opening.
+function crossesOpening(a:number, b:number, from:number, to:number, radius:number) {
+  return Math.min(from,to)-radius < Math.max(a,b) && Math.max(from,to)+radius > Math.min(a,b);
+}
+
 function move(plan: Plan, id: string, delta: number): readonly Wall[] {
   const wall = plan.walls.find(w => w.id === id);
   if (!wall || !Number.isSafeInteger(delta)) throw new Error("Invalid wall move");
@@ -98,7 +104,7 @@ function move(plan: Plan, id: string, delta: number): readonly Wall[] {
       const a = other.start + other.sign * o.offset;
       const b = a + other.sign * o.width;
       const checkSweep = (at:number, travel:number, radius:number) => {
-        if (Math.min(at,at+travel)-radius < Math.max(a,b) && Math.max(at,at+travel)+radius > Math.min(a,b)) {
+        if (crossesOpening(a,b,at,at+travel,radius)) {
           throw new Error(`Move crosses an opening on ${w.id}`);
         }
       };
@@ -228,6 +234,36 @@ function replacementGuard(before:readonly TopologySegment[], after:readonly Topo
   };
 }
 
+// Recover junction correspondence from persistent runs and from positions
+// that survive a rebuild under different IDs. Include the entire host line:
+// a sliding fragment can pass a junction and leave it on another fragment.
+function checkOpeningCarry(before:Plan, after:Plan, host:Wall, target:Wall, opening:Opening) {
+  const old=axis(host), next=axis(target);
+  const travel=next.start-old.start;
+  if (!travel) return;
+  const a=old.start+old.sign*opening.offset, b=a+old.sign*opening.width;
+  const intersects=(run:ReturnType<typeof axis>, line:number)=>
+    run.horizontal!==old.horizontal && run.min<=line && line<=run.max;
+  const byId=new Map<string,number>(), positions=new Set<number>();
+  for (const wall of after.walls) {
+    const run=axis(wall);
+    if (!intersects(run,next.at)) continue;
+    byId.set(wall.id,run.at);
+    positions.add(run.at);
+  }
+  for (const wall of before.walls) {
+    const run=axis(wall);
+    if (!intersects(run,old.at)) continue;
+    const at=byId.get(wall.id);
+    // Both endpoints have already passed wallBands clearance validation.
+    // Only an actual change of side remains to be checked here.
+    if ((at!==undefined && crossesOpening(a,b,run.at,at-travel,0)) ||
+        (positions.has(run.at) && crossesOpening(a,b,run.at,run.at-travel,0))) {
+      throw new Error(`Opening ${opening.id} needs explicit remapping across a junction.`);
+    }
+  }
+}
+
 function identityView(plan:Plan, separators?:TopologySegment[]) {
   const view = analyzePlan(plan,separators);
   const byRoom = new Map<string, (typeof view.faces)[number]>();
@@ -269,16 +305,28 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   const after = analyzePlan(next,newEdges);
   const deletedOpeningIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteOpening"}>=>e.type==="deleteOpening").map(e=>e.id));
   if(removedWallIds.size && createdWallIds.size) {
+    // A rigid translation can put a different junction at a former junction's
+    // world position. Prove the displacement from the entire directed plan.
+    const targets=new Map(next.walls.map(w=>[w.id,w]));
+    let rigid:boolean|undefined;
     for(const opening of plan.openings) {
       if(!removedWallIds.has(opening.host) || !createdWallIds.has(opening.host)) continue;
       if(deletedOpeningIds.has(opening.id)) continue;
       const oldHost=plan.walls.find(w=>w.id===opening.host);
-      const newHost=next.walls.find(w=>w.id===opening.host);
+      const newHost=targets.get(opening.host);
       if (!oldHost || !newHost ||
           newHost.start.x-oldHost.start.x !== newHost.end.x-oldHost.end.x ||
           newHost.start.y-oldHost.start.y !== newHost.end.y-oldHost.end.y) {
         throw new Error(`Opening ${opening.id} needs explicit remapping after a host shape or direction change.`);
       }
+      const dx=newHost.start.x-oldHost.start.x, dy=newHost.start.y-oldHost.start.y;
+      if (!dx && !dy) continue;
+      rigid ??= plan.walls.length===next.walls.length && plan.walls.every(w=>{
+        const moved=targets.get(w.id);
+        return moved && moved.start.x-w.start.x===dx && moved.start.y-w.start.y===dy &&
+          moved.end.x-w.end.x===dx && moved.end.y-w.end.y===dy;
+      });
+      if (!rigid) checkOpeningCarry(plan,next,oldHost,newHost,opening);
     }
   }
   const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));

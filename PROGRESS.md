@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-15 — Replacement opening continuity
+
+Opus 5.5 xhigh on `ecb57e4`: unit 02 verification **PASS**, review **FAIL**. Direct moves passed 256,100 probes, but rebuilding the north facade moved a window from Living into Bedroom in all 128 crossing cases. Reproduced with an equal-length host sliding 1500 mm past the fixed divider. The replacement check now compares opening travel with surviving perpendicular runs and fixed junction positions, even if a run ID is reused elsewhere. Tests include exact clearance, explicit remapping and a whole-plan translation.
+
+Local checks: 54 focused and 93 full tests passed, lint, types and build passed. Five Node 24.22.3 benchmark runs measured 4.275–5.695 ms p95 for moves and 7.144–10.075 ms for replacements. Independent recheck pending.
+
 ## 2026-12-15 — Carried openings and replacement benchmark
 
 Opus 5.5 xhigh independent review **FAIL** on `c2a79a6`: extending the west wall by 1199 or 1500 mm carried a north window through the partition into Bedroom. Identity passed the 6,480-case masking sweep. The verifier also passed 576 raster comparisons, the Willow drag, keyboard cancellation and DXF restore journey at two viewport sizes, and ten direct-move runs (4.08–6.00 ms p95).

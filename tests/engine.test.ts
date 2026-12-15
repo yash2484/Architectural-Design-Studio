@@ -129,6 +129,30 @@ test("moving a host start cannot carry a window through a stationary junction",(
   assert.throws(()=>applyEdit(reversed,{type:"moveWall",id:"e",delta:-1300},1),/opening/i);
 });
 
+test("rebuilding a straight facade cannot carry an opening through a fixed partition",()=>{
+  const window={id:"window",kind:"window",host:"n",offset:1700,width:900} as const;
+  const source:Plan={...shell,walls:[...shell.walls.slice(1),split.wall,run("n1",0,0,1500,0),run("n",1500,0,6000,0)],
+    openings:[window],rooms:[]};
+  const slide=(x:number)=>[
+    {type:"deleteWall",id:"n1"},{type:"deleteWall",id:"n"},
+    {type:"createWall",wall:run("n",x,0,x+4500,0)},
+    {type:"createWall",wall:run("n1",x+4500,0,6000,0)}] as const;
+  assert.throws(()=>applyProposal(source,slide(0),1),/opening.*remap/i);
+  assert.throws(()=>applyProposal(source,[...slide(0),{type:"deleteWall",id:"split"},
+    {type:"createWall",wall:run("renamed",3000,4000,3000,0)}],1),/opening.*remap/i);
+  assert.throws(()=>applyProposal(source,[...slide(0),{type:"deleteWall",id:"split"},
+    {type:"createWall",wall:run("renamed",3000,4000,3000,0)},
+    {type:"createWall",wall:run("split",1500,0,1500,4000)}],1),/opening.*remap/i);
+  const safe=applyProposal(source,[...slide(1350),{type:"createWall",wall:run("left",0,0,1350,0)}],1);
+  assert.deepEqual(analyze(safe).cuts.get("window"),[3050,-50,900,100]);
+  const remap=applyProposal(source,[...slide(0),{type:"deleteOpening",id:"window"},
+    {type:"createOpening",opening:{...window,offset:3200}}],1);
+  assert.deepEqual(analyze(remap).cuts.get("window"),[3200,-50,900,100]);
+  const translated=applyProposal(source,[...source.walls.map(w=>({type:"deleteWall" as const,id:w.id})),
+    ...source.walls.map(w=>({type:"createWall" as const,wall:run(w.id,w.start.x-1500,w.start.y,w.end.x-1500,w.end.y)}))],1);
+  assert.deepEqual(analyze(translated).cuts.get("window"),[1700,-50,900,100]);
+});
+
 test("a move cannot jump over a window, even with a valid final position", () => {
   const divided = applyEdit(shell,split,1);
   assert.throws(()=>applyEdit(divided,{type:"moveWall",id:"split",delta:-1800},2),/opening/);
