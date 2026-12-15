@@ -59,7 +59,35 @@ test("identity overlap checks stay bounded for 100 shifted named rooms",()=>{
   const edits=[...walls.map(w=>({type:"deleteWall" as const,id:w.id})),
     ...walls.map(w=>({type:"createWall" as const,wall:{...w,start:{x:w.start.x+100,y:w.start.y},end:{x:w.end.x+100,y:w.end.y}}}))];
   const times:number[]=[];
-  for(let i=0;i<25;i++){const start=performance.now();applyProposal(source,edits,0);if(i>=5)times.push(performance.now()-start);}
+  for(let i=0;i<60;i++){const start=performance.now();applyProposal(source,edits,0);if(i>=10)times.push(performance.now()-start);}
   times.sort((a,b)=>a-b);
-  assert.ok((times[18]??Infinity)<50,`100-room identity check p95 ${times[18]?.toFixed(2)} ms`);
+  assert.ok((times[47]??Infinity)<50,`100-room identity check p95 ${times[47]?.toFixed(2)} ms`);
+});
+
+test("reassigning Study does not remove its former floor from Living identity checks",()=>{
+  const source={...plan,rooms:[
+    {id:"study",name:"Study",anchor:{x:1000,y:2000}},
+    {id:"living",name:"Living",anchor:{x:3500,y:2000}},
+  ]};
+  const replacement=[{type:"unassignRoom",id:"study"},
+    {type:"deleteWall",id:"split"},
+    {type:"createWall",wall:wall("p1",1500,0,1500,4000)},
+    {type:"createWall",wall:wall("p2",4000,0,4000,4000)},
+    {type:"assignRoom",room:{id:"study",name:"Study",anchor:{x:1000,y:2000}}}] as const;
+  assert.throws(()=>applyProposal(source,replacement,0),/Ambiguous.*living/);
+});
+
+test("releasing a neighboring room does not allow Study to absorb its floor",()=>{
+  const source={...plan,rooms:[{id:"study",name:"Study",anchor:{x:2000,y:2000}},
+    {id:"living",name:"Living",anchor:{x:4500,y:2000}}]};
+  const edits=[{type:"unassignRoom",id:"living"},
+    {type:"createWall",wall:wall("p2",1500,0,1500,4000)},
+    {type:"moveWall",id:"split",delta:2500}] as const;
+  assert.throws(()=>applyProposal(source,edits,0),/Ambiguous.*study/);
+});
+
+test("proposals cannot create already-locked walls or rooms under a fresh ID",()=>{
+  assert.throws(()=>applyProposal(plan,[{type:"deleteWall",id:"split"},
+    {type:"createWall",wall:{...wall("replacement",3000,0,3000,4000),locked:true}}],0),/lock/);
+  assert.throws(()=>applyProposal(plan,[{type:"assignRoom",room:{id:"new",name:"Locked",anchor:{x:1000,y:2000},locked:true}}],0),/lock/);
 });

@@ -127,6 +127,13 @@ function editPlan(plan:Plan, edit:Edit):Plan {
   }
 }
 
+function identityView(plan:Plan) {
+  const view = analyze(plan);
+  const byRoom = new Map<string, (typeof view.faces)[number]>();
+  for (const face of view.faces) if (face.room) byRoom.set(face.room.id,face);
+  return {view,byRoom,bounds:view.faces.map(face=>({face,box:bounds(face.outline)}))};
+}
+
 export function applyEdit(plan:Plan, edit:Edit, expectedRevision:number):Plan {
   if (edit.type !== "lock") return applyProposal(plan,[edit],expectedRevision);
   if (expectedRevision !== plan.revision) throw new Error("Stale revision");
@@ -144,29 +151,30 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   if (expectedRevision !== plan.revision) throw new Error("Stale revision");
   if (!edits.length || edits.some(edit=>edit.type === "lock")) throw new Error("Expected edits without lock changes");
   const next = {...edits.reduce(editPlan,plan),revision:plan.revision+1};
-  const after = analyze(next);
   const original = new Set([...plan.walls,...plan.openings,...plan.rooms].map(e=>e.id));
   const locked = new Set([...plan.walls,...plan.openings,...plan.rooms].filter(e=>e.locked).map(e=>e.id));
   for (const entity of [...next.walls,...next.openings,...next.rooms]) {
     if (original.has(entity.id) && Boolean(entity.locked) !== locked.has(entity.id)) {
       throw new Error(`Only a direct edit can change the lock on ${entity.id}`);
     }
+    if (!original.has(entity.id) && entity.locked) {
+      throw new Error(`Only a direct edit can create a locked element ${entity.id}`);
+    }
   }
+  const after = analyze(next);
   const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));
   const released = new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
+  let priorView:ReturnType<typeof analyze>|undefined;
   if (hasWallEdits && plan.rooms.length) {
-    const prior = analyze(plan);
-    const roomFaces = (faces:typeof after.faces) => {
-      const result = new Map<string, (typeof faces)[number]>();
-      for (const face of faces) if (face.room) result.set(face.room.id,face);
-      return result;
-    };
-    const oldById = roomFaces(prior.faces), nextById = roomFaces(after.faces);
-    const identitySources = prior.faces.filter(face=>!face.room || !released.has(face.room.id));
-    const oldBounds = identitySources.map(face=>({face,box:bounds(face.outline)}));
+    const prior = identityView(plan);
+    priorView = prior.view;
+    const nextById = new Map<string, (typeof after.faces)[number]>();
+    for (const face of after.faces) if (face.room) nextById.set(face.room.id,face);
+    // Unassigning a room releases its own name, but its old floor still belongs
+    // to the building and cannot be absorbed silently by a different label.
     for (const room of plan.rooms) {
       if (released.has(room.id)) continue;
-      const old = oldById.get(room.id);
+      const old = prior.byRoom.get(room.id);
       const candidate = nextById.get(room.id);
       if (!old || !candidate) throw new Error(`Missing room ${room.id}`);
       if (boundaryKey(old.outline) === boundaryKey(candidate.outline)) continue;
@@ -176,7 +184,7 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       if (!split) continue;
       const box = bounds(candidate.outline);
       const ownContribution = overlapArea(old.outline,candidate.outline);
-      for (const {face:source,box:other} of oldBounds) {
+      for (const {face:source,box:other} of prior.bounds) {
         if (source === old) continue;
         if (other.minX >= box.maxX || box.minX >= other.maxX ||
             other.minY >= box.maxY || box.minY >= other.maxY) continue;
@@ -187,19 +195,19 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
     }
   }
   if (![...plan.walls,...plan.openings,...plan.rooms].some(i=>i.locked)) return {plan:next, view:after};
-  const before = analyze(plan);
+  const lockedView = priorView ?? analyze(plan);
   const check = (id:string, a:unknown, b:unknown) => {
     if (JSON.stringify(a)!==JSON.stringify(b)) throw new Error(`Changed locked element ${id}`);
   };
   for (const wall of plan.walls) {
     if (!wall.locked) continue;
     check(wall.id,wall,next.walls.find(w=>w.id===wall.id));
-    check(wall.id,before.solids.get(wall.id),after.solids.get(wall.id));
+    check(wall.id,lockedView.solids.get(wall.id),after.solids.get(wall.id));
   }
   for (const o of plan.openings) {
-    if (o.locked) check(o.id,before.cuts.get(o.id),after.cuts.get(o.id));
+    if (o.locked) check(o.id,lockedView.cuts.get(o.id),after.cuts.get(o.id));
   }
-  for (const face of before.faces) {
+  for (const face of lockedView.faces) {
     if (!face.room?.locked) continue;
     const id = face.room.id;
     const updated = after.faces.find(f=>f.room?.id===id);
