@@ -206,8 +206,7 @@ function sections(runs:ReturnType<typeof boundaries>) {
   };
 }
 
-function replacementGuard(oldRuns:ReturnType<typeof boundaries>, newRuns:ReturnType<typeof boundaries>) {
-  const shift=translation(oldRuns,newRuns);
+function replacementGuard(oldRuns:ReturnType<typeof boundaries>, newRuns:ReturnType<typeof boundaries>, shift:Point|undefined) {
   const oldSection=sections(oldRuns), newSection=sections(newRuns);
   return (room:Room)=>{
     if (shift) {
@@ -268,16 +267,27 @@ function openingContext(plan:Plan, analysis:ReturnType<typeof analyzePlan>, encl
       for (const at of cuts.positions) if (at>=line.min && at<=line.max) positions.add(at);
       sides.set(key,positions);
     }
-    return {positions,center,low:cuts.low,high:cuts.high,room:face?.room};
+    return {positions,center,low:cuts.low,high:cuts.high,face};
   }
   return {hosts,beside};
 }
 
-function checkOpeningContinuity(oldContext:ReturnType<typeof openingContext>, newContext:ReturnType<typeof openingContext>,
-  opening:Opening, released:Set<string>, oldHost:Wall, newHost:Wall) {
+function checkOpeningContinuity(opening:Opening, oldContext:ReturnType<typeof openingContext>, newContext:ReturnType<typeof openingContext>,
+  identity:ReturnType<typeof identityView>, removedWallIds:Set<string>) {
+  const oldHost=oldContext.hosts.get(opening.host), newHost=newContext.hosts.get(opening.host);
+  if (!oldHost || !newHost) throw new Error(`Missing host for ${opening.id}`);
+  const dx=newHost.start.x-oldHost.start.x, dy=newHost.start.y-oldHost.start.y;
+  if (removedWallIds.has(opening.host) && (dx!==newHost.end.x-oldHost.end.x || dy!==newHost.end.y-oldHost.end.y)) {
+    throw new Error(`Opening ${opening.id} needs explicit remapping after a host shape or direction change.`);
+  }
+  // Room anchors stay in world coordinates. Openings travel with their host,
+  // so a proven rigid translation preserves the adjacent faces without overlap.
+  const carried=identity.shift && dx===identity.shift.x && dy===identity.shift.y;
   for (const side of [-1,1] as const) {
     const old=oldContext.beside(oldHost,opening,side), next=newContext.beside(newHost,opening,side);
-    const changedRoom=old.room && !released.has(old.room.id) && next.room?.id!==old.room.id;
+    const room=old.face?.room;
+    const changedRoom=room && !identity.released.has(room.id) && next.face?.room?.id!==room.id;
+    const transferred=!carried && old.face && next.face && identity.ambiguous(old.face,next.face);
     // Compare the junctions in the opening's frame first. A translated
     // facade has the same profile even if another component stayed put.
     const delta=next.center-old.center;
@@ -286,16 +296,32 @@ function checkOpeningContinuity(oldContext:ReturnType<typeof openingContext>, ne
     const crossed=delta!==0 && [...old.positions].some(x=>next.positions.has(x) && (x<old.center)!==(x<next.center));
     const replaced=(a:number,b:number)=>old.positions.has(a) && !next.positions.has(a) &&
       next.positions.has(b) && !old.positions.has(b);
-    if (changedRoom || (!translated && (crossed || replaced(old.low,next.high) || replaced(old.high,next.low)))) {
+    if (changedRoom || transferred || (!translated && (crossed || replaced(old.low,next.high) || replaced(old.high,next.low)))) {
       throw new Error(`Opening ${opening.id} needs explicit remapping across a junction.`);
     }
   }
 }
 
-function identityView(view:ReturnType<typeof analyze>) {
-  const byRoom = new Map<string, (typeof view.faces)[number]>();
+function identityView(view:ReturnType<typeof analyze>, after:ReturnType<typeof analyze>, released:Set<string>, shift:Point|undefined) {
+  type Face = (typeof view.faces)[number];
+  const byRoom = new Map<string, Face>();
   for (const face of view.faces) if (face.room) byRoom.set(face.room.id,face);
-  return {view,byRoom,query:indexFaceBounds(view.faces)};
+  const sources=indexFaceBounds(view.faces), destinations=indexFaceBounds(after.faces);
+  // Labels and openings share this rule. Only a split can transfer some of a
+  // room's floor into another enclosure. Pure merges preserve the remaining identity.
+  function ambiguous(old:Face, candidate:Face) {
+    if (old.outline.length===candidate.outline.length && old.outline.every((p,i)=>{
+      const q=candidate.outline[i];
+      return q && p.x===q.x && p.y===q.y;
+    })) return false;
+    const split=destinations(bounds(old.outline)).some(face=>
+      face!==candidate && overlapArea(old.outline,face.outline)>0);
+    if (!split) return false;
+    const own=overlapArea(old.outline,candidate.outline);
+    return sources(bounds(candidate.outline)).some(source=>
+      source!==old && overlapArea(source.outline,candidate.outline)>=own);
+  }
+  return {view,byRoom,ambiguous,released,shift};
 }
 
 export function applyEdit(plan:Plan, edit:Edit, expectedRevision:number):Plan {
@@ -335,28 +361,20 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   const oldEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
   const previous=oldEdges ? analyzePlan(plan,oldEdges) : undefined;
   const oldRuns=oldEdges && boundaries(oldEdges), newRuns=newEdges && boundaries(newEdges);
-  if(oldEdges && newEdges && oldRuns && newRuns && previous && plan.openings.length) {
+  const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));
+  const shift=oldRuns && newRuns && translation(oldRuns,newRuns);
+  const prior=previous || (hasWallEdits && plan.rooms.length)
+    ? identityView(previous?.view ?? analyze(plan),after,released,shift) : undefined;
+  if(oldEdges && newEdges && oldRuns && newRuns && previous && prior && plan.openings.length) {
     const oldContext=openingContext(plan,previous,oldRuns,oldEdges.length!==previous.view.segments.length);
     const newContext=openingContext(next,updated,newRuns,newEdges.length!==after.segments.length);
     for(const opening of plan.openings) {
       if(deletedOpeningIds.has(opening.id)) continue;
-      const oldHost=oldContext.hosts.get(opening.host);
-      const newHost=newContext.hosts.get(opening.host);
-      if (!oldHost || !newHost || (removedWallIds.has(opening.host) && (
-          newHost.start.x-oldHost.start.x !== newHost.end.x-oldHost.end.x ||
-          newHost.start.y-oldHost.start.y !== newHost.end.y-oldHost.end.y))) {
-        throw new Error(`Opening ${opening.id} needs explicit remapping after a host shape or direction change.`);
-      }
-      checkOpeningContinuity(oldContext,newContext,opening,released,oldHost,newHost);
+      checkOpeningContinuity(opening,oldContext,newContext,prior,removedWallIds);
     }
   }
-  const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));
-  let priorView:ReturnType<typeof analyze>|undefined;
-  if (hasWallEdits && plan.rooms.length) {
-    const prior = identityView(previous?.view ?? analyze(plan));
-    priorView = prior.view;
-    const queryNext=indexFaceBounds(after.faces);
-    const checkReplacement = oldRuns && newRuns ? replacementGuard(oldRuns,newRuns) : undefined;
+  if (prior && plan.rooms.length) {
+    const checkReplacement = oldRuns && newRuns ? replacementGuard(oldRuns,newRuns,shift) : undefined;
     const nextById = new Map<string, (typeof after.faces)[number]>();
     for (const face of after.faces) if (face.room) nextById.set(face.room.id,face);
     // Retain released rooms as geometric sources. Names can be reassigned, but
@@ -367,27 +385,13 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       const candidate = nextById.get(room.id);
       if (!old || !candidate) throw new Error(`Missing room ${room.id}`);
       checkReplacement?.(room);
-      if (old.outline.length===candidate.outline.length && old.outline.every((p,i)=>{
-        const q=candidate.outline[i];
-        return q && p.x===q.x && p.y===q.y;
-      })) continue;
-      const oldBox=bounds(old.outline);
-      const split=queryNext(oldBox).some(face=>face!==candidate && overlapArea(old.outline,face.outline)>0);
-      // A pure merge retains the remaining room identity. Ambiguity arises when
-      // the old room is also split and one of its fragments joins another room.
-      if(!split)continue;
-      const box = bounds(candidate.outline);
-      const ownContribution = overlapArea(old.outline,candidate.outline);
-      for (const source of prior.query(box)) {
-        if (source === old) continue;
-        if (overlapArea(source.outline,candidate.outline) >= ownContribution) {
-          throw new Error(`Ambiguous room ${room.id}: its new boundary contains more floor from another room. Reassign it explicitly.`);
-        }
+      if (prior.ambiguous(old,candidate)) {
+        throw new Error(`Ambiguous room ${room.id}: its new boundary contains at least as much floor from another room. Reassign it explicitly.`);
       }
     }
   }
   if (![...plan.walls,...plan.openings,...plan.rooms].some(i=>i.locked)) return {plan:next, view:after};
-  const lockedView = priorView ?? analyze(plan);
+  const lockedView = prior?.view ?? analyze(plan);
   const check = (id:string, a:unknown, b:unknown) => {
     if (JSON.stringify(a)!==JSON.stringify(b)) throw new Error(`Changed locked element ${id}`);
   };

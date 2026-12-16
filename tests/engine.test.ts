@@ -189,6 +189,48 @@ test("a dangling branch cannot stand in for a room boundary beside a retained wi
   }
 });
 
+for (const transpose of [false,true]) for (const mirror of [false,true]) {
+  test(`closet and window continuity, transpose=${transpose}, mirror=${mirror}`,()=>{
+  const point=(x:number,y:number)=>{
+    const u=mirror?9000-x:x;
+    return transpose ? {x:y,y:u} : {x:u,y};
+  };
+  const wall=(id:string,x:number,y:number,u:number,v:number):Wall=>({id,start:point(x,y),end:point(u,v),thickness:100});
+  const opening={id:"W",kind:"window",host:"n",offset:3200,width:900} as const;
+  const bedroom={id:"a",name:"Bedroom",anchor:point(1500,3000)};
+  const living={id:"b",name:"Living",anchor:point(7000,3000)};
+  const walls=[wall("n",0,0,9000,0),wall("s",0,6000,9000,6000),wall("w",0,0,0,6000),
+    wall("e",9000,0,9000,6000),wall("p",3000,0,3000,6000)];
+  for (const rooms of [[],[bedroom],[bedroom,living]]) for (const size of [300,600,3000]) {
+    const source={...shell,walls,rooms,openings:[opening]};
+    const depth=Math.min(size,600);
+    const closet=[...(size===3000?[]:[wall("c1",3000-size,0,3000-size,depth)]),
+      wall("c2",3000-size,depth,3000,depth),wall("c3",3000,0,3000,depth)]
+      .map(wall=>({type:"createWall" as const,wall}));
+    const rebuild=(x:number)=>[...(rooms.includes(living)?[{type:"unassignRoom" as const,id:"b"}]:[]),
+      {type:"deleteWall",id:"p"},{type:"createWall",wall:wall("p2",x,0,x,6000)},...closet] as const;
+    assert.throws(()=>applyProposal(source,rebuild(4500),1),/opening.*remap/i);
+    assert.doesNotThrow(()=>applyProposal(source,rebuild(3150),1));
+    if (rooms.includes(bedroom)) {
+      // At 6400 the window's former room supplies more floor. The Bedroom
+      // label would move to a space dominated by Living, so it must be resolved.
+      assert.throws(()=>applyProposal(source,rebuild(6400),1),/Ambiguous room a/);
+    }
+    const confirmed=applyProposal(source,[{type:"deleteOpening",id:"W"},...rebuild(4500),{type:"createOpening",opening}],1);
+    const start=mirror?4900:3200;
+    assert.deepEqual(analyze(confirmed).cuts.get("W"),transpose?[-50,start,100,900]:[start,-50,900,100]);
+  }
+  });
+}
+
+test("a retained window survives a pure merge into a larger room and a subsequent split",()=>{
+  const source={...shell,walls:[...shell.walls,run("p",2800,0,2800,4000)],rooms:[]};
+  const merge=applyProposal(source,[{type:"deleteWall",id:"p"},
+    {type:"createWall",wall:run("garden",0,6000,1000,6000)}],1);
+  const divided=applyProposal(merge,[{type:"deleteWall",id:"garden"},split],2);
+  assert.deepEqual(analyze(divided).cuts.get("window"),[1700,-50,900,100]);
+});
+
 test("a replacement T cannot jump an opening before the room is enclosed",()=>{
   const source={...shell,rooms:[],walls:[run("n",0,0,6000,0),run("t",3000,0,3000,1000)]};
   assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"t"},

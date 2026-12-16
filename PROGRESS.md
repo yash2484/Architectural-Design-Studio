@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-16 — Finished floor beside retained openings
+
+Opus 5.5 xhigh passed unit 02 acceptance on `b8a5573` but returned **FAIL** on review. An enclosed closet could preserve the junction beside a window while the room serving it changed. A regression reproduced the transfer. Retained openings now share the room identity overlap check on each enclosed side, including unnamed and released spaces. The tests cover 300 and 600 mm closets, a 600 mm deep strip room, explicit remaps, and separate merge and split revisions.
+
+Local `npm run check` passed 102 tests, lint, types and build. The closet matrix exercises crossings, safe edits and explicit remaps across four orientations, three room-label configurations and three enclosure shapes. Seven fresh Node 24.22.3 processes measured 3.637–6.298 ms p95 for moves, 5.915–11.550 ms for replacements and 7.361–11.348 ms for replacements with 197 windows. All passed the 50 ms threshold. Power state was unrecorded. Independent recheck pending.
+
 ## 2026-12-16 — Opening continuity beside dangling walls
 
 Opus 5.5 xhigh independently passed unit 02 acceptance on `a654aee` but returned **FAIL** on review. A 100 mm stub at the former partition position hid a crossing past a retained window. The regression failed locally on that revision. Each enclosed side now uses the same separating edges as room identity. Unfinished sides retain their full junction checks. Regression cases include unnamed rooms, a released name, short and long stubs, a safe same-side edit and explicit remapping.
