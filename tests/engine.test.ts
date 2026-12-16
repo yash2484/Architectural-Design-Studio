@@ -169,6 +169,26 @@ test("a rebuilt partition cannot jump a retained window even on an untouched hos
   }
 });
 
+test("a dangling branch cannot stand in for a room boundary beside a retained window",()=>{
+  const opening={id:"W",kind:"window",host:"n",offset:3200,width:900} as const;
+  const bedroom={id:"a",name:"Bedroom",anchor:{x:1500,y:3000}};
+  const living={id:"b",name:"Living",anchor:{x:7000,y:3000}};
+  const walls=[run("n",0,0,9000,0),run("s",0,6000,9000,6000),run("w",0,0,0,6000),
+    run("e",9000,0,9000,6000),run("p",3000,0,3000,6000)];
+  for (const rooms of [[],[bedroom],[bedroom,living]]) for (const length of [100,5850]) {
+    const source={...shell,walls,rooms,openings:[opening]};
+    const rebuild=(x:number)=>[
+      ...(rooms.includes(living)?[{type:"unassignRoom" as const,id:"b"}]:[]),
+      {type:"deleteWall",id:"p"},{type:"createWall",wall:run("p2",x,0,x,6000)},
+      {type:"createWall",wall:run("stub",3000,0,3000,length)}] as const;
+    assert.throws(()=>applyProposal(source,rebuild(4500),1),/opening.*remap/i);
+    assert.doesNotThrow(()=>applyProposal(source,rebuild(2500),1));
+    const confirmed=applyProposal(source,[{type:"deleteOpening",id:"W"},...rebuild(4500),
+      {type:"createOpening",opening}],1);
+    assert.deepEqual(analyze(confirmed).cuts.get("W"),[3200,-50,900,100]);
+  }
+});
+
 test("a replacement T cannot jump an opening before the room is enclosed",()=>{
   const source={...shell,rooms:[],walls:[run("n",0,0,6000,0),run("t",3000,0,3000,1000)]};
   assert.throws(()=>applyProposal(source,[{type:"deleteWall",id:"t"},

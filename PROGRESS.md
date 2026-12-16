@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-16 — Opening continuity beside dangling walls
+
+Opus 5.5 xhigh independently passed unit 02 acceptance on `a654aee` but returned **FAIL** on review. A 100 mm stub at the former partition position hid a crossing past a retained window. The regression failed locally on that revision. Each enclosed side now uses the same separating edges as room identity. Unfinished sides retain their full junction checks. Regression cases include unnamed rooms, a released name, short and long stubs, a safe same-side edit and explicit remapping.
+
+Local verification passed 58 focused tests and `npm run check` with 97 tests, lint, types and build. Reusing the face locator, enclosure geometry and continuous host spans avoids repeated searches. In five fresh local Node 24.22.3 processes per version, 197-window replacement p95 ranged from 34.357–37.799 ms before to 21.343–25.909 ms after. Direct moves measured 13.620–16.234 ms and replacements without windows 15.869–27.280 ms after the change. All were below 50 ms. Power state was unrecorded. Independent recheck pending.
+
 ## 2026-12-15 — Verify both sides of retained openings
 
 Opus 5.5 xhigh review **FAIL** on `be0344d`. Reproduced two silent transfers: a replacement partition jumped an opening on an untouched host, and a renamed divider shifted by 1 mm bypassed the host-slide guard. Rebuilds now check the rooms and junctions beside each retained opening. Regression cases include unnamed rooms, unfinished walls, remapping and a house translated independently of a garden wall.

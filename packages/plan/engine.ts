@@ -15,7 +15,7 @@ export type Edit =
   | { type: "lock"; id: string; locked: boolean };
 
 export function analyze(plan: Plan) {
-  return analyzePlan(plan);
+  return analyzePlan(plan).view;
 }
 
 function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
@@ -49,7 +49,8 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
     if (face.room) throw new Error("Choose which room identity to keep before merging");
     face.room = room;
   }
-  return {...graph, ...bands, faces, netAreaMm2: faces.reduce((a,f) => a + f.areaMm2,0)};
+  const view={...graph, ...bands, faces, netAreaMm2: faces.reduce((a,f) => a + f.areaMm2,0)};
+  return {view,locate};
 }
 
 function checkAnchors(wall: Wall, target: number, rooms: readonly Room[]) {
@@ -178,6 +179,7 @@ function translation(before:ReturnType<typeof boundaries>, after:ReturnType<type
 // wall cannot help establish continuity of this room. Keep the full position
 // sets to distinguish a removed boundary from one hidden by a new partition.
 function sections(runs:ReturnType<typeof boundaries>) {
+  const horizontal=runs.filter(r=>r.horizontal), vertical=runs.filter(r=>!r.horizontal);
   // Within one proposal all anchors on a scanline share the same sorted cuts.
   const cache=new Map<string,{cuts:number[];positions:Set<number>}>();
   return (anchor:Point, along:"x"|"y", side:-1|1)=>{
@@ -185,8 +187,8 @@ function sections(runs:ReturnType<typeof boundaries>) {
     let row=cache.get(key);
     if (!row) {
       const cuts:number[]=[];
-      for (const run of runs) {
-        if (run.along!==along || line<run.min || line>run.max) continue;
+      for (const run of along==="x" ? horizontal : vertical) {
+        if (line<run.min || line>run.max) continue;
         if (line===(side===-1 ? run.min : run.max)) continue;
         cuts.push(run.at);
       }
@@ -204,8 +206,7 @@ function sections(runs:ReturnType<typeof boundaries>) {
   };
 }
 
-function replacementGuard(before:readonly TopologySegment[], after:readonly TopologySegment[]) {
-  const oldRuns=boundaries(before), newRuns=boundaries(after);
+function replacementGuard(oldRuns:ReturnType<typeof boundaries>, newRuns:ReturnType<typeof boundaries>) {
   const shift=translation(oldRuns,newRuns);
   const oldSection=sections(oldRuns), newSection=sections(newRuns);
   return (room:Room)=>{
@@ -236,36 +237,46 @@ function replacementGuard(before:readonly TopologySegment[], after:readonly Topo
 
 // Inspect both sides separately: a T on the far side of a door must not
 // cancel a crossing on the near side. Finished faces lie on a half-mm grid.
-function openingContext(plan:Plan, view:ReturnType<typeof analyze>) {
-  const locate=indexFaces(view.faces), runs=boundaries(view.segments), section=sections(runs);
+function openingContext(plan:Plan, analysis:ReturnType<typeof analyzePlan>, enclosures:ReturnType<typeof boundaries>,
+  hasBranches:boolean) {
+  const runs=hasBranches ? boundaries(analysis.view.segments) : enclosures;
+  const section=sections(runs), enclosed=hasBranches ? sections(enclosures) : section;
   const hosts=new Map(plan.walls.map(w=>[w.id,w]));
+  const spans=new Map<string,typeof runs[number]>();
   const profiles=new Map<typeof runs[number],Map<number,Set<number>>>();
-  return (opening:Opening, side:-1|1)=>{
-    const host=hosts.get(opening.host);
-    if (!host) throw new Error(`Missing host for ${opening.id}`);
+  function beside(host:Wall, opening:Opening, side:-1|1) {
     const run=axis(host);
     const center=run.start+run.sign*(opening.offset+opening.width/2);
     const point=run.horizontal?{x:center,y:run.at}:{x:run.at,y:center};
     const floor={...point,[run.across]:run.at+side*(host.thickness/2+0.25)};
-    const line=runs.find(r=>r.horizontal===run.horizontal && r.at===run.at && r.min<center && center<r.max);
-    if (!line) throw new Error(`Missing host span for ${opening.id}`);
-    const cuts=section(point,run.across,side);
+    const face=analysis.locate(floor);
+    let line=spans.get(host.id);
+    if (!line) {
+      line=runs.find(r=>r.horizontal===run.horizontal && r.at===run.at && r.min<center && center<r.max);
+      if (!line) throw new Error(`Missing host span for ${opening.id}`);
+      spans.set(host.id,line);
+    }
+    // A dangling T is a junction on an unfinished wall, but cannot stand in
+    // for a vanished partition on the enclosed side, even without a label.
+    const cuts=(face ? enclosed : section)(point,run.across,side);
+    const key=face ? side : 2*side;
     let sides=profiles.get(line);
     if (!sides) { sides=new Map(); profiles.set(line,sides); }
-    let positions=sides.get(side);
+    let positions=sides.get(key);
     if (!positions) {
       positions=new Set<number>();
       for (const at of cuts.positions) if (at>=line.min && at<=line.max) positions.add(at);
-      sides.set(side,positions);
+      sides.set(key,positions);
     }
-    return {positions,center,low:cuts.low,high:cuts.high,room:locate(floor)?.room};
-  };
+    return {positions,center,low:cuts.low,high:cuts.high,room:face?.room};
+  }
+  return {hosts,beside};
 }
 
 function checkOpeningContinuity(oldContext:ReturnType<typeof openingContext>, newContext:ReturnType<typeof openingContext>,
-  opening:Opening, released:Set<string>) {
+  opening:Opening, released:Set<string>, oldHost:Wall, newHost:Wall) {
   for (const side of [-1,1] as const) {
-    const old=oldContext(opening,side), next=newContext(opening,side);
+    const old=oldContext.beside(oldHost,opening,side), next=newContext.beside(newHost,opening,side);
     const changedRoom=old.room && !released.has(old.room.id) && next.room?.id!==old.room.id;
     // Compare the junctions in the opening's frame first. A translated
     // facade has the same profile even if another component stayed put.
@@ -318,33 +329,34 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   const createdWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"createWall"}>=>e.type==="createWall").map(e=>e.wall.id));
   const rebuilding=removedWallIds.size && createdWallIds.size && (plan.rooms.length || plan.openings.length);
   const newEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
-  const after = analyzePlan(next,newEdges);
+  const updated=analyzePlan(next,newEdges), after=updated.view;
   const deletedOpeningIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteOpening"}>=>e.type==="deleteOpening").map(e=>e.id));
   const released = new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
   const oldEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
-  const originalView=oldEdges ? analyzePlan(plan,oldEdges) : undefined;
-  if(oldEdges && newEdges && originalView && plan.openings.length) {
-    const targets=new Map(next.walls.map(w=>[w.id,w]));
-    const oldContext=openingContext(plan,originalView), newContext=openingContext(next,after);
+  const previous=oldEdges ? analyzePlan(plan,oldEdges) : undefined;
+  const oldRuns=oldEdges && boundaries(oldEdges), newRuns=newEdges && boundaries(newEdges);
+  if(oldEdges && newEdges && oldRuns && newRuns && previous && plan.openings.length) {
+    const oldContext=openingContext(plan,previous,oldRuns,oldEdges.length!==previous.view.segments.length);
+    const newContext=openingContext(next,updated,newRuns,newEdges.length!==after.segments.length);
     for(const opening of plan.openings) {
       if(deletedOpeningIds.has(opening.id)) continue;
-      const oldHost=plan.walls.find(w=>w.id===opening.host);
-      const newHost=targets.get(opening.host);
+      const oldHost=oldContext.hosts.get(opening.host);
+      const newHost=newContext.hosts.get(opening.host);
       if (!oldHost || !newHost || (removedWallIds.has(opening.host) && (
           newHost.start.x-oldHost.start.x !== newHost.end.x-oldHost.end.x ||
           newHost.start.y-oldHost.start.y !== newHost.end.y-oldHost.end.y))) {
         throw new Error(`Opening ${opening.id} needs explicit remapping after a host shape or direction change.`);
       }
-      checkOpeningContinuity(oldContext,newContext,opening,released);
+      checkOpeningContinuity(oldContext,newContext,opening,released,oldHost,newHost);
     }
   }
   const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));
   let priorView:ReturnType<typeof analyze>|undefined;
   if (hasWallEdits && plan.rooms.length) {
-    const prior = identityView(originalView ?? analyze(plan));
+    const prior = identityView(previous?.view ?? analyze(plan));
     priorView = prior.view;
     const queryNext=indexFaceBounds(after.faces);
-    const checkReplacement = oldEdges && newEdges ? replacementGuard(oldEdges,newEdges) : undefined;
+    const checkReplacement = oldRuns && newRuns ? replacementGuard(oldRuns,newRuns) : undefined;
     const nextById = new Map<string, (typeof after.faces)[number]>();
     for (const face of after.faces) if (face.room) nextById.set(face.room.id,face);
     // Retain released rooms as geometric sources. Names can be reassigned, but
