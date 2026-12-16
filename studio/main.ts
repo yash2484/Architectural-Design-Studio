@@ -1,6 +1,7 @@
 import { bedrooms } from "../fixtures/bedrooms.ts";
-import { type Box, depth, doors, furniture, willow, windows } from "../fixtures/willow.ts";
+import { type Box, depth, furniture, willow } from "../fixtures/willow.ts";
 import { type Line, readDxf, writeDxf } from "../packages/plan/dxf.ts";
+import { metresSquared } from "../packages/plan/units.ts";
 
 function byId<T extends Element = HTMLElement>(id: string): T {
   const node = document.querySelector<T>(`#${id}`);
@@ -22,8 +23,16 @@ function rect([x,y,w,h]:Box) {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`;
 }
 
-byId("glazing").innerHTML = windows.map(rect).join("");
-byId("swings").innerHTML = doors.map(x => `<use href="#door" x="${x}" y="3400"/>`).join("") +
+for (const {room} of current.view.faces) {
+  if (!room) continue;
+  const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  label.setAttribute("x",String(room.anchor.x));
+  label.setAttribute("y",String(room.anchor.y));
+  label.textContent = room.name;
+  byId("rooms").append(label);
+}
+byId("glazing").innerHTML = current.windows.map(rect).join("");
+byId("swings").innerHTML = current.doors.map(x => `<use href="#door" x="${x}" y="3400"/>`).join("") +
   '<use href="#door" transform="translate(0 3550) rotate(90)"/>';
 byId("furniture").innerHTML = furniture.map(([x,y,w,h],i) => {
   if (i < 2) return `<use href="#bed" x="${x}" y="${y}"/>`;
@@ -38,8 +47,10 @@ function render(move:number) {
   input.value = slider.value = String(move);
   byId("walls").innerHTML = current.walls.map(rect).join("");
   handle.setAttribute("transform",`translate(${current.leftMm} 0)`);
+  byId("net").textContent = `${metresSquared(current.view.netAreaMm2).toFixed(2)} m²`;
+  byId("gross").textContent = `${metresSquared(current.view.grossAreaMm2).toFixed(2)} m²`;
   current.areasMm2.forEach((area,i) => {
-    const label = `${(area/1e6).toFixed(2)} m²`;
+    const label = `${metresSquared(area).toFixed(2)} m²`;
     byId(i === 0 ? "first" : "second").textContent = label;
     byId(`area${i+1}`).textContent = label;
   });

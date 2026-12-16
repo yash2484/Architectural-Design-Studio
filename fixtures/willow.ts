@@ -1,32 +1,79 @@
-import { measurePartition } from "../packages/plan/partition.ts";
+import { previewProposal } from "../packages/plan/engine.ts";
+import type { Box, Opening, Plan, Wall } from "../packages/plan/model.ts";
 import { bedrooms } from "./bedrooms.ts";
 
 // Clear interior origin at the upper left. CAD uses the lower left, Y up.
 export const width = 11200;
 export const depth = 7600;
-export type Box = readonly [x: number, y: number, w: number, h: number];
+export type { Box } from "../packages/plan/model.ts";
 export const furniture: readonly Box[] = [
   [550, 350, 1600, 2000], [bedrooms.rightBedStartMm, 350, 1600, 2000],
   [8500, 200, 2200, 950], [10500, 1600, 700, 1200],
   [0, 4700, 600, 2300], [0, 7000, 3350, 600], [1450, 5060, 1700, 750],
   [4930, 5160, 1340, 1800], [8190, 6500, 2180, 900], [8930, 5200, 990, 990],
 ];
-export const doors = [bedrooms.leftDoorEndMm - 900, 6600, 8400];
-export const windows: readonly Box[] = [
-  [700,-200,2000,200], [5000,-200,2000,200], [9200,-200,1000,200],
-  [11200,5300,200,1500], [4200,7600,2700,200], [7900,7600,2700,200],
-];
+function wall(id:string,x:number,y:number,u:number,v:number,thickness=100):Wall {
+  return {id,start:{x,y},end:{x:u,y:v},thickness};
+}
+
+// Runs start 100 mm before the inside datum, at the exterior wall centerline.
+function opening(id:string,host:string,kind:Opening["kind"],position:number,size:number):Opening {
+  return {id,host,kind,offset:position+100,width:size};
+}
+
+export const willowPlan: Plan = {
+  revision:0,
+  level:{id:"ground",elevation:0},
+  walls:[
+    wall("north",-100,-100,width+100,-100,200),
+    wall("east",width+100,-100,width+100,depth+100,200),
+    wall("south",-100,depth+100,width+100,depth+100,200),
+    wall("west",-100,-100,-100,depth+100,200),
+    wall("hall-top",-100,3450,width+100,3450),
+    wall("hall-bottom",-100,4650,width+100,4650),
+    wall("partition",3850,-100,3850,3450),
+    wall("bath-wall",8050,-100,8050,3450),
+  ],
+  openings:[
+    opening("entry","west","door",3550,900),
+    opening("door-1","hall-top","door",bedrooms.leftDoorEndMm-900,900),
+    opening("door-2","hall-top","door",6600,900),
+    opening("door-bath","hall-top","door",8400,900),
+    opening("living-entry","hall-bottom","passage",3650,3550),
+    opening("north-1","north","window",700,2000),
+    opening("north-2","north","window",5000,2000),
+    opening("north-3","north","window",9200,1000),
+    opening("east-1","east","window",5300,1500),
+    opening("south-1","south","window",4200,2700),
+    opening("south-2","south","window",7900,2700),
+  ],
+  rooms:[
+    {id:"bedroom-1",name:"Bedroom 1",anchor:{x:1500,y:2820}},
+    {id:"bedroom-2",name:"Bedroom 2",anchor:{x:5160,y:2820}},
+    {id:"bath",name:"Bath",anchor:{x:9580,y:1980}},
+    {id:"hall",name:"Entry",anchor:{x:1700,y:4120}},
+    {id:"living",name:"Living",anchor:{x:8090,y:6010}},
+  ],
+  items:furniture.map((footprint,i)=>({id:`item-${i}`,footprint})),
+};
 
 export function willow(offset: number) {
-  const result = measurePartition(bedrooms, offset);
-  const walls: Box[] = [
-    [-200,-200,900,200], [2700,-200,2300,200], [7000,-200,2200,200], [10200,-200,1200,200],
-    [-200,0,200,3550], [-200,4450,200,3150], [11200,0,200,5300], [11200,6800,200,800],
-    [-200,7600,4400,200], [6900,7600,1000,200], [10600,7600,800,200],
-    [result.leftMm,0,bedrooms.thicknessMm,bedrooms.depthMm], [8000,0,100,3400],
-    [0,3400,2600,100], [3500,3400,3100,100], [7500,3400,900,100], [9300,3400,1900,100],
-    [0,4600,3650,100], [7200,4600,4000,100],
-  ];
+  const {plan,view} = previewProposal(willowPlan,[{type:"moveWall",id:"partition",delta:offset}],willowPlan.revision);
+  const walls = [...view.solids.values()].flat();
+  const partition = view.solids.get("partition")?.[0];
+  const door = view.cuts.get("door-1");
+  const bed = plan.items[1];
+  if (!partition || !door || !bed) throw new Error("Incomplete bedroom study");
+  const leftMm = partition[0];
+  const areasMm2 = ["bedroom-1","bedroom-2"].map(id => {
+    const face = view.faces.find(f=>f.room?.id===id);
+    if (!face) throw new Error(`Missing room ${id}`);
+    return face.areaMm2;
+  });
+  const bedOverlapMm = Math.max(0,leftMm+partition[2]-bed.footprint[0]);
+  const doorShortfallMm = Math.max(0,door[0]+door[2]+bedrooms.doorReserveMm-leftMm);
+  const windows:Box[] = [];
+  const doors:number[] = [];
   const lines: {layer:string; x1:number; y1:number; x2:number; y2:number}[] = [];
   function line(layer:string, x1:number,y1:number,x2:number,y2:number) {
     lines.push({layer,x1,y1:depth-y1,x2,y2:depth-y2});
@@ -38,13 +85,22 @@ export function willow(offset: number) {
     line(layer,x,y+h,x,y);
   }
   for (const wall of walls) outline("WALLS",wall);
-  for (const item of furniture) outline("FURNITURE",item);
-  for (const window of windows) outline("OPENINGS",window);
-  for (const x of doors) line("OPENINGS",x,3400,x,2500);
-  line("OPENINGS",0,3550,900,3550);
+  for (const item of plan.items) outline("FURNITURE",item.footprint);
+  for (const o of plan.openings) {
+    const cut = view.cuts.get(o.id);
+    if (!cut) throw new Error(`Missing cut for ${o.id}`);
+    const [x,y,w] = cut;
+    if (o.kind === "window") {
+      windows.push(cut);
+      outline("OPENINGS",cut);
+    } else if (o.host === "hall-top") {
+      doors.push(x);
+      line("OPENINGS",x,y,x,y-o.width);
+    } else if (o.id === "entry") line("OPENINGS",x+w,y,x+w+o.width,y);
+  }
   line("DIMENSIONS",0,-650,width,-650);
   line("DIMENSIONS",-650,0,-650,depth);
   for (const x of [0,width]) line("DIMENSIONS",x,-800,x,-350);
   for (const y of [0,depth]) line("DIMENSIONS",-800,y,-350,y);
-  return {...result, walls, lines};
+  return {plan,view,leftMm,areasMm2,bedOverlapMm,doorShortfallMm,doors,windows,walls,lines};
 }

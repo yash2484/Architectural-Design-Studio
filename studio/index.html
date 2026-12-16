@@ -26,7 +26,7 @@
       <g fill="none" stroke="#798880" stroke-width="18"><rect x="8620" y="300" width="1960" height="750" rx="250"/><ellipse cx="10850" cy="2200" rx="200" ry="370"/><rect x="120" y="5200" width="370" height="780" rx="60"/><circle cx="1780" cy="7300" r="190"/><circle cx="2260" cy="7300" r="190"/><path d="M8350 6510V7220H10210V6510M9280 6510V7220"/></g>
       <use href="#plant" x="7400" y="550"/><use href="#plant" x="5600" y="5880" transform="translate(1680 1764) scale(.7)"/><use href="#plant" x="10700" y="7100"/>
       <g id="walls" fill="#2c3936"></g><g id="glazing" fill="#fcfffe" stroke="#586f6d" stroke-width="24"></g><g id="swings"></g>
-      <g class="names"><text x="1500" y="2820">Bedroom 1</text><text x="5160" y="2820">Bedroom 2</text><text x="9580" y="1980">Bath</text><text x="1700" y="4120">Entry</text><text x="2090" y="6590">Kitchen</text><text x="5560" y="7350">Dining</text><text x="8090" y="6010">Living</text></g>
+      <g class="names"><g id="rooms"></g><text x="2090" y="6590">Kitchen</text><text x="5560" y="7350">Dining</text></g>
       <text id="first" x="1500" y="3140"></text><text id="second" x="5160" y="3140"></text>
       <path id="ghost" stroke="#925334" stroke-width="28" stroke-dasharray="95 70"/>
       <g id="handle"><rect width="100" height="3400" fill="#046850"/><rect x="-190" y="1480" width="480" height="440" rx="95" fill="#046850"/><path d="M-95 1700H195M-15 1620L-95 1700L-15 1780M115 1620L195 1700L115 1780" fill="none" stroke="white" stroke-width="28"/><rect x="-150" width="400" height="3400" fill="transparent"/></g>
@@ -43,7 +43,9 @@
     <label for="offset">Wall offset (mm)</label><input id="offset" type="number" min="-200" max="300" step="1" value="0" required>
     <input id="move" type="range" aria-label="Move wall" min="-200" max="300" value="0">
     <div class="row"><span>−200</span><span>+300</span></div>
-    <dl><dt>Bedroom 1</dt><dd id="area1"></dd><dt>Bedroom 2</dt><dd id="area2"></dd></dl>
+    <dl><dt>Bedroom 1</dt><dd id="area1"></dd><dt>Bedroom 2</dt><dd id="area2"></dd>
+      <dt>Net floor area</dt><dd id="net"></dd><dt>Gross floor area</dt><dd id="gross"></dd>
+    </dl>
     <p id="status" role="status"></p>
     <button type="button" id="reset">Restore original</button>
   </div>

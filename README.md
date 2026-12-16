@@ -4,6 +4,8 @@ A desktop browser studio for planning a home. Start with household requirements,
 
 Willow House is a furnished single-level example with one editable bedroom partition. Drag the green wall or enter a signed offset. Switch to the CAD drawing to inspect the same geometry as linework. Full drawing tools and 3D are planned.
 
+The [plan engine](packages/plan/README.md) derives room outlines and net and gross areas from connected walls. Run `npm run bench:plan` to measure a 200-wall edit locally.
+
 ## Run Willow House
 
 Use Node.js 24.22.3 and npm from the repository root.

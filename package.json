@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite studio",
     "build": "vite build studio",
-    "lint": "biome lint packages studio server fixtures tests",
+    "lint": "biome lint packages studio server fixtures tests benchmarks",
+    "bench:plan": "node benchmarks/plan.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"

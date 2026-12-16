@@ -14,5 +14,5 @@
     "verbatimModuleSyntax": true,
     "noEmit": true
   },
-  "include": ["studio", "server", "packages", "fixtures", "tests", "eval"]
+  "include": ["studio", "server", "packages", "fixtures", "tests", "eval", "benchmarks"]
 }
