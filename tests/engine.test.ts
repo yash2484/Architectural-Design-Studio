@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { analyze, applyEdit, applyProposal } from "../packages/plan/engine.ts";
+import { analyze, applyEdit, applyProposal, previewProposal, type Edit } from "../packages/plan/engine.ts";
 import type { Plan, Wall } from "../packages/plan/model.ts";
 import { distance, project } from "../packages/plan/geometry.ts";
 import { topology } from "../packages/plan/topology.ts";
@@ -222,6 +222,60 @@ for (const transpose of [false,true]) for (const mirror of [false,true]) {
   }
   });
 }
+
+for (const transpose of [false,true]) for (const mirror of [false,true]) {
+  test(`opening continuity across equivalent edits, transpose=${transpose}, mirror=${mirror}`,()=>{
+    const point=(x:number,y:number)=>{
+      const u=mirror?9000-x:x;
+      return transpose ? {x:y,y:u} : {x:u,y};
+    };
+    const wall=(id:string,x:number,y:number,u:number,v:number,thickness=100):Wall=>
+      ({id,start:point(x,y),end:point(u,v),thickness});
+    const opening={id:"W",kind:"window",host:"n",offset:3200,width:900} as const;
+    const living={id:"L",name:"Living",anchor:point(1000,3000)};
+    const middle={id:"M",name:"Study",anchor:point(5000,3000)};
+    const garden:Edit={type:"createWall",wall:wall("garden",0,8000,1000,8000)};
+    const closet=[wall("c1",2700,0,2700,300),wall("c2",2700,300,3000,300),wall("c3",3000,0,3000,300)];
+    for (const existing of [false,true]) for (const rooms of [[],[living],[living,middle]]) {
+      const walls=[wall("n",0,0,9000,0),wall("s",0,6000,9000,6000),wall("w",0,0,0,6000),
+        wall("e",9000,0,9000,6000),wall("p3",3000,existing?300:0,3000,6000),
+        wall("p6",6000,0,6000,6000),...(existing?closet:[])];
+      const source={...shell,walls,rooms,openings:[opening]};
+      const release:Edit[]=rooms.includes(middle)?[{type:"unassignRoom",id:"M"}]:[];
+      const remove:Edit[]=[...release,{type:"deleteWall",id:"p3"}];
+      const move:Edit={type:"moveWall",id:"p6",delta:mirror?1500:-1500};
+      const rebuild:Edit[]=[...remove,{type:"deleteWall",id:"p6"}];
+      const fill:Edit[]=existing?[]:closet.map(wall=>({type:"createWall",wall}));
+      const paths:Edit[][]=[
+        [...remove,move], [...remove,move,garden], [...release,move,{type:"deleteWall",id:"p3"}],
+        [...rebuild,{type:"createWall",wall:wall("p6",4500,0,4500,6000)}],
+        [...rebuild,{type:"createWall",wall:wall("thick",5250,0,5250,6000,1400)},...fill],
+        [...rebuild,{type:"deleteWall",id:"e"},{type:"createWall",wall:wall("e2",4500,0,4500,6000)},...fill],
+      ];
+      for (const edits of paths) {
+        assert.throws(()=>previewProposal(source,edits,1),/opening.*remap/i);
+        const confirmed=applyProposal(source,[{type:"deleteOpening",id:"W"},...edits,{type:"createOpening",opening}],1);
+        assert.deepEqual(analyze(confirmed).cuts.get("W"),analyze(source).cuts.get("W"));
+      }
+      // Moving the far partition outward keeps all the window's previous floor.
+      assert.doesNotThrow(()=>applyProposal(source,[...remove,{...move,delta:mirror?-500:500}],1));
+      if (!existing) {
+        // A pure merge retains all 2900 mm. One more millimetre of wall
+        // thickness takes 0.5 mm of the middle floor, leaving Living dominant.
+        assert.doesNotThrow(()=>applyProposal(source,remove,1));
+        assert.throws(()=>applyProposal(source,[...remove,{type:"setThickness",id:"p6",thickness:101}],1),
+          /opening.*remap/i);
+      }
+    }
+  });
+}
+
+test("a split separating a window from its room needs a remap with or without a remote deletion",()=>{
+  const source={...shell,walls:[...shell.walls,run("garden",0,6000,1000,6000)]};
+  const divide={type:"createWall",wall:run("new",1300,0,1300,4000)} as const;
+  assert.throws(()=>applyEdit(source,divide,1),/opening.*remap/i);
+  assert.throws(()=>applyProposal(source,[divide,{type:"deleteWall",id:"garden"}],1),/opening.*remap/i);
+});
 
 test("a retained window survives a pure merge into a larger room and a subsequent split",()=>{
   const source={...shell,walls:[...shell.walls,run("p",2800,0,2800,4000)],rooms:[]};

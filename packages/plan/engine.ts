@@ -287,7 +287,7 @@ function checkOpeningContinuity(opening:Opening, oldContext:ReturnType<typeof op
     const old=oldContext.beside(oldHost,opening,side), next=newContext.beside(newHost,opening,side);
     const room=old.face?.room;
     const changedRoom=room && !identity.released.has(room.id) && next.face?.room?.id!==room.id;
-    const transferred=!carried && old.face && next.face && identity.ambiguous(old.face,next.face);
+    const floor=!carried && old.face && next.face ? identity.continuity(old.face,next.face) : undefined;
     // Compare the junctions in the opening's frame first. A translated
     // facade has the same profile even if another component stayed put.
     const delta=next.center-old.center;
@@ -296,32 +296,33 @@ function checkOpeningContinuity(opening:Opening, oldContext:ReturnType<typeof op
     const crossed=delta!==0 && [...old.positions].some(x=>next.positions.has(x) && (x<old.center)!==(x<next.center));
     const replaced=(a:number,b:number)=>old.positions.has(a) && !next.positions.has(a) &&
       next.positions.has(b) && !old.positions.has(b);
-    if (changedRoom || transferred || (!translated && (crossed || replaced(old.low,next.high) || replaced(old.high,next.low)))) {
+    const opposite=replaced(old.low,next.high) || replaced(old.high,next.low);
+    const expanded=floor==="contained" && dx===0 && dy===0;
+    if (changedRoom || floor==="ambiguous" || (!translated && (crossed || (opposite && !expanded)))) {
       throw new Error(`Opening ${opening.id} needs explicit remapping across a junction.`);
     }
   }
 }
 
-function identityView(view:ReturnType<typeof analyze>, after:ReturnType<typeof analyze>, released:Set<string>, shift:Point|undefined) {
+function identityView(view:ReturnType<typeof analyze>, released:Set<string>, shift:Point|undefined) {
   type Face = (typeof view.faces)[number];
   const byRoom = new Map<string, Face>();
   for (const face of view.faces) if (face.room) byRoom.set(face.room.id,face);
-  const sources=indexFaceBounds(view.faces), destinations=indexFaceBounds(after.faces);
-  // Labels and openings share this rule. Only a split can transfer some of a
-  // room's floor into another enclosure. Pure merges preserve the remaining identity.
-  function ambiguous(old:Face, candidate:Face) {
+  const sources=indexFaceBounds(view.faces);
+  // Containment proves a pure merge or expansion. Otherwise compare the
+  // surviving floor even if the missing area became wall or exterior space.
+  function continuity(old:Face, candidate:Face) {
     if (old.outline.length===candidate.outline.length && old.outline.every((p,i)=>{
       const q=candidate.outline[i];
       return q && p.x===q.x && p.y===q.y;
-    })) return false;
-    const split=destinations(bounds(old.outline)).some(face=>
-      face!==candidate && overlapArea(old.outline,face.outline)>0);
-    if (!split) return false;
+    })) return "contained";
     const own=overlapArea(old.outline,candidate.outline);
-    return sources(bounds(candidate.outline)).some(source=>
-      source!==old && overlapArea(source.outline,candidate.outline)>=own);
+    if (own===old.areaMm2) return "contained";
+    if (own===0 || sources(bounds(candidate.outline)).some(source=>
+      source!==old && overlapArea(source.outline,candidate.outline)>=own)) return "ambiguous";
+    return "dominant";
   }
-  return {view,byRoom,ambiguous,released,shift};
+  return {view,byRoom,continuity,released,shift};
 }
 
 export function applyEdit(plan:Plan, edit:Edit, expectedRevision:number):Plan {
@@ -351,30 +352,33 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       throw new Error(`Only a direct edit can create a locked element ${entity.id}`);
     }
   }
-  const removedWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteWall"}>=>e.type==="deleteWall").map(e=>e.id));
-  const createdWallIds=new Set(edits.filter((e):e is Extract<Edit,{type:"createWall"}>=>e.type==="createWall").map(e=>e.wall.id));
-  const rebuilding=removedWallIds.size && createdWallIds.size && (plan.rooms.length || plan.openings.length);
-  const newEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
-  const updated=analyzePlan(next,newEdges), after=updated.view;
-  const deletedOpeningIds=new Set(edits.filter((e):e is Extract<Edit,{type:"deleteOpening"}>=>e.type==="deleteOpening").map(e=>e.id));
-  const released = new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
-  const oldEdges:TopologySegment[]|undefined=rebuilding ? [] : undefined;
-  const previous=oldEdges ? analyzePlan(plan,oldEdges) : undefined;
-  const oldRuns=oldEdges && boundaries(oldEdges), newRuns=newEdges && boundaries(newEdges);
-  const hasWallEdits = edits.some(e=>["createWall","moveWall","setThickness","deleteWall"].includes(e.type));
-  const shift=oldRuns && newRuns && translation(oldRuns,newRuns);
-  const prior=previous || (hasWallEdits && plan.rooms.length)
-    ? identityView(previous?.view ?? analyze(plan),after,released,shift) : undefined;
-  if(oldEdges && newEdges && oldRuns && newRuns && previous && prior && plan.openings.length) {
-    const oldContext=openingContext(plan,previous,oldRuns,oldEdges.length!==previous.view.segments.length);
-    const newContext=openingContext(next,updated,newRuns,newEdges.length!==after.segments.length);
-    for(const opening of plan.openings) {
-      if(deletedOpeningIds.has(opening.id)) continue;
-      checkOpeningContinuity(opening,oldContext,newContext,prior,removedWallIds);
+  // Final-state continuity depends on the two plans, not the sequence of
+  // commands used to produce the second. Move sweeps are checked separately.
+  const hasWallEdits=edits.some(e=>e.type==="createWall" || e.type==="deleteWall" ||
+    e.type==="moveWall" || e.type==="setThickness");
+  const checkContinuity=hasWallEdits && (plan.rooms.length>0 || plan.openings.length>0);
+  const newEdges:TopologySegment[]=[];
+  const updated=analyzePlan(next,checkContinuity ? newEdges : undefined), after=updated.view;
+  let priorView:ReturnType<typeof analyze>|undefined;
+  if (checkContinuity) {
+    const oldEdges:TopologySegment[]=[];
+    const previous=analyzePlan(plan,oldEdges);
+    priorView=previous.view;
+    const oldRuns=boundaries(oldEdges), newRuns=boundaries(newEdges);
+    const shift=translation(oldRuns,newRuns);
+    const released=new Set(edits.filter(e=>e.type==="unassignRoom").map(e=>e.id));
+    const prior=identityView(priorView,released,shift);
+    if (plan.openings.length) {
+      const removedWallIds=new Set(edits.filter(e=>e.type==="deleteWall").map(e=>e.id));
+      const deletedOpeningIds=new Set(edits.filter(e=>e.type==="deleteOpening").map(e=>e.id));
+      const oldContext=openingContext(plan,previous,oldRuns,oldEdges.length!==priorView.segments.length);
+      const newContext=openingContext(next,updated,newRuns,newEdges.length!==after.segments.length);
+      for(const opening of plan.openings) {
+        if(deletedOpeningIds.has(opening.id)) continue;
+        checkOpeningContinuity(opening,oldContext,newContext,prior,removedWallIds);
+      }
     }
-  }
-  if (prior && plan.rooms.length) {
-    const checkReplacement = oldRuns && newRuns ? replacementGuard(oldRuns,newRuns,shift) : undefined;
+    const checkReplacement = replacementGuard(oldRuns,newRuns,shift);
     const nextById = new Map<string, (typeof after.faces)[number]>();
     for (const face of after.faces) if (face.room) nextById.set(face.room.id,face);
     // Retain released rooms as geometric sources. Names can be reassigned, but
@@ -384,14 +388,14 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       const old = prior.byRoom.get(room.id);
       const candidate = nextById.get(room.id);
       if (!old || !candidate) throw new Error(`Missing room ${room.id}`);
-      checkReplacement?.(room);
-      if (prior.ambiguous(old,candidate)) {
+      checkReplacement(room);
+      if (prior.continuity(old,candidate)==="ambiguous") {
         throw new Error(`Ambiguous room ${room.id}: its new boundary contains at least as much floor from another room. Reassign it explicitly.`);
       }
     }
   }
   if (![...plan.walls,...plan.openings,...plan.rooms].some(i=>i.locked)) return {plan:next, view:after};
-  const lockedView = prior?.view ?? analyze(plan);
+  const lockedView = priorView ?? analyze(plan);
   const check = (id:string, a:unknown, b:unknown) => {
     if (JSON.stringify(a)!==JSON.stringify(b)) throw new Error(`Changed locked element ${id}`);
   };

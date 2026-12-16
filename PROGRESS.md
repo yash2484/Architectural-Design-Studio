@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-16 — Continuity across wall edit commands
+
+Opus 5.5 xhigh passed unit 02 acceptance on `09060f4` but returned **FAIL** on review. A delete plus move skipped opening validation, and floor lost to a wall or outdoors could hide a transfer. Local tests reproduced both. Every wall edit now compares the original and final plans. The room and opening checks use full containment to recognize a pure merge or expansion. Partial loss triggers the contribution comparison even if the missing floor no longer belongs to any enclosure.
+
+The regression matrix covers four orientations, existing and newly built closets, label release, command order, remote edits, explicit remapping and half-millimetre floor loss. All 68 focused tests passed. `npm run check` passed 107 tests, lint, types and build. Seven fresh Node 24.22.3 benchmark processes measured 14.845–19.804 ms p95 for moves, 13.773–25.150 ms for replacements and 21.606–26.218 ms for replacements with 197 windows. Direct moves now include the enclosure comparison. Power state was unrecorded. Independent recheck pending.
+
 ## 2026-12-16 — Finished floor beside retained openings
 
 Opus 5.5 xhigh passed unit 02 acceptance on `b8a5573` but returned **FAIL** on review. An enclosed closet could preserve the junction beside a window while the room serving it changed. A regression reproduced the transfer. Retained openings now share the room identity overlap check on each enclosed side, including unnamed and released spaces. The tests cover 300 and 600 mm closets, a 600 mm deep strip room, explicit remaps, and separate merge and split revisions.
