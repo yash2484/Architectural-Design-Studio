@@ -1,5 +1,29 @@
 # Project progress
 
+## 2026-12-17 — Phase 2.0 architecture readiness
+
+The [readiness study](design/PHASE-2-READINESS.md) proposes keeping geometry per level and coordinating alternatives and multi-level changes in the project document. The first release stays residential. The Phase 2.1 handoff ties precise editing, spatial reasoning and decision feedback to the same Willow wall movement.
+
+On `da30889` plus the local design files, `node design/scratch/readiness.mjs` passed on Node 24.22.3. Willow showed a 50 mm bed overlap at +300 mm and a 50 mm gap at +200 mm. The two-floor experiment rejected inconsistent divider positions and a locked upper room. The office retained two groups of six desks while its main room lost 1.18 m². The experiment uses in-memory coordination and adds no production capabilities. `npm run check` passed 111 tests, lint, types and build. Local Markdown links resolved.
+
+Opus 5.5 xhigh returned **PASS** for both architecture review and experiment verification on the working tree above `da30889`. Reviewed Git blobs were `e52d4564` (project), `8c8bbf0a` (study) and `2f7d698d` (experiment). The reviewer reproduced the script, checked the measurements by hand and passed 22 independent public API checks. The reviewer also confirmed that the plan engine accepts furniture overlaps, so the editor needs a separate fit check. The reviewer ran lint, type checks and 111 tests. The author ran the build.
+
+After review, the document clarifies ID scope, floor coordination alternatives, the single-edge limit of the reserved stair bay and the open question of slab voids. The Phase 2.1 checkpoint uses live Willow geometry with SVG and requires visual approval. The production renderer decision follows the unit 03 comparison.
+
+## 2026-12-16 — Independent Phase 1 review and unit 02 acceptance
+
+Opus 5.5 xhigh returned **PASS** for both non-author review and unit 02 acceptance on `eac3b889f03a030431e0f965f823f42dc34f1f8b` against `6de0750`. [GitHub Actions](https://github.com/yash2484/Architecture-project/actions/runs/49747797601/job/153251547174) passed on the same revision. CodeRabbit skipped. Yash approved [PR #3](https://github.com/yash2484/Architecture-project/pull/3) for merge. The merge commit `da30889` on `main` has the same file contents as the reviewed revision. Phase 2 starts with a visual review of the whole-home editor.
+
+- `npm run check` passed lint, type checks, 111 tests and the build. The reviewer verified 63 hand-calculated cases covering units, winding, offsets, T/X splits, rectangle and L edits, merges, openings and locks. Moving windows could not silently change enclosed sides. All 468 targeted cases matched expectations, including safe edits and explicit remaps.
+- The reviewer compared 23.9 million intersection queries with the full-span shortcut disabled and tested 55,703 proposals with each optimization disabled separately. No differences surfaced. An independent overlap calculation found no unintended room or window transfers among 21,768 accepted proposals from 44,611 attempts.
+- At 1440×900 and 1280×800, Willow's bedroom areas changed from 12.92/13.94 to 13.60/13.26 m² at +200 mm. Net and gross held at 82.20/92.80 m². The downloaded DXF showed the expected partition faces at 4000/4100 mm, three 900 mm doorways and a byte-identical reset. Desktop CAD interoperability remains **INCONCLUSIVE** because the reviewer used a parser. The Chromium build was unrecorded. The first load returned a favicon 404.
+- Seven fresh `npm run bench:plan` runs met the 50 ms p95 limit for 200 walls. Moves took 4.252–7.095 ms, replacements 5.081–7.722 ms and replacements with 197 windows 5.349–8.728 ms. These command timings came from an i7-1265U running Windows 11 build 26300 and Node 24.22.3 on battery in Balanced mode. Earlier local runs lack power data.
+- `main` has no comparable benchmark. Across 15 processes per revision, median move p95 rose from 4.20 ms on `b8a5573` to 5.15 ms (+22.6%). The reviewer traced the increase to continuity checks in `ec78381`. The two batches differed (+38% and +4.5%), so the size of the slowdown remains uncertain. Keep the checks and record power mode in future comparisons.
+
+One product question remains open. Should a stationary window require a remap when rebuilding moves the enclosed space to its opposite side? The engine permits this if the original room was unnamed or its name was released. The reviewer found no violation of the moving-window rule.
+
+The reviewer stopped the temporary server and left the existing server running. Four downloaded DXFs remain in the ignored `.playwright-mcp/` directory. Temporary evidence includes `oracle.log`, `diff-api.log`, probe scripts, benchmarks and browser captures under `%TEMP%\claude\7b6d036723dbbdcd\90c61747-4895-443d-9291-132a2a069c17\scratchpad\rev\`.
+
 ## 2026-12-16 — Moving windows across enclosure boundaries
 
 Opus 5.5 xhigh independently passed unit 02 acceptance on `ec78381` but returned **FAIL** on review. Reusing a host ID let a moving window gain or lose an enclosed side when its previous room was unnamed or released. The opposite-facade regression failed locally in both axes and host directions. Moving openings now require a remap for a change in enclosure on either side. Tests include swaps, a detached shed, a freestanding wall, explicit remaps, a stationary window gaining a sunroom, and direct and rebuilt wall expansions.
