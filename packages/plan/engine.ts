@@ -179,15 +179,28 @@ function translation(before:ReturnType<typeof boundaries>, after:ReturnType<type
 // wall cannot help establish continuity of this room. Keep the full position
 // sets to distinguish a removed boundary from one hidden by a new partition.
 function sections(runs:ReturnType<typeof boundaries>) {
-  const horizontal=runs.filter(r=>r.horizontal), vertical=runs.filter(r=>!r.horizontal);
+  // All scanlines strictly inside a full-span grid intersect the same runs.
+  // Build their sorted cuts once, even when each room has a different anchor.
+  function group(lines:typeof runs) {
+    const first=lines[0];
+    if (first && lines.every(r=>r.min===first.min && r.max===first.max)) {
+      const cuts=lines.map(r=>r.at);
+      return {lines,common:{min:first.min,max:first.max,cuts,positions:new Set(cuts)}};
+    }
+    return {lines,common:undefined};
+  }
+  const horizontal=group(runs.filter(r=>r.horizontal)), vertical=group(runs.filter(r=>!r.horizontal));
   // Within one proposal all anchors on a scanline share the same sorted cuts.
   const cache=new Map<string,{cuts:number[];positions:Set<number>}>();
   return (anchor:Point, along:"x"|"y", side:-1|1)=>{
-    const line=anchor[along], key=`${along}/${line}/${side}`;
-    let row=cache.get(key);
+    const line=anchor[along];
+    const {lines,common}=along==="x" ? horizontal : vertical;
+    const shared=common && line>common.min && line<common.max;
+    const key=shared ? "" : `${along}/${line}/${side}`;
+    let row=shared ? common : cache.get(key);
     if (!row) {
       const cuts:number[]=[];
-      for (const run of along==="x" ? horizontal : vertical) {
+      for (const run of lines) {
         if (line<run.min || line>run.max) continue;
         if (line===(side===-1 ? run.min : run.max)) continue;
         cuts.push(run.at);
@@ -285,6 +298,11 @@ function checkOpeningContinuity(opening:Opening, oldContext:ReturnType<typeof op
   const carried=identity.shift && dx===identity.shift.x && dy===identity.shift.y;
   for (const side of [-1,1] as const) {
     const old=oldContext.beside(oldHost,opening,side), next=newContext.beside(newHost,opening,side);
+    // Missing floor on one side is a change in adjacency, even if neither
+    // space has a name. A stationary opening can gain a new adjoining room.
+    if ((dx!==0 || dy!==0) && Boolean(old.face)!==Boolean(next.face)) {
+      throw new Error(`Opening ${opening.id} needs explicit remapping after changing enclosed sides.`);
+    }
     const room=old.face?.room;
     const changedRoom=room && !identity.released.has(room.id) && next.face?.room?.id!==room.id;
     const floor=!carried && old.face && next.face ? identity.continuity(old.face,next.face) : undefined;

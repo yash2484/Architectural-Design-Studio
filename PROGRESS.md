@@ -1,5 +1,13 @@
 # Project progress
 
+## 2026-12-16 — Moving windows across enclosure boundaries
+
+Opus 5.5 xhigh independently passed unit 02 acceptance on `ec78381` but returned **FAIL** on review. Reusing a host ID let a moving window gain or lose an enclosed side when its previous room was unnamed or released. The opposite-facade regression failed locally in both axes and host directions. Moving openings now require a remap for a change in enclosure on either side. Tests include swaps, a detached shed, a freestanding wall, explicit remaps, a stationary window gaining a sunroom, and direct and rebuilt wall expansions.
+
+Direct moves now validate every retained room. Full-span partitions gave distinct scanline cache keys for identical cuts. Reusing those cuts for lines strictly within the common span reduced median p95 from 20.085 to 16.675 ms over six interleaved pairs against `ec78381` on the 200-wall workload. With 197 windows, median direct-move p95 was 26.996 and 26.336 ms respectively. The comparison used the benchmark loop with two direct-move cases in fresh Node processes. Power state was unrecorded.
+
+Local verification passed 72 focused tests and `npm run check` with 111 tests, lint, types and build. Seven fresh `npm run bench:plan` processes measured 15.152–18.537 ms p95 for moves, 13.338–20.028 ms for replacements and 21.988–26.225 ms for replacements with 197 windows. Independent recheck pending.
+
 ## 2026-12-16 — Continuity across wall edit commands
 
 Opus 5.5 xhigh passed unit 02 acceptance on `09060f4` but returned **FAIL** on review. A delete plus move skipped opening validation, and floor lost to a wall or outdoors could hide a transfer. Local tests reproduced both. Every wall edit now compares the original and final plans. The room and opening checks use full containment to recognize a pure merge or expansion. Partial loss triggers the contribution comparison even if the missing floor no longer belongs to any enclosure.

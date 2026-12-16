@@ -299,6 +299,42 @@ test("translating a house with a separate stationary garden wall preserves its o
   assert.deepEqual(analyze(result).cuts.get("window"),[4700,-50,900,100]);
 });
 
+for (const transpose of [false,true]) for (const reverse of [false,true]) {
+  test(`a moved window must keep its enclosed sides, transpose=${transpose}, reverse=${reverse}`,()=>{
+    const point=(x:number,y:number)=>transpose?{x:y,y:x}:{x,y};
+    const facade=(id:string,y:number):Wall=>({id,thickness:100,
+      start:point(reverse?9000:0,y),end:point(reverse?0:9000,y)});
+    const side=(id:string,x:number,y:number,end:number):Wall=>({id,thickness:100,start:point(x,y),end:point(x,end)});
+    const walls=[facade("n",0),facade("s",6000),facade("h",3000),side("w",0,0,6000),side("e",9000,0,6000)];
+    const opening={id:"W",kind:"window",host:"n",offset:reverse?4900:3200,width:900} as const;
+    const north={id:"N",name:"North",anchor:point(4500,1500)};
+    const bedroom={id:"B",name:"Bedroom",anchor:point(4500,4500)};
+    const add=(wall:Wall):Edit=>({type:"createWall",wall});
+    const remove=(id:string):Edit=>({type:"deleteWall",id});
+    const shed=[facade("shed-s",-2000),facade("shed-n",-5000),side("sw",0,-5000,-2000),side("se",9000,-5000,-2000)];
+    for (const label of ["unnamed","released","retained"]) {
+      const source={...shell,walls,openings:[opening],rooms:label==="unnamed"?[bedroom]:[bedroom,north]};
+      const release:Edit[]=label==="released"?[{type:"unassignRoom",id:"N"}]:[];
+      for (const [target,other] of [["s",6000],["shed-s",-2000],["garden",-2000]] as const) {
+        const plan=target==="shed-s"?{...source,walls:[...walls,...shed]}:source;
+        const edits=[...release,remove("n"),...(target==="garden"?[]:[remove(target)]),
+          add(facade("n",other)),add(facade("n0",0))];
+        assert.throws(()=>applyProposal(plan,edits,1),/opening.*remap/i,`${label} to ${target}`);
+        const explicit=applyProposal(plan,[{type:"deleteOpening",id:"W"},...edits,{type:"createOpening",opening}],1);
+        assert.deepEqual(analyze(explicit).cuts.get("W"),transpose?[other-50,3200,100,900]:[3200,other-50,900,100]);
+        if (target==="garden") {
+          assert.throws(()=>applyProposal(explicit,[remove("n"),remove("n0"),add(facade("n",0))],2),/opening.*remap/i);
+        }
+      }
+      const extension=[add(side("west",0,-2000,0)),add(side("east",9000,-2000,0))];
+      assert.doesNotThrow(()=>applyProposal(source,[...extension,add(facade("sunroom",-2000))],1));
+      const expanded=applyProposal(source,[remove("n"),...extension,add(facade("n",-2000))],1);
+      const moved=applyEdit(source,{type:"moveWall",id:"n",delta:-2000},1);
+      assert.deepEqual(analyze(expanded).cuts.get("W"),analyze(moved).cuts.get("W"));
+    }
+  });
+}
+
 test("a move cannot jump over a window, even with a valid final position", () => {
   const divided = applyEdit(shell,split,1);
   assert.throws(()=>applyEdit(divided,{type:"moveWall",id:"split",delta:-1800},2),/opening/);
