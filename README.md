@@ -17,6 +17,12 @@ npm run dev
 
 Open the local URL printed by the dev server. Use the slider or arrow keys. At +300 mm the wall overlaps the second bed by 50 mm. At −200 mm the door falls 50 mm short of the study's side clearance. Restore original returns the rooms to 12.92 and 13.94 m². Changes are temporary.
 
+## Try the Phase 2.1 prototype
+
+Click **Open editor prototype** below the drawing or open `/editor.html`. In Willow House, drag the blue wall to +300 mm, type `200` in the offset field and press Escape. The preview should go from a 50 mm bed overlap to a 50 mm gap and back to the starting plan. Press V to focus the wall, then use the arrow keys (10 mm), Shift + arrow (1 mm), Home or End. Apply records an offset for this session. History lets you preview it again. Reloading clears the session.
+
+Switch to Studio Office from the project menu to try the same divider control with two desk groups. The catalog and design suggestion are examples. The prototype edits one wall per example, uses the plan engine for geometry and performs fixture-specific clearance checks. It does not save project files. The separate DXF study uses its own original plan and offsets.
+
 ## Exchange 2D drawings
 
 **Export DXF** downloads the current plan at 1:1 in millimetres. All four layers are included even when hidden in the preview. Walls are outlines, openings show glazing and door leaves, furniture uses bounding rectangles, and dimensions are guide lines. Labels, native CAD dimension objects, materials and edit history are omitted. Some R12 readers may ignore unit metadata. Verify the 11,200 mm inside span and a 900 mm bedroom door before using the drawing.

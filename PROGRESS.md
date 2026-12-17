@@ -1,5 +1,13 @@
 # Project progress
 
+## 2026-12-17 — Phase 2.1 interactive editor study
+
+[PR #4](https://github.com/yash2484/Architectural-Design-Studio/pull/4) merged at `a1094fe`. The [review journey](design/EDITOR-REVIEW.md) runs at `/editor.html`. The original DXF study remains at `/`. Willow and the office each support one wall, a fixture-specific fit check and in-memory offset history. The library and suggestion are examples. The [drawing conventions](studio/DESIGN.md) describe the prototype.
+
+The initial independent review passed the functional journey but failed design finish. Typing 400 one key at a time left a +40 mm preview, floating panels hid Bedroom 1 and the live detector flagged three button dividers. Invalid typing now restores the pre-edit preview. Tools replace Properties, and history compares with the applied wall. The catalog uses individual symbols. The live detector returned no findings after the divider changes.
+
+Local `npm run check` passed 114 tests, lint, types and both HTML builds. Chromium 145.0.7632.6 at 1280 × 800 and 1440 × 900 passed drag, typed correction, keyboard preview, cancellation, invalid typing from 0 and +200, panel placement, history, suggestion and office checks. The first viewport check confirmed a visible canvas and responsive stepper at both sizes. The initial 1,002 whole-mm samples preserved total area and expected gaps. Temporary captures: `%TEMP%\opencode\editor21-*.png`. Independent recheck and visual approval pending.
+
 ## 2026-12-17 — Phase 2.0 architecture readiness
 
 The [readiness study](design/PHASE-2-READINESS.md) proposes keeping geometry per level and coordinating alternatives and multi-level changes in the project document. The first release stays residential. The Phase 2.1 handoff ties precise editing, spatial reasoning and decision feedback to the same Willow wall movement.
