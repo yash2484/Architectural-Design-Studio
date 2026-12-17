@@ -40,3 +40,9 @@ We expect architectural intelligence to grow beyond interpreting prompts. A hybr
 | Rust via WebAssembly | When profiling identifies a persistent bottleneck in browser geometry, collision detection or mesh generation after algorithmic improvements. | Replay the same edits on representative hardware. Compare geometry correctness and end-to-end p95 latency, including data transfer and initialization. |
 
 Keep one authoritative plan validator. A future solver or AI subsystem returns proposals against a specific revision. At any language boundary, define units and identifiers in a versioned contract and use shared fixtures to verify that results agree. Record any migration as a follow-up decision with its measurements.
+
+### 002 — Coordinate level plans through a project document
+
+**Proposed for Phase 2.0 review.** Keep the Phase 1 `Plan` as the unit of geometry validation for a single level. Give the document responsibility for scoped references, alternatives and changes that affect several levels. Keep activity groups separate from enclosed rooms. The [readiness study](design/PHASE-2-READINESS.md) exercises these choices on a furnished home, aligned floor reservations and a small office. Residential planning remains the first release.
+
+A single building-wide wall graph would have to distinguish coincident walls on different floors throughout the existing 2D algorithms. Saving each floor independently could leave half a stair move in place when the other floor rejects it. A project document lets us reuse the per-floor checks at the cost of coordinating references, validation and undo across affected levels.
