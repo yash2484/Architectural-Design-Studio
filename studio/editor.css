@@ -42,7 +42,7 @@ hr{border:none;border-top:1px solid var(--line);width:28px;margin:6px 0}
 #handle:focus-visible #grip{outline:2px solid #182438;outline-offset:4px}
 .pan,.pan #handle{cursor:grab}.pan:active{cursor:grabbing}
 .glass,.swing{fill:white;stroke:#343941;stroke-width:15}
-#drawing text{font:600 196px 'Segoe UI',sans-serif;text-anchor:middle;fill:#23282b;paint-order:stroke;stroke:#fffef8;stroke-width:55;stroke-linejoin:round}
+#drawing text{font:600 196px 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;text-anchor:middle;fill:#23282b;paint-order:stroke;stroke:#fffef8;stroke-width:55;stroke-linejoin:round}
 #drawing .dimensions text,#drawing text.size,#drawing text.gain,#drawing text.loss{font-size:181px;font-weight:500}
 #drawing .dimensions text{stroke:#f8f8f6;fill:#383f47}
 #drawing .team{font-size:145px}
@@ -51,8 +51,8 @@ hr{border:none;border-top:1px solid var(--line);width:28px;margin:6px 0}
 .ghost{stroke:#3a3b3c;stroke-width:28;stroke-dasharray:95 65}
 .gain,#drawing .gain{fill:#116545;color:#116545}
 .loss,#drawing .loss{fill:#983f1c;color:#983f1c}
-.collision rect{stroke:#ac361b;stroke-width:32;fill:#ea5b3619}
-.collision rect+rect{fill:#a22e18}
+.collision rect{stroke:#ac361b;stroke-width:32;fill:#a22e18}
+.collision .footprint{fill:#ea5b3619}
 #drawing .collision text{fill:white;stroke:none;font-size:158px}
 .no-labels .labels,.no-art #interior,.no-dims .dimensions,.draft .finish{display:none}
 .draft #interior{filter:grayscale(1)}

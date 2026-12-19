@@ -305,11 +305,11 @@ function sideTable(cx: number, cy: number): string {
   return part(circle(cx, cy, 215), GRAIN, 14) + lamp(cx - 30, cy - 25, 100) + mug(cx + 100, cy + 110);
 }
 
-function willowFit(): string {
+function willowFit(floor=true): string {
   const bedA = fixture(0);
   const bedB = fixture(1);
-  return finish(rect(0, 0, 11200, 7600, 0, { fill: "url(#art-oak)" }) +
-      rect(8100, 0, 3100, 3400, 0, { fill: "url(#art-tile)" })) +
+  return (floor ? finish(rect(0, 0, 11200, 7600, 0, { fill: "url(#art-oak)" }) +
+      rect(8100, 0, 3100, 3400, 0, { fill: "url(#art-tile)" })) : '') +
     rug([260, 1170, 2180, 1360], "weave-sage", "weave-linen") +
     roundRug(6720, 1700, 560, "weave-linen", "weave-clay") +
     rug([1150, 3940, 2200, 500], "weave-linen", "weave-clay") +
@@ -391,8 +391,8 @@ function officeFit(): string {
 }
 
 /** Interior art for Willow House or the studio office as one SVG fragment, including its defs. */
-export function furnishings(office: boolean): string {
-  return defs() + (office ? officeFit() : willowFit());
+export function furnishings(office: boolean, floor=true): string {
+  return defs() + (office ? officeFit() : willowFit(floor));
 }
 
 /** Draw each object on its own, without neighbouring furniture or floor finishes. */

@@ -1,0 +1,54 @@
+[
+  {
+    "renderer": "svg",
+    "workload": "200w-100o",
+    "walls": 200,
+    "objects": 100,
+    "cold_ms": 179,
+    "warm_p50_ms": 16.7,
+    "warm_p95_ms": 17.1,
+    "frame_interval_p95_ms": 16.9,
+    "missed_60hz": 0,
+    "missed_30hz": 0,
+    "sample_count": 1500
+  },
+  {
+    "renderer": "canvas",
+    "workload": "200w-100o",
+    "walls": 200,
+    "objects": 100,
+    "cold_ms": 14.2,
+    "warm_p50_ms": 16.7,
+    "warm_p95_ms": 17,
+    "frame_interval_p95_ms": 16.8,
+    "missed_60hz": 0,
+    "missed_30hz": 0,
+    "sample_count": 1500
+  },
+  {
+    "renderer": "svg",
+    "workload": "800w-400o",
+    "walls": 800,
+    "objects": 400,
+    "cold_ms": 13.2,
+    "warm_p50_ms": 16.7,
+    "warm_p95_ms": 19.4,
+    "frame_interval_p95_ms": 16.8,
+    "missed_60hz": 1,
+    "missed_30hz": 0,
+    "sample_count": 1500
+  },
+  {
+    "renderer": "canvas",
+    "workload": "800w-400o",
+    "walls": 800,
+    "objects": 400,
+    "cold_ms": 14.3,
+    "warm_p50_ms": 16.7,
+    "warm_p95_ms": 17,
+    "frame_interval_p95_ms": 16.8,
+    "missed_60hz": 0,
+    "missed_30hz": 0,
+    "sample_count": 1500
+  }
+]

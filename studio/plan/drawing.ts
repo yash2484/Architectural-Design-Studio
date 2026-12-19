@@ -1,0 +1,137 @@
+import type {analyze} from '../../packages/plan/engine.ts';
+import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
+import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
+import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
+import {area,change} from '../study-plan.ts';
+
+export type View=ReturnType<typeof analyze>;
+export const escapeText=(value:string)=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+const points=(ps:readonly Point[])=>ps.map(p=>`${p.x},${p.y}`).join(' ');
+const rect=([x,y,w,h]:Box)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+const intersects=([x,y,w,h]:Box,[u,v,a,b]:Box)=>x<u+a&&x+w>u&&y<v+b&&y+h>v;
+
+export function extent(walls:readonly Wall[]) {
+  if(!walls.length)return {left:0,top:0,width:11200,height:7600};
+  const xs=walls.flatMap(w=>[w.start.x,w.end.x]),ys=walls.flatMap(w=>[w.start.y,w.end.y]);
+  const left=Math.min(...xs),top=Math.min(...ys);
+  return {left,top,width:Math.max(...xs)-left,height:Math.max(...ys)-top};
+}
+
+export function clearSize(face:View['faces'][number]){
+  const {minX,maxX,minY,maxY}=bounds(face.outline);
+  const width=maxX-minX,height=maxY-minY;
+  if(width*height!==face.areaMm2)return;
+  return {minX,minY,width,height};
+}
+
+interface Measure {field:string;length:number;vertical:boolean;along:number;sides:number[]}
+
+// Lay out the selected dimensions in plan coordinates so zooming cannot move a badge.
+function placeMeasure({field,length,vertical,along,sides}:Measure,occupied:Box[]){
+  const half=Math.max(585,(String(length).length+3)*59+65);
+  const shifts=length>2*half?[0,-length/4,length/4]:[0];
+  const candidates=shifts.flatMap(shift=>sides.map(across=>{
+    const x=vertical?across:along+shift,y=vertical?along+shift:across;
+    const dx=vertical?170:half,dy=vertical?half:170;
+    const box:Box=[x-dx-35,y-dy-35,2*dx+70,2*dy+70];
+    return {x,y,box};
+  }));
+  const position=candidates.find(c=>!occupied.some(b=>intersects(b,c.box)))??candidates[0];
+  if(!position)return '';
+  occupied.push(position.box);
+  return `<g class="measure" data-field="${field}" transform="translate(${position.x} ${position.y}) rotate(${vertical?-90:0})">
+    <rect x="${-half}" y="-170" width="${2*half}" height="340" rx="76"/><text y="65">${length} mm</text></g>`;
+}
+
+export function draw(plan:Plan,view:View,base:View,selected:string) {
+  const {left,top,width,height}=extent(plan.walls);
+  const floors:string[]=[],labels:string[]=[],rows:string[]=[],warnings:string[]=[],measures:Measure[]=[];
+  const solids=[...view.solids.values()].flat();
+  const occupied:Box[]=[];
+  let topGap=350,leftGap=350;
+  let unnamed=0;
+  for(const [i,face] of view.faces.entries()) {
+    const {room,outline,areaMm2}=face;
+    const name=escapeText(room?.name??`Space ${++unnamed}`);
+    const old=room&&base.faces.find(f=>f.room?.id===room.id);
+    const diff=old?areaMm2-old.areaMm2:0;
+    const cls=diff>0?'gain':'loss';
+    const x=(Math.min(...outline.map(p=>p.x))+Math.max(...outline.map(p=>p.x)))/2;
+    const y=(Math.min(...outline.map(p=>p.y))+Math.max(...outline.map(p=>p.y)))/2;
+    const anchor=room?.anchor??{x,y};
+    if(room?.id===selected&&old&&!room.locked){
+      const size=clearSize(face);
+      if(size){
+        measures.push({field:'clearWidth',length:size.width,vertical:false,along:x,sides:[size.minY+300,size.minY+size.height-300]});
+        measures.push({field:'clearDepth',length:size.height,vertical:true,along:y,sides:[size.minX+300,size.minX+size.width-300]});
+      }
+    }
+    const fill=room?.id===selected?'#d9e8ff':room?.id==='bath'?'url(#art-tile)':'url(#art-oak)';
+    floors.push(`<polygon data-face="${i}" points="${points(outline)}" fill="${fill}"/>`);
+    const labelHalf=Math.max(480,name.length*60);
+    occupied.push([anchor.x-labelHalf,anchor.y-300,labelHalf*2,diff?740:540]);
+    if(contains(outline,anchor))labels.push(`<g transform="translate(${anchor.x} ${anchor.y-100})"><text>${name}</text><text class="size" y="225">${area(areaMm2)}</text>${diff?`<text class="${cls}" y="435">${change(diff)}</text>`:''}</g>`);
+    rows.push(`<div><span>${name}</span><b>${area(areaMm2)}${diff?`<small class="${cls}">${change(diff)}</small>`:''}</b></div>`);
+  }
+  rows.push(`<div><strong>Net area</strong><strong>${area(view.netAreaMm2)}</strong></div>`);
+  const lines:string[]=[];
+  for(const wall of plan.walls){
+    const id=escapeText(wall.id),r=axis(wall);
+    const color=wall.id===selected?'#2056d9':'#282d30';
+    lines.push(`<g data-id="${id}" fill="${color}">${view.solids.get(wall.id)?.map(rect).join('')??''}<polyline points="${points([wall.start,wall.end])}" stroke="transparent" fill="none" stroke-width="14" vector-effect="non-scaling-stroke"/></g>`);
+    if(wall.id===selected&&!wall.locked){
+      const middle=(r.min+r.max)/2;
+      const near=r.at===(r.horizontal?top:left),far=r.at===(r.horizontal?top+height:left+width);
+      const gap=wall.thickness/2+300;
+      const sides=near?[r.at+gap]:far?[r.at-gap]:[r.at-gap,r.at+gap];
+      measures.push({field:'length',length:r.max-r.min,vertical:!r.horizontal,along:middle,sides});
+    }
+  }
+  for(const o of plan.openings){
+    const cut=view.cuts.get(o.id),host=plan.walls.find(w=>w.id===o.host);
+    if(!cut||!host)continue;
+    const [x,y,w,h]=cut,vertical=!axis(host).horizontal;
+    const size=o.width,t=host.thickness;
+    const transform=vertical?`translate(${x+w} ${y}) rotate(90)`:`translate(${x} ${y})`;
+    const active=o.id===selected;
+    lines.push(`<g data-id="${escapeText(o.id)}" transform="${transform}" stroke="${active?'#2056d9':'#424b51'}" stroke-width="${active?36:14}">
+      <rect width="${size}" height="${t}" fill="${active?'#c7dcff':'white'}" ${o.kind!=='window'&&!active?'stroke="none"':''}/>
+      ${o.kind==='window'?`<path d="M0 ${t*.35}h${size} M0 ${t*.65}h${size}"/>`:''}
+      <path stroke="transparent" stroke-width="14" vector-effect="non-scaling-stroke" d="M0 ${t/2}h${size}"/>
+    </g>`);
+    if(o.kind==='door'){
+      const door=doorGeometry(o,cut,!vertical);
+      const {pivot,tip,closed,clockwise}=door;
+      occupied.push([Math.min(tip.x,closed.x),Math.min(tip.y,closed.y),size,size]);
+      const obstruction=solids.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>intersectsSwing(door,item.footprint))?'furniture':undefined;
+      if(obstruction)warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
+      if(size<700)warnings.push(`Narrow door (${size} mm). Check passage clearance.`);
+      lines.push(`<g data-id="${escapeText(o.id)}" stroke="${obstruction?'#a22e18':active?'#2056d9':'#424b51'}" fill="none">
+        <path stroke-width="34" d="M${pivot.x} ${pivot.y}L${tip.x} ${tip.y}"/>
+        <path class="arc" stroke-width="${active?22:13}" d="M${tip.x} ${tip.y}A${size} ${size} 0 0 ${Number(clockwise)} ${closed.x} ${closed.y}"/>
+        ${active?`<circle cx="${pivot.x}" cy="${pivot.y}" r="56" fill="white" stroke-width="28"/>`:''}</g>`);
+    }
+    if(active&&!o.locked){
+      // Keep the full swing visible, including when an existing door is reversed.
+      const before=o.kind==='door'&&handing(o,!vertical).swing==='positive';
+      const offset=before?-290:t+290;
+      const across=(vertical?x:y)+offset;
+      const alternate=across+(offset<0?-1:1)*(size+t+400);
+      if(vertical&&across<left)leftGap=left-across+300;
+      if(!vertical&&across<top)topGap=top-across+300;
+      measures.push({field:'width',length:size,vertical,along:vertical?y+h/2:x+w/2,sides:[across,alternate]});
+    }
+    if(active&&base.cuts.has(o.id)&&base.cuts.get(o.id)?.join()!==[x,y,w,h].join()) lines.push(`<g class="ghost">${rect(base.cuts.get(o.id) as Box)}</g>`);
+  }
+  if(view!==base)for(const [id,boxes] of base.solids){
+    if(boxes.flat().join()!==view.solids.get(id)?.flat().join())lines.push(`<g class="ghost">${boxes.map(rect).join('')}</g>`);
+  }
+  for(const item of plan.items){
+    if(!solids.some(b=>intersects(item.footprint,b)))continue;
+    warnings.push(`Wall overlaps furniture ${plan.items.indexOf(item)+1}.`);
+    lines.push(`<g class="collision" style="fill:#ea5b3619;stroke:#a22e18"><path d="M${item.footprint[0]} ${item.footprint[1]}h${item.footprint[2]}v${item.footprint[3]}h-${item.footprint[2]}Z" stroke-width="32"/></g>`);
+  }
+  if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm · axes</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
+  const badges=measures.map(m=>placeMeasure(m,occupied)).join('');
+  return {floors:floors.join(''),lines:`${lines.join('')}<g class="labels">${labels.join('')}</g>${badges}`,rows:rows.join(''),warnings:[...new Set(warnings)].join(' ')};
+}

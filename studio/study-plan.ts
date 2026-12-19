@@ -89,6 +89,6 @@ export function drawing(current:Study, applied:Study) {
     <g class="labels">${labels}${office?teams:'<text x="2020" y="6240">Kitchen</text><text class="size" x="2020" y="6465">Part of Living</text>'}</g>
     ${applied.divider[0]!==x?`<path transform="translate(${old} 0)" class="ghost" d="${travel}"/>`:''}
     <path transform="translate(${x+width/2} 0)" class="highlight" d="${travel}"/>
-    ${current.shortfall>0?`<g class="collision"><path d="M3500 3400v-465" stroke="#a22e18" stroke-width="30"/><rect x="2630" y="2530" width="1010" height="360" rx="55"/><text x="3135" y="2760">${current.shortfall} mm short</text></g>`:''}
-    ${gap<0?`<g class="collision"><rect x="4150" y="350" width="1600" height="2000" rx="55"/><rect x="4290" y="1150" width="1320" height="370" rx="65"/><text x="4950" y="1395">${-gap} mm overlap</text></g>`:''}`;
+    ${current.shortfall>0?`<g class="collision"><path d="M3500 3400v-465" stroke="#a22e18" stroke-width="30"/><rect x="2340" y="2020" width="1080" height="360" rx="55"/><text x="2880" y="2250">${current.shortfall} mm short</text></g>`:''}
+    ${gap<0?`<g class="collision"><rect class="footprint" x="4150" y="350" width="1600" height="2000" rx="55"/><rect x="4290" y="1150" width="1320" height="370" rx="65"/><text x="4950" y="1395">${-gap} mm overlap</text></g>`:''}`;
 }

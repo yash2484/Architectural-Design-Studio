@@ -1,0 +1,110 @@
+// Run with Playwright on NODE_PATH and the studio dev server running.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
+async function run(browser,width,height,editing){
+  const context=await browser.newContext({viewport:{width,height}});
+  const p=await context.newPage(),errors=[];
+  p.setDefaultTimeout(5000);
+  p.on('pageerror',e=>errors.push(e.message));
+  const at=id=>p.locator(`#${id}`);
+  const click=id=>at(id).click();
+  const select=id=>at('element').selectOption(id);
+  const saved=()=>p.getByText('Saved locally',{exact:true}).waitFor();
+  const apply=async()=>{assert.ok(await at('apply').isEnabled(),await at('error').innerText());await click('apply');await saved();};
+  const point=(x,y)=>at('drawing').evaluate((svg,[x,y])=>{
+    const q=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [q.x,q.y];
+  },[x,y]);
+  const place=async(x,y)=>p.mouse.click(...await point(x,y));
+  try{
+    await p.goto(url);await at('delta').waitFor();
+    if(editing){
+      await require('./editing.cjs')({p,width,at,click,select,apply,saved,point,place});
+      assert.deepEqual(errors,[]);console.log(width,'editing passed',browser.version());return;
+    }
+    if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/workspace-${width}.png`});
+    await p.mouse.move(...await point(3850,1500));await p.mouse.down();await p.mouse.move(...await point(4050,1500),{steps:4});
+    assert.equal(await at('delta').inputValue(),'200');await p.keyboard.press('Escape');await p.mouse.up();
+    assert.equal(await at('delta').inputValue(),'0');
+    await place(3850,1500);await p.keyboard.press('Shift+ArrowRight');
+    assert.equal(await at('delta').inputValue(),'100');
+    await p.keyboard.press('Enter');await saved();
+    await place(1700,-100);await p.keyboard.press('ArrowRight');
+    assert.equal(await at('offset').inputValue(),'810');await p.keyboard.press('Escape');
+    await place(1500,2800);await p.keyboard.press('Control+z');
+    assert.ok(await at('redo').isEnabled());await p.keyboard.press('Control+Shift+z');
+    await p.mouse.move(...await point(3950,1500));await p.mouse.down();
+    await p.mouse.move(...await point(4050,1500));await p.mouse.up();
+    assert.equal(await at('delta').inputValue(),'100');assert.ok(await at('apply').isEnabled());
+    await p.keyboard.press('Enter');assert.ok(await at('apply').isDisabled());
+    await p.keyboard.press('Control+z');await saved();
+    await select('bath-wall');await at('delta').fill('100');await apply();
+    await select('north-1');await at('width').fill('9000');assert.ok(await at('apply').isDisabled());
+    await at('offset').fill('1000');await at('width').fill('1500');await apply();
+    await click('undo');assert.equal(await at('width').inputValue(),'2000');await click('redo');await saved();
+    await p.reload();await select('north-1');assert.equal(await at('width').inputValue(),'1500');
+    await click('copy');await at('name').fill('Garden');await click('confirm');await saved();
+    await select('door-1');await at('width').fill('800');await apply();
+    await click('model');await p.locator('#scene canvas').waitFor();
+    await at('offset').fill('2450');await apply();
+    if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/scene-${width}.png`});
+    const canvas=p.locator('#scene canvas');
+    const loss=await canvas.evaluateHandle(c=>c.getContext('webgl2').getExtension('WEBGL_lose_context'));
+    await loss.evaluate(ext=>ext.loseContext());
+    await p.locator('[data-scene-state="lost"]').waitFor({state:'attached'});
+    const blocked=await at('model').isDisabled();
+    await loss.evaluate(ext=>ext.restoreContext());
+    await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
+    assert.ok(await at('model').isEnabled());await click('model');await canvas.waitFor();
+    await click('plan');await at('project').selectOption('0');await select('door-1');assert.equal(await at('width').inputValue(),'900');
+    await click('new');await at('name').fill('Blank');await click('confirm');await saved();
+    for(const [x,y,u,v] of [[0,0,8000,0],[8000,0,8000,6000],[8000,6000,0,6000],[0,6000,0,0],[4000,0,4000,6000]]){
+      await click('Wall');await place(x,y);await place(u,v);await apply();
+    }
+    assert.equal(await p.locator('#floors polygon').count(),2);
+    await click('Room');await place(2000,3000);await at('roomName').fill('Study');await apply();
+    await click('Window');await place(2000,0);await apply();
+    await click('Door');await place(4000,3000);await apply();
+    await click('lock');await saved();assert.ok(await at('offset').isDisabled());
+    const lockFocus=await p.evaluate(()=>document.activeElement.id);
+    await click('lock');await p.locator('[data-remove]').click();
+    const applyFocus=await p.evaluate(()=>document.activeElement.id);
+    assert.deepEqual({blocked,lockFocus,applyFocus},{blocked:true,lockFocus:'lock',applyFocus:'apply'});
+    await p.keyboard.press('Enter');await saved();assert.ok(await at('apply').isDisabled());
+    await place(4000,1500);await p.locator('[data-remove]').click();await apply();
+    assert.equal(await p.locator('#floors polygon').count(),1);
+    assert.match(await at('areas').innerText(),/Study/);
+    await click('files');
+    const download=p.waitForEvent('download');await click('download');
+    const path=await (await download).path();
+    await at('upload').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"branches":[]}')});
+    await p.getByText(/Could not import/).waitFor();
+    await at('upload').setInputFiles(path);await at('dialog').waitFor({state:'hidden'});await saved();
+    assert.equal(await p.locator('#project option').count(),6);
+    await click('undo');await saved();assert.equal(await p.locator('#floors polygon').count(),2);
+    await click('redo');await saved();
+    const second=await context.newPage();await second.goto(url);await second.locator('#project option').first().waitFor({state:'attached'});
+    await click('undo');await saved();await second.locator('#undo').click();await second.getByText('Unsaved',{exact:true}).waitFor();
+    await second.close();
+    await p.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(...args){const request=put.apply(this,args);this.transaction.abort();return request;};
+    });
+    await click('redo');await p.getByText('Unsaved',{exact:true}).waitFor();
+    await p.reload();await p.locator('#floors polygon').first().waitFor();
+    assert.equal(await p.locator('#floors polygon').count(),2);
+    await p.evaluate(()=>{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:get.call(this,type,...args);};});
+    await click('model');await p.getByText(/3D unavailable/).waitFor();
+    assert.ok(await at('drawing').isVisible());
+    assert.deepEqual(errors,[]);console.log(width,'passed',browser.version());
+  }catch(e){console.error(errors,await at('error').textContent({timeout:500}).catch(()=>''));throw e;}
+  finally{await context.close();}
+}
+(async()=>{const browser=await chromium.launch({executablePath:chromium.executablePath()});
+  try{
+    for(const [width,height] of [[1280,800],[1440,900]]){
+      await run(browser,width,height,true);
+      await run(browser,width,height,false);
+    }
+  }finally{await browser.close();}
+})();

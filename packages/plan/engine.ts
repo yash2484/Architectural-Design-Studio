@@ -9,8 +9,11 @@ export type Edit =
   | { type: "setThickness"; id: string; thickness: number }
   | { type: "deleteWall"; id: string }
   | { type: "createOpening"; opening: Opening }
+  | { type: "resizeOpening"; id: string; offset: number; width: number }
+  | { type: 'setDoorSwing'; id:string; hinge:'min'|'max'; swing:'negative'|'positive' }
   | { type: "deleteOpening"; id: string }
   | { type: "assignRoom"; room: Room }
+  | { type: 'renameRoom'; id:string; name:string }
   | { type: "unassignRoom"; id: string }
   | { type: "lock"; id: string; locked: boolean };
 
@@ -30,6 +33,10 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
     ids.add(id);
   }
   for (const o of plan.openings) {
+    if ((o.hinge!==undefined && (o.kind!=='door'||!['min','max'].includes(o.hinge))) ||
+        (o.swing!==undefined && (o.kind!=='door'||!['negative','positive'].includes(o.swing)))) {
+      throw new Error('Invalid door hinge or swing');
+    }
     if (!["door","window","passage"].includes(o.kind) || !Number.isSafeInteger(o.offset) || o.offset < 0 || !Number.isSafeInteger(o.width) || o.width <= 0) {
       throw new Error(`Invalid opening ${o.id}`);
     }
@@ -137,8 +144,35 @@ function editPlan(plan:Plan, edit:Edit):Plan {
     }
     case "deleteWall": return {...plan,walls:remove(plan.walls,edit.id)};
     case "createOpening": return {...plan,openings:[...plan.openings,edit.opening]};
+    case 'setDoorSwing': {
+      const target=plan.openings.find(o=>o.id===edit.id);
+      if(target?.kind!=='door'||target.locked)throw new Error('Select an unlocked door to change its swing.');
+      return {...plan,openings:plan.openings.map(o=>o===target?{...o,hinge:edit.hinge,swing:edit.swing}:o)};
+    }
+    case "resizeOpening": {
+      const target=plan.openings.find(o=>o.id===edit.id);
+      if (!target || target.locked) throw new Error(`Missing or locked opening ${edit.id}`);
+      const host=plan.walls.find(w=>w.id===target.host);
+      if(!host) throw new Error(`Missing host for ${edit.id}`);
+      const run=axis(host);
+      const from=run.start+run.sign*(target.offset+target.width/2);
+      const to=run.start+run.sign*(edit.offset+edit.width/2);
+      for(const wall of plan.walls){
+        const cross=axis(wall);
+        if(cross.horizontal!==run.horizontal && cross.min<=run.at && run.at<=cross.max &&
+          Math.min(from,to)<cross.at && cross.at<Math.max(from,to)) {
+          throw new Error('Cannot move across a junction. Create a new opening on the other side.');
+        }
+      }
+      return {...plan,openings:plan.openings.map(o=>o===target ? {...o,offset:edit.offset,width:edit.width} : o)};
+    }
     case "deleteOpening": return {...plan,openings:remove(plan.openings,edit.id)};
     case "assignRoom": return {...plan,rooms:[...plan.rooms,edit.room]};
+    case 'renameRoom': {
+      const target=plan.rooms.find(room=>room.id===edit.id);
+      if(!target||target.locked)throw new Error('Select an unlocked room to rename.');
+      return {...plan,rooms:plan.rooms.map(room=>room===target?{...room,name:edit.name}:room)};
+    }
     case "unassignRoom": return {...plan,rooms:remove(plan.rooms,edit.id)};
     case "lock": {
       const change = <T extends {id:string}>(i:T) => i.id === edit.id ? {...i,locked:edit.locked} : i;
@@ -285,7 +319,7 @@ function openingContext(plan:Plan, analysis:ReturnType<typeof analyzePlan>, encl
   return {hosts,beside};
 }
 
-function checkOpeningContinuity(opening:Opening, oldContext:ReturnType<typeof openingContext>, newContext:ReturnType<typeof openingContext>,
+function checkOpeningContinuity(opening:Opening, updatedOpening:Opening, oldContext:ReturnType<typeof openingContext>, newContext:ReturnType<typeof openingContext>,
   identity:ReturnType<typeof identityView>, removedWallIds:Set<string>) {
   const oldHost=oldContext.hosts.get(opening.host), newHost=newContext.hosts.get(opening.host);
   if (!oldHost || !newHost) throw new Error(`Missing host for ${opening.id}`);
@@ -297,7 +331,7 @@ function checkOpeningContinuity(opening:Opening, oldContext:ReturnType<typeof op
   // so a proven rigid translation preserves the adjacent faces without overlap.
   const carried=identity.shift && dx===identity.shift.x && dy===identity.shift.y;
   for (const side of [-1,1] as const) {
-    const old=oldContext.beside(oldHost,opening,side), next=newContext.beside(newHost,opening,side);
+    const old=oldContext.beside(oldHost,opening,side), next=newContext.beside(newHost,updatedOpening,side);
     // Missing floor on one side is a change in adjacency, even if neither
     // space has a name. A stationary opening can gain a new adjoining room.
     if ((dx!==0 || dy!==0) && Boolean(old.face)!==Boolean(next.face)) {
@@ -391,9 +425,12 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       const deletedOpeningIds=new Set(edits.filter(e=>e.type==="deleteOpening").map(e=>e.id));
       const oldContext=openingContext(plan,previous,oldRuns,oldEdges.length!==priorView.segments.length);
       const newContext=openingContext(next,updated,newRuns,newEdges.length!==after.segments.length);
+      const finalOpenings=new Map(next.openings.map(o=>[o.id,o]));
       for(const opening of plan.openings) {
         if(deletedOpeningIds.has(opening.id)) continue;
-        checkOpeningContinuity(opening,oldContext,newContext,prior,removedWallIds);
+        const updatedOpening=finalOpenings.get(opening.id);
+        if(!updatedOpening)throw new Error(`Missing opening ${opening.id}`);
+        checkOpeningContinuity(opening,updatedOpening,oldContext,newContext,prior,removedWallIds);
       }
     }
     const checkReplacement = replacementGuard(oldRuns,newRuns,shift);
