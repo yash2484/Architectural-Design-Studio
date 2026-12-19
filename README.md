@@ -2,7 +2,7 @@
 
 A desktop browser studio for planning a home. Start with household requirements, compare editable layouts, move walls, check furniture fit and explore the result in 3D.
 
-Willow House is a furnished single-level example with one editable bedroom partition. Drag the green wall or enter a signed offset. Switch to the CAD drawing to inspect the same geometry as linework. Full drawing tools and 3D are planned.
+Open **[Workspace](studio/workspace.html)** at `/workspace.html` on the dev server. Start with Willow House or create a blank single-level plan. The older single-wall and DXF studies remain available separately.
 
 The [plan engine](packages/plan/README.md) derives room outlines and net and gross areas from connected walls. Run `npm run bench:plan` to measure a 200-wall edit locally.
 
@@ -16,6 +16,25 @@ npm run dev
 ```
 
 Open the local URL printed by the dev server. Use the slider or arrow keys. At +300 mm the wall overlaps the second bed by 50 mm. At −200 mm the door falls 50 mm short of the study's side clearance. Restore original returns the rooms to 12.92 and 13.94 m². Changes are temporary.
+
+## Edit a plan
+
+Open `/workspace.html` and duplicate Willow House to try an alternative. Select an element on the plan or in Properties. Click a blue measurement to edit its value. Use **Apply change** or press Enter in a text field to keep the preview. Escape cancels it.
+
+- **Walls.** Select the partition between the bedrooms. Keep the top fixed and change its length from 3550 to 3350 mm. Check the dashed outlines and floor areas before applying. The length runs between centerline endpoints. To move a wall or opening, drag it or use the arrow keys on the drawing for 10 mm steps (Shift for 100 mm).
+- **Rooms.** Select a named rectangular room to edit its name, clear width or depth. Choose which side stays fixed. Clear sizes run between finished faces and may include a half millimetre. Walls move in whole millimetres. For irregular rooms, edit the walls directly.
+- **Openings.** Choose Window, Door or Passage and click a solid section of wall. Measure the offset from the end shown in Properties to the first jamb. For doors, choose the hinge and opening direction. Inspect the same preview in **3D view**. Drag to orbit and scroll to zoom. Heights are fixed. Check door swings against walls and modeled furniture footprints. The narrow-door warning below 700 mm is a design advisory. Concept designs require professional review.
+- **Drawing.** Choose Wall and click two points. Watch the guide for endpoints, wall axes, alignments and the 50 mm grid. Hold Alt to release snapping. Scroll to zoom around the pointer or hold Space over the drawing and drag to pan. Use Room to name an enclosed space. Release a name before merging named rooms. Remove hosted openings before deleting their wall.
+
+The browser saves each alternative and its undo/redo history at this origin. Use **Files** to download a JSON backup or import alternatives as copies. If another tab saves first, download your work before reloading.
+
+For browser checks, with Playwright and Chromium installed and `playwright` resolvable by Node, run `node benchmarks/workspace.cjs http://127.0.0.1:5199` using your dev URL. This runs the [editing checks](benchmarks/editing.cjs) and [workspace journey](benchmarks/workspace.cjs) in isolated contexts at 1280 × 800 and 1440 × 900. Set `SHOTS` to an existing directory for screenshots. See [renderer replay](design/RENDERER-REPLAY.md) for the synthetic comparison.
+
+## Try the Phase 2.1 prototype
+
+Click **Open editor prototype** below the drawing or open `/editor.html`. In Willow House, drag the blue wall to +300 mm, type `200` in the offset field and press Escape. The preview should go from a 50 mm bed overlap to a 50 mm gap and back to the starting plan. Press V to focus the wall, then use the arrow keys (10 mm), Shift + arrow (1 mm), Home or End. Apply records an offset for this session. History lets you preview it again. Reloading clears the session.
+
+Switch to Studio Office from the project menu to try the same divider control with two desk groups. The catalog and design suggestion are examples. The prototype edits one wall per example, uses the plan engine for geometry and performs fixture-specific clearance checks. It does not save project files. The separate DXF study uses its own original plan and offsets.
 
 ## Exchange 2D drawings
 

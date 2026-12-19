@@ -1,0 +1,14 @@
+# Plan studio | Phase 2.1 visual study
+
+The first view shows a furnished plan at a scale that leaves room for measurements. The narrow left rail holds tools. The right inspector keeps the selected wall, offset, consequences and recovery controls together. A person should be able to follow a change without moving their gaze back and forth to read each number.
+
+## Drawing conventions
+
+- Use graphite `#282d30` for cut walls, fine outlines for fittings and a pale dotted field outside the plan. Draw wall widths to scale. The exterior wall is twice the interior thickness in Willow.
+- Reserve cobalt `#2056d9` for the selected wall, control focus and active controls. A broken graphite line marks the original position. Positive and negative changes carry explicit signs alongside green and clay. A measured overlap gets an outline, a label over the bed and a warning in Properties.
+- Furnished and Linework share one coordinate system. The original vector symbols in `furnishings.ts` layer paper, finishes and outlines. Keep hatches and textiles quieter than wall and opening details. Use fixture dimensions for the measured beds and desks. Other decorative pieces are illustration only.
+- Use Segoe UI with system fallbacks and tabular figures. Interface labels stay at screen size. In the drawing, perimeter measurements sit outside the wall cut and area changes sit below the affected room names.
+
+## Review boundary
+
+The desktop targets are 1440 × 900 and 1280 × 800. Compare the [review states](../design/EDITOR-REVIEW.md) before extending this prototype. This visual direction is pending owner approval. SVG is the study medium; production rendering still needs the agreed performance comparison.

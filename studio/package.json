@@ -2,5 +2,11 @@
   "name": "@studio/editor",
   "private": true,
   "type": "module",
-  "description": "Desktop browser editor, plan and 3D views, local projects and export."
+  "description": "Desktop browser editor, plan and 3D views, local projects and export.",
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
 }

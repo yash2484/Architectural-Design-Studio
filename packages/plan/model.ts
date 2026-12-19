@@ -16,6 +16,9 @@ export interface Opening {
   /** Distance along the directed run from its start to the first jamb. */
   readonly offset: number;
   readonly width: number;
+  /** Door only. Min is left/top in plan, positive swings down/right. */
+  readonly hinge?: 'min'|'max';
+  readonly swing?: 'negative'|'positive';
   readonly locked?: boolean;
 }
 
