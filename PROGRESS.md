@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-20 — Furniture editing checkpoint
+
+On `feat/furniture-editing`, based on `7ace66b`, furniture now uses typed local footprints and quarter-turn orientation in the validated plan. The engine validates item metadata and supported bounds, includes items in lock enforcement, and records create, update, move, rotate, resize and delete edits as plan revisions. Willow's ten measured fixtures retain their footprints and have editable kinds; their vector artwork is drawn in the plan from item state. Wall/furniture and furniture/furniture intersections, including rotated bounds, are advisory in 2D and 3D. The inspector and item gestures preview through `previewProposal`; 3D selections use revision-local ownership maps and dispose shared resources once.
+
+**Local PASS.** `npm run check` passed lint, strict TypeScript, 156 tests and the production build. The existing 3D chunk-size advisory remains. The integrated browser journeys passed in Chromium 145.0.7632.6 at 1280 × 800 and 1440 × 900. Furniture checks covered catalog placement, cancellation, rotation, resize, preview/apply 2D-to-3D agreement, undo/redo, locked items, keyboard movement, rotated collision feedback and reload persistence. Browser captures are `%TEMP%\opencode\furniture-1280.png` and `furniture-1440.png`. `git diff --check` was clean before documentation edits. Impeccable's detector found only the existing canvas section's zero-inset full-field background; review the rendered surface before deciding if it merits a change. Formal end-to-end performance gates remain INCONCLUSIVE.
+
 ## 2026-12-18 — Architectural editing refinement
 
 Yash tested selection, edits, Apply, duplication, new plans, undo and early 3D viewing and approved this direction. The next phase covers existing wall lengths, clear room dimensions, door handing, snap references and feedback on invalid edits.

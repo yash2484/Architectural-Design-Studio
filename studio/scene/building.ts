@@ -1,5 +1,6 @@
 import {
   Box3,
+  BoxGeometry,
   BufferGeometry,
   Float32BufferAttribute,
   Group,
@@ -14,6 +15,7 @@ import {
 import { analyze } from "../../packages/plan/engine.ts";
 import type { Box, Opening, Plan, Point } from "../../packages/plan/model.ts";
 import {doorGeometry} from '../../packages/plan/door.ts';
+import {furnitureBounds,furnitureCollisionIds} from '../../packages/plan/furniture.ts';
 
 /**
  * Fixed vertical profile in millimetres above finished floor. The plan records no heights yet,
@@ -31,7 +33,7 @@ export const HEIGHTS_MM = {
 
 /** What a triangle of the building belongs to in the plan. */
 export interface Piece {
-  readonly kind: "wall" | "sill" | "lintel" | "threshold" | "floor" | "door";
+  readonly kind: "wall" | "sill" | "lintel" | "threshold" | "floor" | "door" | "furniture";
   /** Wall, opening or room ID. An unnamed enclosure is `face:<index>` for this revision only. */
   readonly id: string;
 }
@@ -126,13 +128,16 @@ export function openingSpan(kind: Opening["kind"]): { readonly sill: number; rea
   return { sill: 0, head: kind === "door" ? HEIGHTS_MM.doorHead : HEIGHTS_MM.passageHead };
 }
 
-/** Meshes for one plan revision. Owns its geometries but not the shared materials. */
+/** Meshes for one plan revision. Owns its geometry and item materials, not shared surface materials. */
 export class Building {
   readonly group = new Group();
   readonly revision: number;
   readonly bounds = new Box3();
   readonly pieces: readonly Piece[];
   readonly #owners = new Map<Mesh, readonly number[]>();
+  #itemResources:{geometry:BoxGeometry;materials:readonly MeshStandardMaterial[]}|undefined;
+  readonly #furnitureOwners=new Map<Mesh,number>();
+  readonly #ownedGeometry=new Set<BufferGeometry>();
 
   constructor(plan: Plan, materials: Record<Surface, Material>) {
     // The engine is the only validator. An invalid plan throws here, before any mesh exists.
@@ -180,6 +185,20 @@ export class Building {
       const corners = face.outline.map(p => toScene(p, 0, elevation));
       buckets.floor.polygon(owner, UP, corners, triangles);
     });
+    const itemGeometry=new BoxGeometry(1,1,1),itemMaterial=new MeshStandardMaterial({color:0xb7c1b0,roughness:0.82});
+    const collisionMaterial=new MeshStandardMaterial({color:0xa22e18,roughness:0.82});
+    const collisions=furnitureCollisionIds(plan,[...view.solids.values()].flat());
+    for(const item of plan.items){
+      const [x,y,w,h]=furnitureBounds(item),owner=pieces.push({kind:'furniture',id:item.id})-1;
+      const geometry=itemGeometry;
+      const mesh=new Mesh(geometry,collisions.has(item.id)?collisionMaterial:itemMaterial);
+      mesh.position.set((x+w/2)/1000,(elevation+450)/1000,(y+h/2)/1000);
+      mesh.scale.set(w/1000,0.9,h/1000);
+      mesh.rotation.y=-(item.rotation??0)*Math.PI/180;
+      mesh.castShadow=true;mesh.receiveShadow=true;
+      mesh.userData={kind:'furniture',id:item.id};this.group.add(mesh);
+      this.#furnitureOwners.set(mesh,owner);
+    }
 
     this.revision = plan.revision;
     this.pieces = pieces;
@@ -197,24 +216,40 @@ export class Building {
       mesh.updateMatrix();
       this.group.add(mesh);
       this.#owners.set(mesh, bucket.owners);
+      this.#ownedGeometry.add(geometry);
       if (geometry.boundingBox) this.bounds.union(geometry.boundingBox);
     }
+    for(const mesh of this.group.children){
+      if(mesh instanceof Mesh&&mesh.userData.kind==='furniture'){
+        mesh.updateMatrixWorld(true);this.bounds.expandByObject(mesh);
+      }
+    }
+    this.#itemResources={geometry:itemGeometry,materials:[itemMaterial,collisionMaterial]};
     this.group.updateMatrixWorld(true);
   }
 
   /** Maps a raycast hit on this building back to the plan entity it belongs to. */
   pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
-    const owners = this.#owners.get(hit.object as Mesh);
-    if (!owners || hit.faceIndex == null) return undefined;
+    const object=hit.object as Mesh;
+    const owners = this.#owners.get(object);
+    const furnitureOwner=this.#furnitureOwners.get(object);
+    if(furnitureOwner!==undefined)return this.pieces[furnitureOwner];
+    if(!owners)return undefined;
+    if (hit.faceIndex == null) return undefined;
     const owner = owners[hit.faceIndex];
     return owner === undefined ? undefined : this.pieces[owner];
   }
 
   dispose() {
-    for (const mesh of this.#owners.keys()) mesh.geometry.dispose();
+    for(const geometry of this.#ownedGeometry)geometry.dispose();
+    this.#ownedGeometry.clear();
+    this.#itemResources?.geometry.dispose();
+    for(const material of this.#itemResources?.materials??[])material.dispose();
+    this.#itemResources=undefined;
     this.group.removeFromParent();
     this.group.clear();
     this.#owners.clear();
+    this.#furnitureOwners.clear();
   }
 }
 

@@ -14,6 +14,18 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 #scene canvas:focus-visible{outline-offset:-3px}
 #drawing [data-id]{cursor:pointer}
 #drawing [data-id]:hover{stroke:#2056d9;stroke-width:22}
+#drawing .furniture{cursor:grab}
+#drawing .furniture-art{pointer-events:none}
+#drawing .furniture-label{pointer-events:none;font-size:190px}
+#drawing .furniture-outline{pointer-events:none}
+#drawing .furniture:not(.colliding):hover .furniture-outline{stroke:#2056d9;stroke-width:48}
+#drawing .furniture.selected{cursor:move}
+#catalog{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#catalog button{margin:0;height:76px;padding:4px;display:grid;grid-template-columns:54px minmax(0,1fr);align-items:center;text-align:left;gap:6px}
+#catalog svg{width:52px;height:52px;fill:none;stroke:#59665e;stroke-width:34;vector-effect:non-scaling-stroke}
+#catalog span{font-size:11px;line-height:1.2}
+#catalog small{display:block;color:#656b68;font-variant-numeric:tabular-nums}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 #drawing .measure{cursor:text}
 #drawing.space-pan,#drawing.space-pan [data-id],#drawing.space-pan .measure{cursor:grab}
 #drawing .measure rect{fill:#fff;stroke:#2056d9;stroke-width:1.3;vector-effect:non-scaling-stroke}

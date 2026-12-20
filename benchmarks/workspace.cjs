@@ -20,6 +20,7 @@ async function run(browser,width,height,editing){
     await p.goto(url);await at('delta').waitFor();
     if(editing){
       await require('./editing.cjs')({p,width,at,click,select,apply,saved,point,place});
+      await require('./furniture.cjs')({p,width,errors,url,browserVersion:browser.version()});
       assert.deepEqual(errors,[]);console.log(width,'editing passed',browser.version());return;
     }
     if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/workspace-${width}.png`});

@@ -1,6 +1,8 @@
 import type {analyze} from '../../packages/plan/engine.ts';
 import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
+import {furnitureBounds,furnitureCollisionIds} from '../../packages/plan/furniture.ts';
+import {fixtureFurnitureKindById,furnitureSymbol} from '../furnishings.ts';
 import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
 
@@ -47,6 +49,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
   const {left,top,width,height}=extent(plan.walls);
   const floors:string[]=[],labels:string[]=[],rows:string[]=[],warnings:string[]=[],measures:Measure[]=[];
   const solids=[...view.solids.values()].flat();
+  const collisions=furnitureCollisionIds(plan,solids);
   const occupied:Box[]=[];
   let topGap=350,leftGap=350;
   let unnamed=0;
@@ -103,7 +106,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
       const door=doorGeometry(o,cut,!vertical);
       const {pivot,tip,closed,clockwise}=door;
       occupied.push([Math.min(tip.x,closed.x),Math.min(tip.y,closed.y),size,size]);
-      const obstruction=solids.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>intersectsSwing(door,item.footprint))?'furniture':undefined;
+      const obstruction=solids.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
       if(obstruction)warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
       if(size<700)warnings.push(`Narrow door (${size} mm). Check passage clearance.`);
       lines.push(`<g data-id="${escapeText(o.id)}" stroke="${obstruction?'#a22e18':active?'#2056d9':'#424b51'}" fill="none">
@@ -127,9 +130,24 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
     if(boxes.flat().join()!==view.solids.get(id)?.flat().join())lines.push(`<g class="ghost">${boxes.map(rect).join('')}</g>`);
   }
   for(const item of plan.items){
-    if(!solids.some(b=>intersects(item.footprint,b)))continue;
-    warnings.push(`Wall overlaps furniture ${plan.items.indexOf(item)+1}.`);
-    lines.push(`<g class="collision" style="fill:#ea5b3619;stroke:#a22e18"><path d="M${item.footprint[0]} ${item.footprint[1]}h${item.footprint[2]}v${item.footprint[3]}h-${item.footprint[2]}Z" stroke-width="32"/></g>`);
+    const [x,y,w,h]=item.footprint,rotation=item.rotation??0,selectedItem=item.id===selected;
+    const kind=item.kind??fixtureFurnitureKindById(item.id);
+    const display=furnitureBounds(item),[dx,dy,displayW,displayH]=display;
+    const collision=collisions.has(item.id);
+    const wallHit=solids.some(b=>intersects(display,b)),itemHits=plan.items.filter(other=>other.id!==item.id&&intersects(display,furnitureBounds(other)));
+    const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
+    if(wallHit||itemHits.length)warnings.push(`${kind?.replace('-',' ')??'Furniture'} ${plan.items.indexOf(item)+1} ${wallHit?'overlaps a wall':'overlaps furniture'}${itemHits.length?` ${itemHits.map(other=>plan.items.indexOf(other)+1).join(', ')}`:''}.`);
+    if(selectedItem&&!item.locked){
+       measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});
+       measures.push({field:'itemHeight',length:displayH,vertical:true,along:dy+displayH/2,sides:[dx-300,dx+displayW+300]});
+    }
+    const art=furnitureSymbol(kind,w,h);
+    lines.push(`<g class="furniture${selectedItem?' selected':''}${collision?' colliding':''}" data-id="${escapeText(item.id)}" data-furniture="${escapeText(item.id)}" transform="translate(${x+w/2} ${y+h/2}) rotate(${rotation})">
+      <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="40" fill="${selectedItem?'#eaf1ff':collision?'#fff1e9':'#edf0e9'}" stroke="none" pointer-events="all"/>
+      <g class="furniture-art" transform="translate(${-w/2} ${-h/2})">${art}</g>
+      ${art?'':`<text class="furniture-label" text-anchor="middle" dominant-baseline="central" fill="${color}" stroke="none" font-size="190">${escapeText(kind?.replace('-',' ')??'furniture')}</text>`}
+      <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="40" fill="none" stroke="${color}" stroke-width="${collision||selectedItem?48:28}"/>
+      ${selectedItem?`<path class="rotate-handle" d="M0 ${-h/2}V${-h/2-340}" stroke="#2056d9" stroke-width="36"/>`:''}</g>`);
   }
   if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm · axes</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
   const badges=measures.map(m=>placeMeasure(m,occupied)).join('');
