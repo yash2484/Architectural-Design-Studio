@@ -2,7 +2,7 @@ import {willowPlan} from '../fixtures/willow.ts';
 import {activate,begin,fork,importCopy,record,travel,type Project} from '../packages/document/history.ts';
 import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
-import {furnitureCollides,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
+import {furnitureCollides,furnitureObstacleBoxes,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
 import type {FurnitureKind,Opening,Plan,Point} from '../packages/plan/model.ts';
@@ -96,8 +96,8 @@ function previewItemChange(item:Plan['items'][number]){
     pending=previewProposal(doc.plan,[edit],doc.plan.revision);
     error('');paint();
     const preview=pending.plan.items.find(candidate=>candidate.id===item.id);
-    const solids=[...pending.view.solids.values()].flat();
-    hint(preview&&furnitureCollides(pending.plan,preview,solids)
+    const obstacles=furnitureObstacleBoxes(pending.plan,[...pending.view.solids.values()].flat(),pending.view.cuts);
+    hint(preview&&furnitureCollides(pending.plan,preview,obstacles)
       ?'Furniture overlaps a wall or another item. Apply to keep this arrangement, or move it first.'
       :'Furniture preview · drag to position · R rotates · Enter applies · Esc cancels');
   }

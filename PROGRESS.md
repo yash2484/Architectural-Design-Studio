@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-21 — Fit below window sills
+
+**Independent review of `c51bbc3`: identity and visual PASS, review and functionality FAIL.** Opus 5.5 xhigh confirmed the quarter-turn, combined edits, placement recovery and fixed companion artwork at both desktop sizes. Moving the sofa down 500 mm let it cross the wall under the south window with no warning. Evidence: `%TEMP%\claude\7b6d036723dbbdcd\99f02cf2-9c31-4d5d-88d9-39dbace8ecb4\scratchpad\evidence\window.log`. Formal hardware performance remains INCONCLUSIVE.
+
+**Local PASS on the correction.** The plan warning and 3D material tests failed before the fix. Fit now includes wall below windows and keeps door and passage thresholds open. The sofa can touch the wall at y=6700 mm. At y=6700.5 and 7000 mm the plan reports overlap. At 7000 mm the scene uses the same warning material as for solid wall. `npm run check` passed lint, types, 161 tests and build (`workspace-DtyMAln3.js`). Chromium 145.0.7632.6 passed the workspace, editing and furniture journeys at 1280 × 800 and 1440 × 900, including the preview hint, warning, outline, Apply availability and Escape. Focused independent recheck pending.
+
 ## 2026-12-21 — Furniture review corrections
 
 **Independent review of `c66d551`: identity PASS, functional and visual FAIL.** Opus 5.5 xhigh reproduced double rotation in 3D and discarded position or orientation after editing dimensions at both desktop sizes. The original browser test checked a half turn and missed this. The reviewer also verified locks, backup round trips and contact versus overlap separately. Evidence: `%TEMP%\claude\7b6d036723dbbdcd\f6d5b78c-5a7d-4f76-abbe-2a1956217383\scratchpad\review\evidence\`.

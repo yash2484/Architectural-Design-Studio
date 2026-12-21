@@ -2,11 +2,38 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {furniture,willowPlan as source} from '../fixtures/willow.ts';
 import {analyze,applyEdit,previewProposal} from '../packages/plan/engine.ts';
-import {furnitureBounds,furnitureCollisionIds,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
+import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
 import {furnitureCatalog} from '../studio/furnishings.ts';
+import {draw} from '../studio/plan/drawing.ts';
 import {begin,record,restore,travel} from '../packages/document/history.ts';
 
 const plan={...source,revision:0,rooms:[],openings:[],walls:[],items:[]};
+
+test('the south window blocks the sofa below its sill but open thresholds do not',()=>{
+  const base=analyze(source);
+  for(const [y,blocked] of [[6700,false],[6700.5,true],[7000,true]] as const){
+    const next=previewProposal(source,[{type:'moveItem',id:'item-8',x:8190,y}],0);
+    const drawing=draw(next.plan,next.view,base,'item-8');
+    assert.equal(drawing.warnings.includes('overlaps a wall'),blocked,`sofa y=${y}`);
+  }
+  for(const kind of ['window','door','passage'] as const){
+    const example={...plan,walls:[{id:'east',start:{x:0,y:0},end:{x:0,y:3000},thickness:100}],
+      openings:[{id:'cut',host:'east',kind,offset:1000,width:900}],
+      items:[{id:'seat',footprint:[-100,1200,300,300] as const}]};
+    const view=analyze(example);
+    assert.equal(draw(example,view,view,'seat').warnings.includes('overlaps a wall'),kind==='window',kind);
+  }
+});
+
+test('a window hole acts as wall for fit but doors and passages remain open',()=>{
+  const wall={id:'edge',start:{x:0,y:0},end:{x:0,y:3000},thickness:100};
+  const item={id:'chair',footprint:[-100,1200,300,300] as const};
+  for(const kind of ['window','door','passage'] as const){
+    const example={...plan,walls:[wall],openings:[{id:'opening',host:'edge',kind,offset:1000,width:900}],items:[item]};
+    const view=analyze(example),obstacles=furnitureObstacleBoxes(example,[...view.solids.values()].flat(),view.cuts);
+    assert.equal(furnitureCollisionIds(example,obstacles).has('chair'),kind==='window',kind);
+  }
+});
 
 test('furniture catalog keeps typed kinds and measurable whole-millimetre footprints',()=>{
   const catalog=furnitureCatalog();

@@ -15,7 +15,7 @@ import {
 import { analyze } from "../../packages/plan/engine.ts";
 import type { Box, Opening, Plan, Point } from "../../packages/plan/model.ts";
 import {doorGeometry} from '../../packages/plan/door.ts';
-import {furnitureBounds,furnitureCollisionIds} from '../../packages/plan/furniture.ts';
+import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
 
 /**
  * Fixed vertical profile in millimetres above finished floor. The plan records no heights yet,
@@ -187,7 +187,7 @@ export class Building {
     });
     const itemGeometry=new BoxGeometry(1,1,1),itemMaterial=new MeshStandardMaterial({color:0xb7c1b0,roughness:0.82});
     const collisionMaterial=new MeshStandardMaterial({color:0xa22e18,roughness:0.82});
-    const collisions=furnitureCollisionIds(plan,[...view.solids.values()].flat());
+    const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
     for(const item of plan.items){
       const [x,y,w,h]=furnitureBounds(item),owner=pieces.push({kind:'furniture',id:item.id})-1;
       const geometry=itemGeometry;

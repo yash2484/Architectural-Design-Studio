@@ -84,6 +84,19 @@ describe("scene meshes from the Willow plan", () => {
     assert.equal(model.root.children[0]?.children.filter(m=>m.userData.kind==='furniture').length,willowPlan.items.length);
   });
 
+  test('the sofa crossing the south window gets the same warning material as a solid wall overlap',()=>{
+    const moved=applyEdit(willowPlan,{type:'moveItem',id:'item-8',x:8190,y:7000},0);
+    const scene=load(applyEdit(moved,{type:'moveItem',id:'item-0',x:-50,y:350},1));
+    try{
+      const material=(id:string)=>{
+        const mesh=scene.building?.group.children.find(child=>child.userData.id===id);
+        assert.ok(mesh instanceof Mesh);return mesh.material;
+      };
+      assert.notEqual(material('item-0'),material('item-1'));
+      assert.equal(material('item-8'),material('item-0'));
+    }finally{scene.dispose();}
+  });
+
   test("a quarter-turn uses rotated world extents in 3D",()=>{
     const rotated=applyEdit(willowPlan,{type:'rotateItem',id:'item-0'},0),model=load(rotated);
     try{

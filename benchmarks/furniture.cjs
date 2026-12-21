@@ -17,6 +17,17 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     assert.equal(await at('element').locator('option').count(),35);
     assert.equal(await furniture().count(),10);
 
+    await select('item-8');await at('drawing').focus();
+    const sofa=p.locator('[data-furniture="item-8"].colliding');
+    for(let i=0;i<2;i++)await p.keyboard.press('Shift+ArrowDown');
+    assert.equal(await sofa.count(),0,'flush against the sill');
+    for(let i=0;i<3;i++)await p.keyboard.press('Shift+ArrowDown');
+    assert.match(await at('warnings').innerText(),/overlaps a wall/);
+    assert.match(await at('hint').innerText(),/overlaps a wall/);
+    assert.equal(await sofa.count(),1);assert.ok(await at('apply').isEnabled());
+    await p.keyboard.press('Escape');assert.equal(await sofa.count(),0);
+    assert.equal(await at('warnings').innerText(),'');
+
     const companions=await at('interior').innerHTML();
     assert.ok(companions.includes('translate(90 380)')&&companions.includes('translate(4730 5610)'));
     await select('item-9');

@@ -1,7 +1,7 @@
 import type {analyze} from '../../packages/plan/engine.ts';
 import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
-import {furnitureBounds,furnitureCollisionIds} from '../../packages/plan/furniture.ts';
+import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
 import {fixtureFurnitureKindById,furnitureSymbol} from '../furnishings.ts';
 import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
@@ -49,7 +49,8 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
   const {left,top,width,height}=extent(plan.walls);
   const floors:string[]=[],labels:string[]=[],rows:string[]=[],warnings:string[]=[],measures:Measure[]=[];
   const solids=[...view.solids.values()].flat();
-  const collisions=furnitureCollisionIds(plan,solids);
+  const obstacles=furnitureObstacleBoxes(plan,solids,view.cuts);
+  const collisions=furnitureCollisionIds(plan,obstacles);
   const occupied:Box[]=[];
   let topGap=350,leftGap=350;
   let unnamed=0;
@@ -134,7 +135,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
     const kind=item.kind??fixtureFurnitureKindById(item.id);
     const display=furnitureBounds(item),[dx,dy,displayW,displayH]=display;
     const collision=collisions.has(item.id);
-    const wallHit=solids.some(b=>intersects(display,b)),itemHits=plan.items.filter(other=>other.id!==item.id&&intersects(display,furnitureBounds(other)));
+    const wallHit=obstacles.some(b=>intersects(display,b)),itemHits=plan.items.filter(other=>other.id!==item.id&&intersects(display,furnitureBounds(other)));
     const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
     if(wallHit||itemHits.length){
       const targets=[...(wallHit?['a wall']:[]),...itemHits.map(other=>`furniture ${plan.items.indexOf(other)+1}`)].join(' and ');
