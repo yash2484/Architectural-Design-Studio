@@ -49,8 +49,8 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
     }
   }
   for (const {footprint: box} of plan.items) {
-    if (!Array.isArray(box)||box.length !== 4 || !box.slice(0,2).every(value=>Number.isSafeInteger(value*2)) ||
-        !box.slice(2).every(Number.isSafeInteger) || box[2] <= 0 || box[3] <= 0) throw new Error("Invalid footprint");
+    if (!Array.isArray(box)||box.length !== 4 || ![box[0],box[1]].every(value=>typeof value==='number'&&Number.isSafeInteger(value*2)) ||
+        !Number.isSafeInteger(box[2])||!Number.isSafeInteger(box[3])||box[2] <= 0 || box[3] <= 0) throw new Error("Invalid footprint");
   }
   for(const item of plan.items){
     if(item.kind!==undefined&&!['bed','dining-table','sofa','bathtub','desk','vanity','counter','island','coffee-table'].includes(item.kind))throw new Error(`Invalid furniture kind on ${item.id}`);
@@ -439,10 +439,6 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   if (expectedRevision !== plan.revision) throw new Error("Stale revision");
   if (!edits.length || edits.some(edit=>edit.type === "lock")) throw new Error("Expected edits without lock changes");
   const next = {...edits.reduce(editPlan,plan),revision:plan.revision+1};
-  for(const item of next.items){
-    const [x,y,w,h]=furnitureBounds(item);
-    if(x< -1_000_000||y< -1_000_000||x+w>1_000_000||y+h>1_000_000)throw new Error(`Furniture ${item.id} exceeds the supported plan boundary`);
-  }
   const original = new Set([...plan.walls,...plan.openings,...plan.rooms,...plan.items].map(e=>e.id));
   const lockStates = new Map([...plan.walls,...plan.openings,...plan.rooms,...plan.items].map(e=>[e.id, Boolean(e.locked)]));
   for (const entity of [...next.walls,...next.openings,...next.rooms,...next.items]) {

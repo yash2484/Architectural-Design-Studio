@@ -194,7 +194,6 @@ export class Building {
       const mesh=new Mesh(geometry,collisions.has(item.id)?collisionMaterial:itemMaterial);
       mesh.position.set((x+w/2)/1000,(elevation+450)/1000,(y+h/2)/1000);
       mesh.scale.set(w/1000,0.9,h/1000);
-      mesh.rotation.y=-(item.rotation??0)*Math.PI/180;
       mesh.castShadow=true;mesh.receiveShadow=true;
       mesh.userData={kind:'furniture',id:item.id};this.group.add(mesh);
       this.#furnitureOwners.set(mesh,owner);

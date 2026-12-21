@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Mesh, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
+import { Box3, Mesh, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
 import type { Box, Opening, Plan } from "../packages/plan/model.ts";
@@ -82,6 +82,16 @@ describe("scene meshes from the Willow plan", () => {
     // Wall bands batch by surface, while each editable furniture object keeps its own identity.
     assert.deepEqual(model.root.children[0]?.children.slice(-3).map(m => m.name), ["plaster", "cut", "floor"]);
     assert.equal(model.root.children[0]?.children.filter(m=>m.userData.kind==='furniture').length,willowPlan.items.length);
+  });
+
+  test("a quarter-turn uses rotated world extents in 3D",()=>{
+    const rotated=applyEdit(willowPlan,{type:'rotateItem',id:'item-0'},0),model=load(rotated);
+    try{
+      const mesh=model.building?.group.children.find(child=>child instanceof Mesh&&child.userData.id==='item-0');
+      assert.ok(mesh instanceof Mesh);
+      const bounds=new Box3().setFromObject(mesh);
+      assert.deepEqual([bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z].map(value=>Math.round(value*1000)),[350,550,2350,2150]);
+    }finally{model.dispose();}
   });
 
   test('a reversed door moves its open leaf to the other jamb and side',()=>{

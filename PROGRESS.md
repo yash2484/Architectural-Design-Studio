@@ -1,10 +1,18 @@
 # Project progress
 
+## 2026-12-21 — Furniture review corrections
+
+**Independent review of `c66d551`: identity PASS, functional and visual FAIL.** Opus 5.5 xhigh reproduced double rotation in 3D and discarded position or orientation after editing dimensions at both desktop sizes. The original browser test checked a half turn and missed this. The reviewer also verified locks, backup round trips and contact versus overlap separately. Evidence: `%TEMP%\claude\7b6d036723dbbdcd\f6d5b78c-5a7d-4f76-abbe-2a1956217383\scratchpad\review\evidence\`.
+
+Yash chose fixed companion art. The workspace draws each measured fixture from its plan state and keeps nightstands, chairs, stools and kitchen details in the reference layer. Scene blocks use the rotated bounds once. Dimensions edit the latest preview, and invalid input keeps the last valid drawing visible while disabling Apply and Enter.
+
+**Local PASS.** `npm run check` passed 158 tests, lint, types and build (`workspace-CVl7bVF_.js`). Chromium 145 at 1280 × 800 and 1440 × 900 passed all three journeys, including a changed 3D image at 90°, retyping the rotated width, nudging then resizing, clearing and restoring a placement field, keyboard placement, fixed companion art and coffee-table badge clearance. The scene test measures the rotated bed at x=350–2350 and y=550–2150 mm. Fresh independent verification pending. Formal performance INCONCLUSIVE.
+
 ## 2026-12-20 — Furniture editing checkpoint
 
 On `feat/furniture-editing`, based on `7ace66b`, furniture now uses typed local footprints and quarter-turn orientation in the validated plan. The engine validates item metadata and supported bounds, includes items in lock enforcement, and records create, update, move, rotate, resize and delete edits as plan revisions. Willow's ten measured fixtures retain their footprints and have editable kinds; their vector artwork is drawn in the plan from item state. Wall/furniture and furniture/furniture intersections, including rotated bounds, are advisory in 2D and 3D. The inspector and item gestures preview through `previewProposal`; 3D selections use revision-local ownership maps and dispose shared resources once.
 
-**Local PASS.** `npm run check` passed lint, strict TypeScript, 156 tests and the production build. The existing 3D chunk-size advisory remains. The integrated browser journeys passed in Chromium 145.0.7632.6 at 1280 × 800 and 1440 × 900. Furniture checks covered catalog placement, cancellation, rotation, resize, preview/apply 2D-to-3D agreement, undo/redo, locked items, keyboard movement, rotated collision feedback and reload persistence. Browser captures are `%TEMP%\opencode\furniture-1280.png` and `furniture-1440.png`. `git diff --check` was clean before documentation edits. Impeccable's detector found only the existing canvas section's zero-inset full-field background; review the rendered surface before deciding if it merits a change. Formal end-to-end performance gates remain INCONCLUSIVE.
+**Local PASS at `c66d551`.** `npm run check` passed lint, strict TypeScript, 156 tests and the production build. The existing 3D chunk-size advisory remains. The integrated browser journeys passed in Chromium 145.0.7632.6 at 1280 × 800 and 1440 × 900. Furniture checks covered catalog placement, cancellation, rotation, resize, preview/apply 2D-to-3D agreement, undo/redo, locked items, keyboard movement, rotated collision feedback and reload persistence. Browser captures are `%TEMP%\opencode\furniture-1280.png` and `furniture-1440.png`. Impeccable's detector found only the existing canvas section's zero-inset full-field background. Its first-viewport check passed canvas visibility and 3D click response at both sizes. The independent review is underway. Formal end-to-end performance gates remain INCONCLUSIVE.
 
 ## 2026-12-18 — Architectural editing refinement
 

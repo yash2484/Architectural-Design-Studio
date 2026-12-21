@@ -241,7 +241,7 @@ function stool(cx: number, cy: number): string {
 function kitchen(omitFixtures:ReadonlySet<number>=new Set()): string {
   const [wx, wy] = fixture(4), [sx, sy, sw, sh] = fixture(5), [ix, iy, iw, ih] = fixture(6);
   const drainer = [1580, 1640, 1700, 1760, 1820].map(k => `M130 ${k}H470`).join("");
-  const west = omitFixtures.has(4)?'':part(rect(0, 0, 600, 2300), "url(#art-stone)") +
+  const west = (omitFixtures.has(4)?'':part(rect(0, 0, 600, 2300), "url(#art-stone)")) +
     part(rect(0, 0, 600, 700), C.metal, 14) + fine(path("M0 0L600 700M600 0L0 700"), 9) + ink(path("M560 120V580"), 12) +
     part(rect(95, 960, 410, 540, 60), PAPER, 14) + part(rect(135, 1000, 330, 460, 44), C.water, 10) +
     ink(circle(300, 1230, 28) + circle(300, 1230, 10), 10) + part(circle(48, 1230, 26), PAPER, 10) +
@@ -252,14 +252,18 @@ function kitchen(omitFixtures:ReadonlySet<number>=new Set()): string {
         const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180);
         return d`M${cx + c * r * 0.66} ${cy + s * r * 0.66}L${cx + c * r * 0.94} ${cy + s * r * 0.94}`;
       }).join("")), 9)).join("");
-  const south = omitFixtures.has(5)?'':part(rect(0, 0, sw, sh), "url(#art-stone)") +
+  const south = (omitFixtures.has(5)?'':part(rect(0, 0, sw, sh), "url(#art-stone)")) +
     part(rect(1640, 48, 760, 504, 28), C.metal, 14) + burners + fine(rect(1590, 0, 860, sh), 10, "70 50") +
     part(circle(820, 300, 105), PAPER, 13) + fine(circle(820, 300, 52), 9) + ink(path("M720 268l-80-42M820 195V405"), 12) +
     at(2860, 300, part(rect(-230, -150, 460, 300, 40), GRAIN, 12) + part(circle(-80, 10, 46) + circle(30, -40, 42), C.clay, 10), -6);
-  const island = omitFixtures.has(6)?'':part(rect(0, 0, iw, ih, 14), "url(#art-stone)") + fine(path(d`M42 0V${ih}M${iw - 42} 0V${ih}`), 10) +
+  const island = omitFixtures.has(6)?'':islandSymbol(iw,ih);
+  return at(wx, wy, west) + at(sx, sy, south) + stool(ix + iw + 230, 5230) + stool(ix + iw + 230, 5640) + at(ix, iy, island);
+}
+
+function islandSymbol(iw:number,ih:number){
+  return part(rect(0, 0, iw, ih, 14), "url(#art-stone)") + fine(path(d`M42 0V${ih}M${iw - 42} 0V${ih}`), 10) +
     bowl(1240, 375, 165) + part(circle(1200, 330, 44) + circle(1285, 350, 40) + circle(1235, 428, 42), C.clay, 10) +
     book(510, 385, 300, 210, -9, C.sage) + book(530, 395, 280, 190, 4, C.linen);
-  return at(wx, wy, west) + at(sx, sy, south) + (omitFixtures.has(6)?'':stool(ix + iw + 230, 5230) + stool(ix + iw + 230, 5640)) + at(ix, iy, island);
 }
 
 function chair(x: number, y: number, rot: number, seat: string): string {
@@ -267,15 +271,15 @@ function chair(x: number, y: number, rot: number, seat: string): string {
     part(path("M-205 168Q0 236 205 168L198 236Q0 304-198 236Z"), GRAIN, 13), rot);
 }
 
-function dining(box:Box=fixture(7),withChairs = true): string {
+function dining(box:Box=fixture(7),withChairs = true,includeTable = true): string {
   const [x, y, w, h] = box;
   const rows = [y+h*.25,y+h*.5,y+h*.75];
   const cx = x + w / 2, cy = y + h / 2;
-  return (withChairs ? rows.map(r => chair(x - 200, r, 90, OAT) + chair(x + w + 200, r, -90, OAT)).join("") : '') +
-    part(rect(x, y, w, h, 300), "url(#art-grain-v)") + fine(rect(x + 45, y + 45, w - 90, h - 90, 258), 9) +
+  const table=part(rect(x, y, w, h, 300), "url(#art-grain-v)") + fine(rect(x + 45, y + 45, w - 90, h - 90, 258), 9) +
     rows.map(r => [x + 235, x + w - 235].map(px => part(circle(px, r, 125), PAPER, 11) + fine(circle(px, r, 88), 8)).join("")).join("") +
-    [cy - 470, cy + 470].map(k => part(circle(cx, k, 38), C.shade, 10) + ink(circle(cx, k, 8), 9)).join("") +
-    plant(cx, cy, 250, 3, true);
+    [cy - 470, cy + 470].map(k => part(circle(cx, k, 38), C.shade, 10) + ink(circle(cx, k, 8), 9)).join("") + plant(cx, cy, 250, 3, true);
+  return (withChairs ? rows.map(r => chair(x - 200, r, 90, OAT) + chair(x + w + 200, r, -90, OAT)).join("") : '') +
+    (includeTable?table:'');
 }
 
 // Living ----------------------------------------------------------------------------------------
@@ -317,12 +321,12 @@ function willowFit(floor=true,omitFixtures:ReadonlySet<number>=new Set()): strin
     rug([4400, 4980, 2400, 2180], "weave-linen", "weave-sage", false) +
     rug([7880, 4880, 3080, 2380], "weave-clay", "weave-linen") +
     rug([9150, 1270, 800, 480], "weave-sage", "weave-sage", false) +
-    (omitFixtures.has(0)?'':nightstand(bedA[0] - 460, 380) + nightstand(bedA[0] + bedA[2] + 50, 380) + bed(bedA, false)) +
+    nightstand(bedA[0] - 460, 380) + nightstand(bedA[0] + bedA[2] + 50, 380) + (omitFixtures.has(0)?'':bed(bedA, false)) +
     plant(3180, 470, 300, 1) +
-    (omitFixtures.has(1)?'':nightstand(bedB[0] + bedB[2] + 50, 380) + bed(bedB, true)) + wardrobe([7400, 1000, 600, 1300]) +
+    nightstand(bedB[0] + bedB[2] + 50, 380) + (omitFixtures.has(1)?'':bed(bedB, true)) + wardrobe([7400, 1000, 600, 1300]) +
     armchair(6720, 1660, -25, 0.88, SAGE) + lamp(7200, 1130, 120) + plant(7630, 470, 320, 2) +
     (omitFixtures.has(2)?'':bathtub(fixture(2))) + (omitFixtures.has(3)?'':vanity(fixture(3))) + toilet(8100, 1750) + plant(10920, 3110, 240, 6, true) +
-    hall() + kitchen(omitFixtures) + (omitFixtures.has(7)?'':dining()) + plant(4120, 7280, 280, 10) +
+    hall() + kitchen(omitFixtures) + dining(fixture(7),true,!omitFixtures.has(7)) + plant(4120, 7280, 280, 10) +
     (omitFixtures.has(8)?'':sofa(fixture(8))) + (omitFixtures.has(9)?'':coffeeTable(fixture(9))) + armchair(10630, 5570, -98, 1, CLAY) +
     sideTable(10880, 6290) + plant(10790, 7160, 360, 9);
 }
@@ -425,16 +429,16 @@ export function furnitureCatalog():FurnitureCatalogEntry[]{
   ];
 }
 
-export function furnitureSymbol(kind:FurnitureCatalogEntry['kind']|undefined,width:number,height:number):string{
+export function furnitureSymbol(kind:FurnitureCatalogEntry['kind']|undefined,width:number,height:number,id=''):string{
   const fit=(symbol:string,sourceWidth:number,sourceHeight:number)=>`<g transform="scale(${width/sourceWidth} ${height/sourceHeight})">${symbol}</g>`;
-  if(kind==='bed')return fit(bed([0,0,1600,2000],false),1600,2000);
+  if(kind==='bed')return fit(bed([0,0,1600,2000],id==='item-1'),1600,2000);
   if(kind==='dining-table')return fit(dining([0,0,1340,1800],false),1340,1800);
   if(kind==='sofa')return fit(sofa([0,0,2180,900]),2180,900);
   if(kind==='bathtub')return fit(bathtub([0,0,2200,950]),2200,950);
   if(kind==='desk')return fit(desk([0,0,1400,700],0),1400,700);
   if(kind==='vanity')return fit(vanity([0,0,700,1200]),700,1200);
-  if(kind==='counter')return counter([0,0,width,height]);
-  if(kind==='island')return island([0,0,width,height]);
+  if(kind==='counter')return part(rect(0,0,width,height),'url(#art-stone)',14);
+  if(kind==='island')return fit(islandSymbol(1700,750),1700,750);
   if(kind==='coffee-table')return fit(coffeeTable([0,0,990,990]),990,990);
   return '';
 }
@@ -444,13 +448,6 @@ export function fixtureFurnitureKindById(id:string):FurnitureCatalogEntry['kind'
   return match?({0:'bed',1:'bed',2:'bathtub',3:'vanity',4:'counter',5:'counter',6:'island',7:'dining-table',8:'sofa',9:'coffee-table'} as const)[Number(match[1])]:undefined;
 }
 
-function counter([x,y,w,h]:Box):string{
-  const vertical=h>w,short=vertical?w:h,long=vertical?h:w,sink=short>=450?Math.min(long*.62,long-180):0;
-  const fixture=sink?vertical?part(rect((w-short)/2,Math.max(80,sink-420),short,340,80),C.water,11):part(rect(Math.max(70,sink-270),(h-short)/2,400,short-160,80),C.water,11):'';
-  return at(x,y,part(rect(0,0,w,h),'url(#art-stone)',14)+fixture+fine(path(vertical?`M${w/2} 80V${h-80}`:`M80 ${h/2}H${w-80}`),9));
-}
-
-function island([x,y,w,h]:Box):string{
-  return at(x,y,part(rect(0,0,w,h,14),'url(#art-stone)',14)+fine(path(`M40 ${h/2}H${w-40}`),10)+
-    part(circle(w*.68,h/2,Math.max(34,Math.min(w,h)*.08)),C.water,10));
+export function willowCompanions(){
+  return willowFit(false,new Set(furniture.keys()));
 }

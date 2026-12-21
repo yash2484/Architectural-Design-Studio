@@ -136,18 +136,23 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
     const collision=collisions.has(item.id);
     const wallHit=solids.some(b=>intersects(display,b)),itemHits=plan.items.filter(other=>other.id!==item.id&&intersects(display,furnitureBounds(other)));
     const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
-    if(wallHit||itemHits.length)warnings.push(`${kind?.replace('-',' ')??'Furniture'} ${plan.items.indexOf(item)+1} ${wallHit?'overlaps a wall':'overlaps furniture'}${itemHits.length?` ${itemHits.map(other=>plan.items.indexOf(other)+1).join(', ')}`:''}.`);
+    if(wallHit||itemHits.length){
+      const targets=[...(wallHit?['a wall']:[]),...itemHits.map(other=>`furniture ${plan.items.indexOf(other)+1}`)].join(' and ');
+      warnings.push(`${kind?.replace('-',' ')??'Furniture'} ${plan.items.indexOf(item)+1} overlaps ${targets}.`);
+    }
     if(selectedItem&&!item.locked){
        measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});
-       measures.push({field:'itemHeight',length:displayH,vertical:true,along:dy+displayH/2,sides:[dx-300,dx+displayW+300]});
+       measures.push({field:'itemHeight',length:displayH,vertical:true,along:dy+displayH/2,sides:[dx+displayW+300,dx-300]});
     }
-    const art=furnitureSymbol(kind,w,h);
+    const art=furnitureSymbol(kind,w,h,item.id);
+    const transform=`translate(${x+w/2} ${y+h/2}) rotate(${rotation})`;
+    const symbol=`<g class="furniture-art" transform="translate(${-w/2} ${-h/2})">${art}</g>`;
+    // Counter surfaces sit below the fixed sink and cooktop illustrations.
+    if(kind==='counter')floors.push(`<g transform="${transform}">${symbol}</g>`);
     lines.push(`<g class="furniture${selectedItem?' selected':''}${collision?' colliding':''}" data-id="${escapeText(item.id)}" data-furniture="${escapeText(item.id)}" transform="translate(${x+w/2} ${y+h/2}) rotate(${rotation})">
-      <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="40" fill="${selectedItem?'#eaf1ff':collision?'#fff1e9':'#edf0e9'}" stroke="none" pointer-events="all"/>
-      <g class="furniture-art" transform="translate(${-w/2} ${-h/2})">${art}</g>
-      ${art?'':`<text class="furniture-label" text-anchor="middle" dominant-baseline="central" fill="${color}" stroke="none" font-size="190">${escapeText(kind?.replace('-',' ')??'furniture')}</text>`}
-      <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="40" fill="none" stroke="${color}" stroke-width="${collision||selectedItem?48:28}"/>
-      ${selectedItem?`<path class="rotate-handle" d="M0 ${-h/2}V${-h/2-340}" stroke="#2056d9" stroke-width="36"/>`:''}</g>`);
+      <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="transparent" stroke="none" pointer-events="all"/>
+      ${kind==='counter'?'':symbol}
+      <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${kind==='coffee-table'?w/2:40}" ry="${kind==='coffee-table'?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);
   }
   if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm · axes</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
   const badges=measures.map(m=>placeMeasure(m,occupied)).join('');

@@ -82,4 +82,15 @@ test('analysis rejects invalid item kinds, rotation metadata and rotated bounds'
   assert.throws(()=>analyze({...plan,items:[{...item,rotation:45 as never}]}),/rotation/);
   assert.throws(()=>analyze({...plan,items:[{...item,footprint:[999_000,0,100,2000],rotation:90}]}),/boundary/);
   assert.throws(()=>analyze({...plan,items:[{...item,footprint:[0.2,0,1400,700]}]}),/footprint/);
+  for(const x of [null,'0',false])assert.throws(()=>restore(begin('Invalid',{...plan,items:[{...item,footprint:[x as never,0,1400,700]}]})),/footprint/);
+});
+
+test('a pending rotation and later resize compose against the pending item',()=>{
+  const item={id:'bed-1',kind:'bed' as const,footprint:[1000,1000,1600,2000] as const,rotation:0 as const};
+  const rotated=previewProposal(plan,[{type:'createItem',item}],0).plan;
+  const turned=applyEdit(rotated,{type:'rotateItem',id:item.id},1);
+  const resized=applyEdit(turned,{type:'resizeItem',id:item.id,width:2100,height:1600},2);
+  assert.equal(resized.items[0]?.rotation,90);
+  const result=resized.items[0];assert.ok(result);
+  assert.deepEqual(furnitureBounds(result),[750,1200,2100,1600]);
 });

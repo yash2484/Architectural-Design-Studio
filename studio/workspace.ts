@@ -2,11 +2,11 @@ import {willowPlan} from '../fixtures/willow.ts';
 import {activate,begin,fork,importCopy,record,travel,type Project} from '../packages/document/history.ts';
 import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
-import {furnitureBounds,furnitureCollides,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
+import {furnitureCollides,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
 import type {FurnitureKind,Opening,Plan,Point} from '../packages/plan/model.ts';
-import {furnitureArtDefinitions,furnitureCatalog,furnishings} from './furnishings.ts';
+import {furnitureArtDefinitions,furnitureCatalog,willowCompanions} from './furnishings.ts';
 import {clearSize,draw,extent,type View} from './plan/drawing.ts';
 import {caption,explain,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
@@ -25,6 +25,7 @@ let snapTarget:SnapResult|undefined,spacePan=false;
 let wallPointer:MouseEvent|undefined;
 let doc=begin('Willow House',willowPlan),base=analyze(doc.plan);
 let pending:{plan:Plan;view:View}|undefined;
+let invalidFurniture=false;
 let store:Awaited<ReturnType<typeof openStore>>|undefined;
 let scene:ReturnType<typeof import('./scene/index.ts').mountScene>|undefined;
 let model=false,openingScene=false;
@@ -76,7 +77,7 @@ function paint(){
     .every(id=>doc.plan.walls.some(wall=>wall.id===id));
   el('interior').style.display=input('art').checked&&reference?'':'none';
   svg.classList.toggle('draft',input('draft').checked);
-  button('apply').disabled=!pending;
+  button('apply').disabled=!pending||invalidFurniture;
   const branch=doc.branches[doc.active];
   button('undo').disabled=!!pending||!branch?.cursor;
   button('redo').disabled=!!pending||!branch||branch.cursor===branch.steps.length-1;
@@ -85,18 +86,22 @@ function paint(){
 }
 const previewItem=()=>pending?.plan.items.find(item=>item.id===selected);
 function previewItemChange(item:Plan['items'][number]){
-  const committed=doc.plan.items.some(current=>current.id===item.id);
-  const edit:Edit=committed?{type:'updateItem',item}:{type:'createItem',item};
+  const original=doc.plan.items.find(candidate=>candidate.id===item.id);
+  const edit:Edit=original?{type:'updateItem',item}:{type:'createItem',item};
   try{
+    invalidFurniture=false;
+    if(original&&(original.rotation??0)===(item.rotation??0)&&original.footprint.every((v,i)=>v===item.footprint[i])){
+      pending=undefined;error('');paint();hint('Furniture matches the saved position and size.');return;
+    }
     pending=previewProposal(doc.plan,[edit],doc.plan.revision);
     error('');paint();
     const preview=pending.plan.items.find(candidate=>candidate.id===item.id);
     const solids=[...pending.view.solids.values()].flat();
     hint(preview&&furnitureCollides(pending.plan,preview,solids)
-      ?'Furniture overlaps a wall or another item. Move it before applying.'
+      ?'Furniture overlaps a wall or another item. Apply to keep this arrangement, or move it first.'
       :'Furniture preview · drag to position · R rotates · Enter applies · Esc cancels');
   }
-  catch(e){error(explain(doc.plan,e));}
+  catch(e){invalidFurniture=true;error(explain(doc.plan,e));paint();}
 }
 input('draft').onchange=input('art').onchange=paint;
 function showPlan(){
@@ -194,16 +199,20 @@ function inspect(){
         }
         const name=input('roomName').value.trim();
         if(name!==room.name)edits.push({type:'renameRoom',id:selected,name});
-       }else if(item){
-         const width=mm('itemWidth'),depth=mm('itemHeight');
-         if(width<=0||depth<=0)throw new Error('Furniture dimensions must be above zero.');
-          const [,,currentWidth,currentHeight]=furnitureBounds(item);
-         if(width!==currentWidth||depth!==currentHeight){
-           previewItemChange(resizeFurniture(item,width,depth));return;
-         }
+        }else if(item){
+          const editableItem=current().items.find(candidate=>candidate.id===selected);
+          if(!editableItem)throw new Error('Furniture preview is no longer available.');
+          const width=mm('itemWidth'),depth=mm('itemHeight');
+          if(width<=0||depth<=0)throw new Error('Furniture dimensions must be above zero.');
+          const resized=resizeFurniture(editableItem,width,depth);
+          previewItemChange(resized);
+          return;
       }
       propose(edits);
-    }catch(e){pending=undefined;error(explain(doc.plan,e));paint();}
+    }catch(e){
+      if(item){invalidFurniture=true;error(explain(doc.plan,e));paint();}
+      else{pending=undefined;error(explain(doc.plan,e));paint();}
+    }
   };
   fields.querySelector<HTMLButtonElement>('[data-rotate]')?.addEventListener('click',()=>{
     const item=current().items.find(candidate=>candidate.id===selected);
@@ -221,8 +230,9 @@ function inspect(){
      const hosted=doc.plan.openings.filter(opening=>opening.host===selected);
     if(hosted.length){error('Delete the openings on this wall first.');return;}
      if(item&&!doc.plan.items.some(candidate=>candidate.id===item.id)){
-       pending=undefined;selected='';inspect();paint();return;
+       select('');return;
      }
+     invalidFurniture=false;
      propose([{type:wall?'deleteWall':room?'unassignRoom':item?'deleteItem':'deleteOpening',id:selected}]);
     if(pending){
       fields.innerHTML=`<p>${room?'Release this name before merging rooms?':'Remove this element?'}</p>`;
@@ -232,8 +242,7 @@ function inspect(){
   };
 }
 function select(id:string){
-  const keepPreview=Boolean(id&&pending?.plan.items.some(item=>item.id===id)&&!doc.plan.items.some(item=>item.id===id));
-  if(!keepPreview)pending=undefined;
+  invalidFurniture=false;pending=undefined;
   selected=id;error('');setTool('Select');
   element.replaceChildren(new Option('Select an element',''));
    for(const item of [...doc.plan.walls,...doc.plan.openings,...doc.plan.rooms,...doc.plan.items])element.add(new Option(caption(doc.plan,item.id),item.id));
@@ -251,7 +260,7 @@ function save(next:Project){
   el('saved').textContent='Saving…';
   store.save(next).then(()=>{if(doc===next)el('saved').textContent='Saved locally';},e=>{el('saved').textContent='Unsaved';error(message(e));});
 }
-function commit(){if(pending){save(record(doc,pending.plan));if(!model)svg.focus();}}
+function commit(){if(pending&&!invalidFurniture){save(record(doc,pending.plan));if(!model)svg.focus();}}
 button('apply').onclick=commit;
 button('cancel').onclick=()=>{pending=undefined;placing=undefined;select(selected);};
 button('undo').onclick=()=>save(travel(doc,-1));button('redo').onclick=()=>save(travel(doc,1));
@@ -265,13 +274,26 @@ for(const entry of furnitureCatalog()){
   b.innerHTML=`<svg aria-hidden="true" viewBox="-80 -80 ${entry.width+160} ${entry.height+160}">${preview}</svg><span>${entry.name}<small>${entry.width} × ${entry.height} mm</small></span>`;
    b.onclick=()=>{
      if(pending){hint('Apply or cancel the current preview first.');return;}
-     showPlan();select('');placing={kind:entry.kind,width:entry.width,height:entry.height};svg.style.cursor='copy';
-    hint(`Click inside a room to place ${entry.name} · Esc cancels`);svg.focus();
+    showPlan();select('');placing=entry;svg.style.cursor='copy';
+    roomIndex=0;
+    hint(`Click inside a room for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels`);svg.focus();
   };
   b.onkeydown=e=>{if(e.key==='Escape'&&placing){placing=undefined;svg.style.cursor='';hint('Placement cancelled.');}};
   catalog.append(b);
 }
 
+let roomIndex=0;
+function placeFurniture(anchor:Point){
+  if(!placing)return;
+  if(!base.faces.some(face=>contains(face.outline,anchor))){error('Place furniture inside an enclosed room.');return;}
+  const {kind,width,height}=placing;
+  const id=nextId('item');
+  previewItemChange({id,kind,footprint:[anchor.x-width/2,anchor.y-height/2,width,height],rotation:0});
+  if(!pending)return;
+  placing=undefined;svg.style.cursor='default';
+  selected=id;element.add(new Option(caption(pending.plan,id),id));element.value=id;
+  inspect();paint();el('element').closest('aside')?.scrollTo(0,0);
+}
 function world(e:MouseEvent){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM()?.inverse());}
 function snap(e:MouseEvent,free=e.altKey){
   wallPointer=e;
@@ -315,17 +337,6 @@ function create(edit:Edit,id:string){
     fields.innerHTML=field('roomName','Room name',edit.room.name);
     fields.oninput=()=>propose([{...edit,room:{...edit.room,name:input('roomName').value.trim()}}]);
     input('roomName').select();
-   }else if(edit.type==='createItem'){
-    let [,,width,height]=furnitureBounds(edit.item);
-    fields.innerHTML=`<p>${edit.item.kind?.replace('-',' ')??'Furniture'} · drag to position · R rotates. Red marks overlaps.</p><div class="pair">${field('itemWidth','Width (mm)',width)}${field('itemHeight','Depth (mm)',height)}</div>`;
-    fields.oninput=()=>{
-      try{
-        width=mm('itemWidth');height=mm('itemHeight');
-        if(width<=0||height<=0)throw new Error('Furniture dimensions must be above zero.');
-         const next=resizeFurniture(edit.item,width,height);
-        previewItemChange(next);
-      }catch(e){pending=undefined;error(explain(doc.plan,e));paint();}
-    };
   }
   paint();
 }
@@ -353,19 +364,7 @@ svg.onpointerdown=e=>{
   }
   const anchor={x:Math.round(origin.x),y:Math.round(origin.y)};
   const face=base.faces.find(f=>contains(f.outline,anchor));
-   if(placing){
-     if(!face){error('Place furniture inside an enclosed room.');return;}
-     const item={id:nextId('item'),kind:placing.kind,footprint:[Math.round(anchor.x-placing.width/2),Math.round(anchor.y-placing.height/2),placing.width,placing.height] as const,rotation:0 as const};
-     placing=undefined;
-     svg.style.cursor='default';
-     try{
-       previewItemChange(item);
-       if(!pending)return;
-       selected=item.id;element.value='';inspect();paint();
-       hint('Furniture preview · drag to position · Enter applies · Escape cancels · R rotates');
-    }catch(e){error(explain(doc.plan,e));paint();}
-    return;
-  }
+  if(placing){placeFurniture(anchor);return;}
   if(tool==='Room'){
     if(!face){error('Choose a point inside an enclosed room.');return;}
     if(face.room){select(face.room.id);return;}
@@ -448,20 +447,34 @@ document.addEventListener('keydown',e=>{
   }
    if(e.key==='Escape'){if(placing){placing=undefined;svg.style.cursor='';hint('Placement cancelled.');}cancel();return;}
   if(e.target!==svg&&!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))return;
+  if(placing&&e.target===svg&&(e.key==='Enter'||e.key.startsWith('Arrow'))){
+    e.preventDefault();
+    const count=base.faces.length;
+    if(!count){error('Enclose a room before placing furniture.');return;}
+    if(e.key!=='Enter')roomIndex=(roomIndex+count+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1))%count;
+    const face=base.faces[roomIndex];if(!face)return;
+    const size=clearSize(face);
+    const anchor=face.room?.anchor??(size?{x:Math.round(size.minX+size.width/2),y:Math.round(size.minY+size.height/2)}:undefined);
+    if(!anchor){error('Name this irregular room first to give it a placement point.');return;}
+    if(e.key==='Enter')placeFurniture(anchor);
+    else{error('');hint(`${face.room?.name??`Space ${roomIndex+1}`} · Enter previews here · Arrows change room`);}
+    return;
+  }
   if(e.key==='Enter'){e.preventDefault();commit();return;}
   if(e.target!==svg)return;
    if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;}
       const item=current().items.find(candidate=>candidate.id===selected);
-      if(item&&e.key.toLowerCase()==='r'&&!item.locked){
+      if(item&&e.key.toLowerCase()==='r'&&item.locked){e.preventDefault();hint('This furniture is locked. Unlock it to rotate it.');return;}
+      if(item&&e.key.toLowerCase()==='r'){
         e.preventDefault();
         previewItemChange(rotateFurniture(item));
         inspect();
        return;
      }
-     if(item&&e.key.startsWith('Arrow')&&!item.locked){
-       e.preventDefault();const step=e.shiftKey?100:10,[x,y,w,h]=item.footprint;
-       const dx=e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0,dy=e.key==='ArrowUp'?-step:e.key==='ArrowDown'?step:0;
-       previewItemChange({...item,footprint:[x+dx,y+dy,w,h]});return;
+      if(item&&e.key.startsWith('Arrow')&&!item.locked){
+        e.preventDefault();const step=e.shiftKey?100:10,[x,y,w,h]=item.footprint;
+        const dx=e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0,dy=e.key==='ArrowUp'?-step:e.key==='ArrowDown'?step:0;
+        previewItemChange({...item,footprint:[x+dx,y+dy,w,h]});inspect();return;
      }
    if(!e.key.startsWith('Arrow'))return;
   e.preventDefault();
@@ -509,8 +522,7 @@ async function load(){
   catch{el('saved').textContent='Session only';}
   finally{document.body.inert=false;}
    base=analyze(doc.plan);
-    const omit=new Set([0,1,2,3,4,5,6,7,8,9]);
-   el('art-defs').innerHTML=furnitureArtDefinitions();el('interior').innerHTML=furnishings(false,false,omit);
+   el('art-defs').innerHTML=furnitureArtDefinitions();el('interior').innerHTML=willowCompanions();
   projects.replaceChildren(...doc.branches.map((b,i)=>new Option(b.name,String(i))));projects.selectedIndex=doc.active;
   select(doc.plan.walls.some(w=>w.id==='partition')?'partition':'');fit();
 }

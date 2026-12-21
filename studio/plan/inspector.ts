@@ -57,7 +57,16 @@ export function caption(plan:Plan,id:string){
     return `${name[0]?.toUpperCase()}${name.slice(1)} · ${r.max-r.min} mm`;
   }
   const o=plan.openings.find(item=>item.id===id);
-   if(!o){const item=plan.items.find(candidate=>candidate.id===id);if(item){const [,,w,h]=furnitureBounds(item),kind=item.kind??fixtureFurnitureKindById(item.id);return `${kind?.replace('-',' ')??'Furniture'} · ${w} × ${h} mm`;}return 'Element';}
+   if(!o){
+     const item=plan.items.find(candidate=>candidate.id===id);
+     if(item){
+       const [,,w,h]=furnitureBounds(item),kind=item.kind??fixtureFurnitureKindById(item.id);
+       const matches=plan.items.filter(candidate=>(candidate.kind??fixtureFurnitureKindById(candidate.id))===kind);
+       const number=matches.length>1?` ${matches.indexOf(item)+1}`:'';
+       return `${kind?.replace('-',' ')??'Furniture'}${number} · ${w} × ${h} mm`;
+     }
+     return 'Element';
+   }
   const number=plan.openings.filter(item=>item.kind===o.kind).indexOf(o)+1;
   return `${o.kind[0]?.toUpperCase()}${o.kind.slice(1)} ${number} · ${o.width} mm`;
 }
