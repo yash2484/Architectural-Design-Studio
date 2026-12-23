@@ -8,6 +8,8 @@
 
 **Corrections from the PR #6 review.** Applying or undoing during a press ends the drag. Ctrl, Cmd or Alt with R no longer rotates furniture. Clicking an item with an unfinished size clears the old error, so Apply works again. `updateItem` now has a unit test for its scope, exact undo and locks. Browser checks for each behaviour failed before the fixes.
 
+**Independent recheck: PASS on `d5227f9` and `463af54`.** A separate Opus 5.6 session (medium) tested nine claims about the corrections against the earlier builds, and all held. Undo during a drag ends the drag only when no preview is showing, because undo is disabled during a preview. Lint, types, build, 151 and 163 tests and the browser journeys passed. PR #5 merged on 2026-12-24 and PR #6 now targets `main`.
+
 **Timing limits are sensitive to load.** Three p95 tests with a 50 ms limit failed intermittently while other work ran on this machine. Alternating runs found no slowdown from PR #6: 100-room identity p95 had a median of 1.7 ms on `7ace66b` and 1.8 ms on `9d2d478` over 54 runs each. Lattice p95 has reached 36 ms on CI, so these tests could fail there too. Formal hardware performance remains INCONCLUSIVE.
 
 **Follow-ups, none blocking:**
@@ -15,6 +17,7 @@
 - Explain when a stored project fails to load. The page shows "Session only", and the stored data is kept.
 - Warn before leaving with unsaved work.
 - Keep a failed-save explanation visible when the selection changes.
+- Let 3D view retry after a failed download without reloading the page.
 - Test browser storage in CI. Only the local browser journey covers it.
 - Limit backup size on download to match the 16 MB import limit.
 - Detect door swings through windows, and fix z-fighting at sills.
