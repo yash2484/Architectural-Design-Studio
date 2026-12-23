@@ -1,9 +1,16 @@
 import { wallBands } from "./bands.ts";
 import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, onRun, overlapArea } from "./geometry.ts";
-import type { Opening, Plan, Point, Room, Wall } from "./model.ts";
+import type { Item, Opening, Plan, Point, Room, Wall } from "./model.ts";
+import {furnitureBounds,resizeFurniture,rotateFurniture} from './furniture.ts';
 import { deriveTopology, type TopologySegment } from "./topology.ts";
 
 export type Edit =
+  | { type: 'createItem'; item: Item }
+  | { type: 'updateItem'; item: Item }
+  | { type: 'moveItem'; id: string; x: number; y: number }
+  | { type: 'rotateItem'; id: string }
+  | { type: 'resizeItem'; id: string; width: number; height: number }
+  | { type: 'deleteItem'; id: string }
   | { type: "createWall"; wall: Wall }
   | { type: "moveWall"; id: string; delta: number }
   | { type: "setThickness"; id: string; thickness: number }
@@ -42,7 +49,14 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
     }
   }
   for (const {footprint: box} of plan.items) {
-    if (box.length !== 4 || !box.every(Number.isSafeInteger) || box[2] <= 0 || box[3] <= 0) throw new Error("Invalid footprint");
+    if (!Array.isArray(box)||box.length !== 4 || ![box[0],box[1]].every(value=>typeof value==='number'&&Number.isSafeInteger(value*2)) ||
+        !Number.isSafeInteger(box[2])||!Number.isSafeInteger(box[3])||box[2] <= 0 || box[3] <= 0) throw new Error("Invalid footprint");
+  }
+  for(const item of plan.items){
+    if(item.kind!==undefined&&!['bed','dining-table','sofa','bathtub','desk','vanity','counter','island','coffee-table'].includes(item.kind))throw new Error(`Invalid furniture kind on ${item.id}`);
+    if(item.rotation!==undefined&&![0,90,180,270].includes(item.rotation))throw new Error(`Invalid furniture rotation on ${item.id}`);
+    const [x,y,w,h]=furnitureBounds(item);
+    if(x< -1_000_000||y< -1_000_000||x+w>1_000_000||y+h>1_000_000)throw new Error(`Furniture ${item.id} exceeds the supported plan boundary`);
   }
   const graph = deriveTopology(plan.walls,separators);
   const bands = wallBands(plan);
@@ -134,8 +148,39 @@ function remove<T extends {id:string; locked?:boolean}>(items:readonly T[], id:s
   return items.filter(i => i !== item);
 }
 
+function furnitureItem(plan:Plan,id:string){
+  const item=plan.items.find(candidate=>candidate.id===id);
+  if(!item||item.locked)throw new Error(`Missing or locked furniture ${id}`);
+  return item;
+}
+
 function editPlan(plan:Plan, edit:Edit):Plan {
   switch (edit.type) {
+    case 'createItem': {
+      if(plan.items.some(item=>item.id===edit.item.id))throw new Error(`Duplicate furniture ${edit.item.id}`);
+      return {...plan,items:[...plan.items,edit.item]};
+    }
+    case 'updateItem': {
+      const item=furnitureItem(plan,edit.item.id);
+      return {...plan,items:plan.items.map(candidate=>candidate===item?edit.item:candidate)};
+    }
+    case 'moveItem': {
+      const item=furnitureItem(plan,edit.id);
+      if(!Number.isSafeInteger(edit.x*2)||!Number.isSafeInteger(edit.y*2))throw new Error('Furniture position must use whole or half millimetres');
+      const [, ,w,h]=item.footprint;
+      return {...plan,items:plan.items.map(candidate=>candidate===item?{...item,footprint:[edit.x,edit.y,w,h]}:candidate)};
+    }
+    case 'rotateItem': {
+      const item=furnitureItem(plan,edit.id),rotated=rotateFurniture(item);
+      return {...plan,items:plan.items.map(candidate=>candidate===item?rotated:candidate)};
+    }
+    case 'resizeItem': {
+      const item=furnitureItem(plan,edit.id);
+      if(!Number.isSafeInteger(edit.width)||!Number.isSafeInteger(edit.height)||edit.width<=0||edit.height<=0)throw new Error('Furniture dimensions must be whole millimetres above zero');
+      const resized=resizeFurniture(item,edit.width,edit.height);
+      return {...plan,items:plan.items.map(candidate=>candidate===item?resized:candidate)};
+    }
+    case 'deleteItem': return {...plan,items:remove(plan.items,edit.id)};
     case "createWall": return {...plan,walls:[...plan.walls,edit.wall]};
     case "moveWall": return {...plan,walls:move(plan,edit.id,edit.delta)};
     case "setThickness": {
@@ -176,8 +221,8 @@ function editPlan(plan:Plan, edit:Edit):Plan {
     case "unassignRoom": return {...plan,rooms:remove(plan.rooms,edit.id)};
     case "lock": {
       const change = <T extends {id:string}>(i:T) => i.id === edit.id ? {...i,locked:edit.locked} : i;
-      if (![...plan.rooms,...plan.walls,...plan.openings].some(i=>i.id===edit.id)) throw new Error("Unknown lock target");
-      return {...plan,walls:plan.walls.map(change),rooms:plan.rooms.map(change),openings:plan.openings.map(change)};
+      if (![...plan.rooms,...plan.walls,...plan.openings,...plan.items].some(i=>i.id===edit.id)) throw new Error("Unknown lock target");
+      return {...plan,walls:plan.walls.map(change),rooms:plan.rooms.map(change),openings:plan.openings.map(change),items:plan.items.map(change)};
     }
     default: throw new Error("Unsupported plan edit");
   }
@@ -394,9 +439,9 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   if (expectedRevision !== plan.revision) throw new Error("Stale revision");
   if (!edits.length || edits.some(edit=>edit.type === "lock")) throw new Error("Expected edits without lock changes");
   const next = {...edits.reduce(editPlan,plan),revision:plan.revision+1};
-  const original = new Set([...plan.walls,...plan.openings,...plan.rooms].map(e=>e.id));
-  const lockStates = new Map([...plan.walls,...plan.openings,...plan.rooms].map(e=>[e.id, Boolean(e.locked)]));
-  for (const entity of [...next.walls,...next.openings,...next.rooms]) {
+  const original = new Set([...plan.walls,...plan.openings,...plan.rooms,...plan.items].map(e=>e.id));
+  const lockStates = new Map([...plan.walls,...plan.openings,...plan.rooms,...plan.items].map(e=>[e.id, Boolean(e.locked)]));
+  for (const entity of [...next.walls,...next.openings,...next.rooms,...next.items]) {
     if (original.has(entity.id) && Boolean(entity.locked) !== lockStates.get(entity.id)) {
       throw new Error(`Only a direct edit can change the lock on ${entity.id}`);
     }
@@ -449,7 +494,7 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
       }
     }
   }
-  if (![...plan.walls,...plan.openings,...plan.rooms].some(i=>i.locked)) return {plan:next, view:after};
+  if (![...plan.walls,...plan.openings,...plan.rooms,...plan.items].some(i=>i.locked)) return {plan:next, view:after};
   const lockedView = priorView ?? analyze(plan);
   const check = (id:string, a:unknown, b:unknown) => {
     if (JSON.stringify(a)!==JSON.stringify(b)) throw new Error(`Changed locked element ${id}`);
@@ -461,6 +506,11 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   }
   for (const o of plan.openings) {
     if (o.locked) check(o.id,lockedView.cuts.get(o.id),after.cuts.get(o.id));
+  }
+  for(const item of plan.items){
+    if(!item.locked)continue;
+    const updated=next.items.find(candidate=>candidate.id===item.id);
+    check(item.id,item,updated);
   }
   for (const face of lockedView.faces) {
     if (!face.room?.locked) continue;

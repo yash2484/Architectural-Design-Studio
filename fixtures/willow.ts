@@ -1,5 +1,5 @@
 import { previewProposal } from "../packages/plan/engine.ts";
-import type { Box, Opening, Plan, Wall } from "../packages/plan/model.ts";
+import type { Box, FurnitureKind, Opening, Plan, Wall } from "../packages/plan/model.ts";
 import { bedrooms } from "./bedrooms.ts";
 
 // Clear interior origin at the upper left. CAD uses the lower left, Y up.
@@ -12,6 +12,8 @@ export const furniture: readonly Box[] = [
   [0, 4700, 600, 2300], [0, 7000, 3350, 600], [1450, 5060, 1700, 750],
   [4930, 5160, 1340, 1800], [8190, 6500, 2180, 900], [8930, 5200, 990, 990],
 ];
+const fixtureKinds:Readonly<Partial<Record<number,FurnitureKind>>>=
+  {0:'bed',1:'bed',2:'bathtub',3:'vanity',4:'counter',5:'counter',6:'island',7:'dining-table',8:'sofa',9:'coffee-table'};
 function wall(id:string,x:number,y:number,u:number,v:number,thickness=100):Wall {
   return {id,start:{x,y},end:{x:u,y:v},thickness};
 }
@@ -54,7 +56,7 @@ export const willowPlan: Plan = {
     {id:"hall",name:"Entry",anchor:{x:1700,y:4120}},
     {id:"living",name:"Living",anchor:{x:8090,y:6010}},
   ],
-  items:furniture.map((footprint,i)=>({id:`item-${i}`,footprint})),
+  items:furniture.map((footprint,i)=>({id:`item-${i}`,footprint,...(fixtureKinds[i]?{kind:fixtureKinds[i]}:{})})),
 };
 
 export function willow(offset: number) {

@@ -30,7 +30,16 @@ export interface Room {
 }
 
 export type Box = readonly [x: number, y: number, width: number, height: number];
-export interface Item { readonly id: string; readonly footprint: Box }
+export type FurnitureKind = 'bed'|'dining-table'|'sofa'|'bathtub'|'desk'|'vanity'|'counter'|'island'|'coffee-table';
+export interface Item {
+  readonly id: string;
+  readonly kind?: FurnitureKind;
+  /** Local millimetre footprint; its origin may be half a millimetre after a centred resize or turn. */
+  readonly footprint: Box;
+  /** Clockwise quarter-turns of the local footprint around its centre. */
+  readonly rotation?: 0|90|180|270;
+  readonly locked?: boolean;
+}
 
 export interface Plan {
   readonly revision: number;

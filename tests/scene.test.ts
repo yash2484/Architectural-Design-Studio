@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Raycaster, Vector3 } from "three";
+import { Box3, Mesh, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
 import type { Box, Opening, Plan } from "../packages/plan/model.ts";
@@ -79,8 +79,32 @@ describe("scene meshes from the Willow plan", () => {
     assert.deepEqual(bounds.min.toArray().map(v => Math.round(v * 1000)), [-200, -HEIGHTS_MM.slab, -200]);
     assert.deepEqual(bounds.max.toArray().map(v => Math.round(v * 1000)), [11400, HEIGHTS_MM.wall, 7800]);
     assert.equal(model.building?.revision, willowPlan.revision);
-    // Plaster, cut tops and floors batch into one draw each.
-    assert.deepEqual(model.root.children[0]?.children.map(m => m.name), ["plaster", "cut", "floor"]);
+    // Wall bands batch by surface, while each editable furniture object keeps its own identity.
+    assert.deepEqual(model.root.children[0]?.children.slice(-3).map(m => m.name), ["plaster", "cut", "floor"]);
+    assert.equal(model.root.children[0]?.children.filter(m=>m.userData.kind==='furniture').length,willowPlan.items.length);
+  });
+
+  test('the sofa crossing the south window gets the same warning material as a solid wall overlap',()=>{
+    const moved=applyEdit(willowPlan,{type:'moveItem',id:'item-8',x:8190,y:7000},0);
+    const scene=load(applyEdit(moved,{type:'moveItem',id:'item-0',x:-50,y:350},1));
+    try{
+      const material=(id:string)=>{
+        const mesh=scene.building?.group.children.find(child=>child.userData.id===id);
+        assert.ok(mesh instanceof Mesh);return mesh.material;
+      };
+      assert.notEqual(material('item-0'),material('item-1'));
+      assert.equal(material('item-8'),material('item-0'));
+    }finally{scene.dispose();}
+  });
+
+  test("a quarter-turn uses rotated world extents in 3D",()=>{
+    const rotated=applyEdit(willowPlan,{type:'rotateItem',id:'item-0'},0),model=load(rotated);
+    try{
+      const mesh=model.building?.group.children.find(child=>child instanceof Mesh&&child.userData.id==='item-0');
+      assert.ok(mesh instanceof Mesh);
+      const bounds=new Box3().setFromObject(mesh);
+      assert.deepEqual([bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z].map(value=>Math.round(value*1000)),[350,550,2350,2150]);
+    }finally{model.dispose();}
   });
 
   test('a reversed door moves its open leaf to the other jamb and side',()=>{
@@ -245,16 +269,39 @@ describe("scene updates follow plan edits", () => {
     const model = load(willowPlan);
     const old = model.building;
     assert.ok(old);
-    let disposed = 0;
-    for (const mesh of old.group.children) {
-      (mesh as unknown as { geometry: { addEventListener(t: string, f: () => void): void } }).geometry
-        .addEventListener("dispose", () => disposed++);
+    const resources = new Map<BufferGeometry | Material, number>();
+    for (const child of old.group.children) {
+      if (!(child instanceof Mesh)) continue;
+      resources.set(child.geometry, 0);
+      if (child.userData.kind === "furniture") {
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        for (const material of materials) resources.set(material, 0);
+      }
     }
+    assert.ok(resources.size > 0);
+    for (const resource of resources.keys()) {
+      resource.addEventListener("dispose", () => resources.set(resource, (resources.get(resource) ?? 0) + 1));
+    }
+    const staleFurniture = old.group.children.find(child => child instanceof Mesh && child.userData.kind === "furniture");
+    assert.ok(staleFurniture instanceof Mesh);
+
     model.update(applyEdit(willowPlan, { type: "moveWall", id: "partition", delta: 100 }, 0));
-    assert.equal(disposed, 3);
+    assert.deepEqual([...resources.values()], [...resources.keys()].map(() => 1));
     assert.equal(old.group.parent, null);
     assert.equal(model.root.children.length, 1);
     assert.equal(model.root.children[0]?.userData.revision, 1);
+    assert.equal(model.pick({ object: staleFurniture, faceIndex: null }), undefined);
+
+    const foreignModel = load(willowPlan);
+    const foreignFurniture = foreignModel.building?.group.children.find(
+      child => child instanceof Mesh && child.userData.kind === "furniture",
+    );
+    assert.ok(foreignFurniture instanceof Mesh);
+    assert.equal(model.pick({ object: foreignFurniture, faceIndex: null }), undefined);
+    foreignModel.dispose();
+
+    old.dispose();
+    assert.deepEqual([...resources.values()], [...resources.keys()].map(() => 1));
   });
 });
 

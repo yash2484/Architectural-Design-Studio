@@ -1,5 +1,49 @@
 # Project progress
 
+## 2026-12-24 — Merge reviews for the workspace and furniture editing
+
+**Independent code review: PASS on both PRs.** Opus 5.6 (high) reviewed `7ace66b` for PR #5 and `9d2d478` for PR #6 in separate worktrees and reproduced no blocking defect. PR #5 held through about 50,000 randomised edits and 10,514 altered backups. PR #6 opened a backup made by the PR #5 build, and its fit checks matched an independent calculation on 21,637 placements. Sonnet 5.6 (medium) separately passed the browser journeys on both revisions.
+
+**CodeRabbit raised 13 comments on PR #5.** Fixed in `d5227f9`: a pending 3D view overriding a later choice of Plan or a tool, an old save error staying after a later save succeeded, unnamed L-shaped spaces losing their label, a 28 px drawing in a 390 px window, study page links lost after a caption change, the office door symbol, and three documentation errors. PR #6 already draws furniture from the active plan. No change was made for a window moved after its enclosure is deleted: one step and two separate steps give the same plan. The renderer replay still uses different furniture corners and display sizes, now stated in its notes, because changing it would require new measurements.
+
+**Corrections from the PR #6 review.** Applying or undoing during a press ends the drag. Ctrl, Cmd or Alt with R no longer rotates furniture. Clicking an item with an unfinished size clears the old error, so Apply works again. `updateItem` now has a unit test for its scope, exact undo and locks. Browser checks for each behaviour failed before the fixes.
+
+**Independent recheck: PASS on `d5227f9` and `463af54`.** A separate Opus 5.6 session (medium) tested nine claims about the corrections against the earlier builds, and all held. Undo during a drag ends the drag only when no preview is showing, because undo is disabled during a preview. Lint, types, build, 151 and 163 tests and the browser journeys passed. PR #5 merged on 2026-12-24 and PR #6 now targets `main`.
+
+**Timing limits are sensitive to load.** Three p95 tests with a 50 ms limit failed intermittently while other work ran on this machine. Alternating runs found no slowdown from PR #6: 100-room identity p95 had a median of 1.7 ms on `7ace66b` and 1.8 ms on `9d2d478` over 54 runs each. Lattice p95 has reached 36 ms on CI, so these tests could fail there too. Formal hardware performance remains INCONCLUSIVE.
+
+**Follow-ups, none blocking:**
+
+- Explain when a stored project fails to load. The page shows "Session only", and the stored data is kept.
+- Warn before leaving with unsaved work.
+- Keep a failed-save explanation visible when the selection changes.
+- Let 3D view retry after a failed download without reloading the page.
+- End a held drag when Cancel is pressed from the keyboard. Moving the pointer again currently restarts the preview. Nothing is saved, and Escape clears it. CodeRabbit raised this on PR #6 as its only comment.
+- Test browser storage in CI. Only the local browser journey covers it.
+- Limit backup size on download to match the 16 MB import limit.
+- Detect door swings through windows, and fix z-fighting at sills.
+- The header is cramped at phone width, which is outside the current desktop scope.
+
+## 2026-12-21 — Fit below window sills
+
+**Independent review of `c51bbc3`: identity and visual PASS, review and functionality FAIL.** Opus 5.5 xhigh confirmed the quarter-turn, combined edits, placement recovery and fixed companion artwork at both desktop sizes. Moving the sofa down 500 mm let it cross the wall under the south window with no warning. Evidence: `%TEMP%\claude\7b6d036723dbbdcd\99f02cf2-9c31-4d5d-88d9-39dbace8ecb4\scratchpad\evidence\window.log`. Formal hardware performance remains INCONCLUSIVE.
+
+**Local and independent PASS on the correction.** The plan warning and 3D material tests failed before the fix. Fit now includes wall below windows and keeps door and passage thresholds open. The sofa can touch the wall at y=6700 mm. At y=6700.5 and 7000 mm the plan reports overlap. At 7000 mm the scene uses the same warning material as for solid wall. `npm run check` passed lint, types, 161 tests and build (`workspace-DtyMAln3.js`). Chromium 145.0.7632.6 passed the workspace, editing and furniture journeys at 1280 × 800 and 1440 × 900, including the preview hint, warning, outline, Apply availability and Escape. Opus 5.5 xhigh independently passed the correction after 14,000 placement probes and mutation checks, confirming 2D/3D agreement and no false alarms on the original plan. Two low-priority assertions (red outline and preview hint) are covered by browser journeys but not CI unit tests. Door swings through windows remain a pre-existing follow-up; overlapping furniture can show cosmetic z-fighting at the sill. CI is green on `aec1277`. PR #6 still needs a recorded GitHub review and PR #5 must merge first; formal hardware performance remains INCONCLUSIVE.
+
+## 2026-12-21 — Furniture review corrections
+
+**Independent review of `c66d551`: identity PASS, functional and visual FAIL.** Opus 5.5 xhigh reproduced double rotation in 3D and discarded position or orientation after editing dimensions at both desktop sizes. The original browser test checked a half turn and missed this. The reviewer also verified locks, backup round trips and contact versus overlap separately. Evidence: `%TEMP%\claude\7b6d036723dbbdcd\f6d5b78c-5a7d-4f76-abbe-2a1956217383\scratchpad\review\evidence\`.
+
+Yash chose fixed companion art. The workspace draws each measured fixture from its plan state and keeps nightstands, chairs, stools and kitchen details in the reference layer. Scene blocks use the rotated bounds once. Dimensions edit the latest preview, and invalid input keeps the last valid drawing visible while disabling Apply and Enter.
+
+**Local PASS.** `npm run check` passed 158 tests, lint, types and build (`workspace-CVl7bVF_.js`). Chromium 145 at 1280 × 800 and 1440 × 900 passed all three journeys, including a changed 3D image at 90°, retyping the rotated width, nudging then resizing, clearing and restoring a placement field, keyboard placement, fixed companion art and coffee-table badge clearance. The scene test measures the rotated bed at x=350–2350 and y=550–2150 mm. Fresh independent verification pending. Formal performance INCONCLUSIVE.
+
+## 2026-12-20 — Furniture editing checkpoint
+
+On `feat/furniture-editing`, based on `7ace66b`, furniture now uses typed local footprints and quarter-turn orientation in the validated plan. The engine validates item metadata and supported bounds, includes items in lock enforcement, and records create, update, move, rotate, resize and delete edits as plan revisions. Willow's ten measured fixtures retain their footprints and have editable kinds; their vector artwork is drawn in the plan from item state. Wall/furniture and furniture/furniture intersections, including rotated bounds, are advisory in 2D and 3D. The inspector and item gestures preview through `previewProposal`; 3D selections use revision-local ownership maps and dispose shared resources once.
+
+**Local PASS at `c66d551`.** `npm run check` passed lint, strict TypeScript, 156 tests and the production build. The existing 3D chunk-size advisory remains. The integrated browser journeys passed in Chromium 145.0.7632.6 at 1280 × 800 and 1440 × 900. Furniture checks covered catalog placement, cancellation, rotation, resize, preview/apply 2D-to-3D agreement, undo/redo, locked items, keyboard movement, rotated collision feedback and reload persistence. Browser captures are `%TEMP%\opencode\furniture-1280.png` and `furniture-1440.png`. Impeccable's detector found only the existing canvas section's zero-inset full-field background. Its first-viewport check passed canvas visibility and 3D click response at both sizes. The independent review is underway. Formal end-to-end performance gates remain INCONCLUSIVE.
+
 ## 2026-12-18 — Architectural editing refinement
 
 Yash tested selection, edits, Apply, duplication, new plans, undo and early 3D viewing and approved this direction. The next phase covers existing wall lengths, clear room dimensions, door handing, snap references and feedback on invalid edits.

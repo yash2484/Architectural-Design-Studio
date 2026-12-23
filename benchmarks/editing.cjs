@@ -41,8 +41,9 @@ module.exports=async function editing({p,width,at,click,select,apply,saved,point
 
   assert.equal(await leaf('entry'),'M0 3550L900 3550');
   const ids=await p.locator('#element option').evaluateAll(options=>options.map(o=>o.value).filter(Boolean));
-  assert.equal(ids.length,24);
-  for(const id of ids){
+  const architecturalIds=ids.filter(id=>!/^item-\d+$/.test(id));
+  assert.equal(architecturalIds.length,24);
+  for(const id of architecturalIds){
     await select(id);
     if(id==='entry')await shot('entry');
     assert.ok(await p.locator('.measure').count(),`No dimension for ${id}`);
