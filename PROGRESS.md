@@ -18,6 +18,7 @@
 - Warn before leaving with unsaved work.
 - Keep a failed-save explanation visible when the selection changes.
 - Let 3D view retry after a failed download without reloading the page.
+- End a held drag when Cancel is pressed from the keyboard. Moving the pointer again currently restarts the preview. Nothing is saved, and Escape clears it. CodeRabbit raised this on PR #6 as its only comment.
 - Test browser storage in CI. Only the local browser journey covers it.
 - Limit backup size on download to match the 16 MB import limit.
 - Detect door swings through windows, and fix z-fighting at sills.
