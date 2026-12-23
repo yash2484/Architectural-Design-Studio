@@ -255,6 +255,8 @@ function select(id:string){
 }
 element.onchange=()=>{if(pending){element.value=selected;hint('Apply or cancel the preview first.');}else select(element.value);};
 function save(next:Project){
+  // A held drag still refers to the previous document.
+  if(drag&&!drag.pan)drag=undefined;
   doc=next;base=analyze(doc.plan);
   projects.replaceChildren(...doc.branches.map((b,i)=>new Option(b.name,String(i))));projects.selectedIndex=doc.active;
   select([...doc.plan.walls,...doc.plan.rooms,...doc.plan.openings,...doc.plan.items].some(e=>e.id===selected)?selected:'');
@@ -431,7 +433,11 @@ function cancel(){
 svg.onpointerup=e=>{
   if(drag?.pointer!==e.pointerId)return;
   const itemGesture=Boolean(drag.item);drag=undefined;
-  if(itemGesture)inspect();
+  if(!itemGesture)return;
+  // Properties returns to the last valid size, so its unfinished entry no longer applies.
+  const item=previewItem();
+  if(invalidFurniture&&item)previewItemChange(item);
+  inspect();
 };
 svg.onpointerleave=()=>{wallPointer=undefined;};
 svg.onlostpointercapture=svg.onpointercancel=e=>{if(drag?.pointer===e.pointerId)cancel();};
@@ -466,8 +472,9 @@ document.addEventListener('keydown',e=>{
   if(e.target!==svg)return;
    if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;}
       const item=current().items.find(candidate=>candidate.id===selected);
-      if(item&&e.key.toLowerCase()==='r'&&item.locked){e.preventDefault();hint('This furniture is locked. Unlock it to rotate it.');return;}
-      if(item&&e.key.toLowerCase()==='r'){
+      const turn=e.key.toLowerCase()==='r'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;
+      if(item&&turn&&item.locked){e.preventDefault();hint('This furniture is locked. Unlock it to rotate it.');return;}
+      if(item&&turn){
         e.preventDefault();
         previewItemChange(rotateFurniture(item));
         inspect();

@@ -1,5 +1,25 @@
 # Project progress
 
+## 2026-12-24 — Merge reviews for the workspace and furniture editing
+
+**Independent code review: PASS on both PRs.** Opus 5.6 (high) reviewed `7ace66b` for PR #5 and `9d2d478` for PR #6 in separate worktrees and reproduced no blocking defect. PR #5 held through about 50,000 randomised edits and 10,514 altered backups. PR #6 opened a backup made by the PR #5 build, and its fit checks matched an independent calculation on 21,637 placements. Sonnet 5.6 (medium) separately passed the browser journeys on both revisions.
+
+**CodeRabbit raised 13 comments on PR #5.** Fixed in `d5227f9`: a pending 3D view overriding a later choice of Plan or a tool, an old save error staying after a later save succeeded, unnamed L-shaped spaces losing their label, a 28 px drawing in a 390 px window, study page links lost after a caption change, the office door symbol, and three documentation errors. PR #6 already draws furniture from the active plan. No change was made for a window moved after its enclosure is deleted: one step and two separate steps give the same plan. The renderer replay still uses different furniture corners and display sizes, now stated in its notes, because changing it would require new measurements.
+
+**Corrections from the PR #6 review.** Applying or undoing during a press ends the drag. Ctrl, Cmd or Alt with R no longer rotates furniture. Clicking an item with an unfinished size clears the old error, so Apply works again. `updateItem` now has a unit test for its scope, exact undo and locks. Browser checks for each behaviour failed before the fixes.
+
+**Timing limits are sensitive to load.** Three p95 tests with a 50 ms limit failed intermittently while other work ran on this machine. Alternating runs found no slowdown from PR #6: 100-room identity p95 had a median of 1.7 ms on `7ace66b` and 1.8 ms on `9d2d478` over 54 runs each. Lattice p95 has reached 36 ms on CI, so these tests could fail there too. Formal hardware performance remains INCONCLUSIVE.
+
+**Follow-ups, none blocking:**
+
+- Explain when a stored project fails to load. The page shows "Session only", and the stored data is kept.
+- Warn before leaving with unsaved work.
+- Keep a failed-save explanation visible when the selection changes.
+- Test browser storage in CI. Only the local browser journey covers it.
+- Limit backup size on download to match the 16 MB import limit.
+- Detect door swings through windows, and fix z-fighting at sills.
+- The header is cramped at phone width, which is outside the current desktop scope.
+
 ## 2026-12-21 — Fit below window sills
 
 **Independent review of `c51bbc3`: identity and visual PASS, review and functionality FAIL.** Opus 5.5 xhigh confirmed the quarter-turn, combined edits, placement recovery and fixed companion artwork at both desktop sizes. Moving the sofa down 500 mm let it cross the wall under the south window with no warning. Evidence: `%TEMP%\claude\7b6d036723dbbdcd\99f02cf2-9c31-4d5d-88d9-39dbace8ecb4\scratchpad\evidence\window.log`. Formal hardware performance remains INCONCLUSIVE.

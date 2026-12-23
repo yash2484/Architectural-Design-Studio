@@ -121,3 +121,19 @@ test('a pending rotation and later resize compose against the pending item',()=>
   const result=resized.items[0];assert.ok(result);
   assert.deepEqual(furnitureBounds(result),[750,1200,2100,1600]);
 });
+
+test('updating furniture changes only that item, undoes exactly and respects locks',()=>{
+  const item=source.items.find(candidate=>candidate.id==='item-8');
+  assert.ok(item);
+  const before=structuredClone(source),[x,y,w,h]=item.footprint;
+  const changed={...item,rotation:90 as const,footprint:[x-100,y-50,h,w] as const};
+  const next=applyEdit(source,{type:'updateItem',item:changed},source.revision);
+  assert.deepEqual(next.items.find(candidate=>candidate.id===item.id),changed);
+  assert.deepEqual(next.items.filter(candidate=>candidate.id!==item.id),source.items.filter(candidate=>candidate.id!==item.id));
+  assert.deepEqual(source,before);
+  const undone=travel(record(begin('Update',source),next),-1);
+  assert.deepEqual(undone.plan.items,source.items);
+  const locked=applyEdit(source,{type:'lock',id:item.id,locked:true},source.revision);
+  assert.throws(()=>applyEdit(locked,{type:'updateItem',item:changed},locked.revision),/locked/i);
+  assert.throws(()=>applyEdit(source,{type:'updateItem',item:{...changed,id:'missing'}},source.revision));
+});

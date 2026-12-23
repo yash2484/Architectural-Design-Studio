@@ -89,6 +89,32 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     assert.ok(await at('apply').isEnabled());
     await p.keyboard.press('Enter');await saved();await click('undo');await saved();await click('redo');await saved();
 
+    // Applying or undoing during a press ends the drag, so later movement cannot start another edit.
+    const desk=()=>p.locator(`[data-id="${deskId}"]`),centre=async()=>{const b=await desk().boundingBox();return [b.x+b.width/2,b.y+b.height/2];};
+    let [dx,dy]=await centre();
+    await p.mouse.move(dx,dy);await p.mouse.down();await p.mouse.move(dx+30,dy,{steps:3});
+    await p.keyboard.press('Enter');await saved();
+    const applied=await desk().getAttribute('transform');
+    await p.mouse.move(dx+60,dy,{steps:3});assert.ok(await at('apply').isDisabled(),'moving after Enter starts no new preview');
+    assert.equal(await desk().getAttribute('transform'),applied);await p.mouse.up();
+    await click('undo');await saved();
+    [dx,dy]=await centre();
+    await at('drawing').focus();await p.mouse.move(dx,dy);await p.mouse.down();
+    await p.keyboard.press('Control+z');await saved();const undone=await desk().count()?await desk().getAttribute('transform'):'';
+    await p.mouse.move(dx+40,dy,{steps:3});assert.ok(await at('apply').isDisabled(),'dragging after undo starts no preview');
+    assert.equal(await desk().count()?await desk().getAttribute('transform'):'',undone);await p.mouse.up();
+    await click('redo');await saved();await select(deskId);
+
+    // Browser shortcuts that contain R do not rotate, and clicking the item clears an unfinished size.
+    await at('drawing').focus();
+    await at('drawing').evaluate(svg=>{for(const init of [{ctrlKey:true},{metaKey:true},{altKey:true}])svg.dispatchEvent(new KeyboardEvent('keydown',{key:'r',bubbles:true,cancelable:true,...init}));});
+    assert.ok(await at('apply').isDisabled(),'Ctrl+R must not rotate furniture');
+    await at('itemWidth').fill('1500');await at('itemWidth').fill('');
+    [dx,dy]=await centre();await p.mouse.click(dx,dy);
+    assert.equal(await at('itemWidth').inputValue(),'1500');assert.equal(await at('error').textContent(),'');
+    assert.ok(await at('apply').isEnabled(),'a valid restored size can be applied');
+    await click('cancel');
+
     // Preview a bed over the existing bed: report the fit issue, but allow Apply.
     await p.locator('#catalog button[data-kind="bed"]').click();
     await p.mouse.click(...await point(1300,1300));
