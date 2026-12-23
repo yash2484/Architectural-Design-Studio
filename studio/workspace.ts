@@ -28,7 +28,7 @@ let pending:{plan:Plan;view:View}|undefined;
 let invalidFurniture=false;
 let store:Awaited<ReturnType<typeof openStore>>|undefined;
 let scene:ReturnType<typeof import('./scene/index.ts').mountScene>|undefined;
-let model=false,openingScene=false;
+let model=false,viewRequest=0;
 let sceneBranch=-1;
 let zoom=1,center={x:5600,y:3800},span=13800;
 let drag:{pointer:number;origin:Point;center:Point;item:Plan['items'][number]|undefined;pan:boolean;moved:boolean}|undefined;
@@ -105,7 +105,7 @@ function previewItemChange(item:Plan['items'][number]){
 }
 input('draft').onchange=input('art').onchange=paint;
 function showPlan(){
-  model=false;sceneBox.hidden=true;svg.style.display='';
+  viewRequest++;model=false;sceneBox.hidden=true;svg.style.display='';
   for(const id of ['out','in','scale'])el(id).hidden=false;
   button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
   camera();hint('Select any wall or opening. Drag or use the arrow keys.');
@@ -119,10 +119,12 @@ sceneBox.addEventListener('scene-context',e=>{
   if(!lost&&el('error').textContent===notice)error('');
 });
 button('model').onclick=async()=>{
-  if(openingScene||model)return;
-  openingScene=true;
+  if(model)return;
+  const request=++viewRequest;
   try{
     const {mountScene}=await import('./scene/index.ts');
+    // Plan or a drawing tool was chosen while the 3D code was loading.
+    if(request!==viewRequest)return;
     model=true;sceneBox.hidden=false;svg.style.display='none';
     if(!scene)scene=mountScene(sceneBox,current());else {
       scene.update(current());
@@ -132,7 +134,7 @@ button('model').onclick=async()=>{
     for(const id of ['out','in','scale'])el(id).hidden=true;
     button('model').setAttribute('aria-pressed','true');button('plan').setAttribute('aria-pressed','false');
     hint('Drag to orbit · Scroll to zoom · Edit selected dimensions in Properties');
-  }catch(e){showPlan();error(`3D unavailable. ${message(e)}`);}finally{openingScene=false;}
+  }catch(e){if(request===viewRequest){showPlan();error(`3D unavailable. ${message(e)}`);}}
 };
 
 function setTool(value:Tool){
@@ -258,7 +260,7 @@ function save(next:Project){
   select([...doc.plan.walls,...doc.plan.rooms,...doc.plan.openings,...doc.plan.items].some(e=>e.id===selected)?selected:'');
   if(!store)return;
   el('saved').textContent='Saving…';
-  store.save(next).then(()=>{if(doc===next)el('saved').textContent='Saved locally';},e=>{el('saved').textContent='Unsaved';error(message(e));});
+  store.save(next).then(()=>{if(doc===next)el('saved').textContent='Saved locally';},e=>{if(doc===next){el('saved').textContent='Unsaved';error(message(e));}});
 }
 function commit(){if(pending&&!invalidFurniture){save(record(doc,pending.plan));if(!model)svg.focus();}}
 button('apply').onclick=commit;

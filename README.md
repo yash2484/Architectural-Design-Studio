@@ -35,7 +35,7 @@ For browser checks, with Playwright and Chromium installed and `playwright` reso
 
 ## Try the Phase 2.1 prototype
 
-Click **Open editor prototype** below the drawing or open `/editor.html`. In Willow House, drag the blue wall to +300 mm, type `200` in the offset field and press Escape. The preview should go from a 50 mm bed overlap to a 50 mm gap and back to the starting plan. Press V to focus the wall, then use the arrow keys (10 mm), Shift + arrow (1 mm), Home or End. Apply records an offset for this session. History lets you preview it again. Reloading clears the session.
+Click **Open editor prototype** below the drawing or open `/editor.html`. In Willow House, drag the blue wall to +300 mm, type `200` in the offset field and press Escape. The preview should go from a 50 mm bed overlap to a 50 mm gap and back to the starting plan. Click **Select wall (V)** to focus the wall, then use the arrow keys (10 mm), Shift + arrow (1 mm), Home or End. Apply records an offset for this session. History lets you preview it again. Reloading clears the session.
 
 Switch to Studio Office from the project menu to try the same divider control with two desk groups. The catalog and design suggestion are examples. The prototype edits one wall per example, uses the plan engine for geometry and performs fixture-specific clearance checks. It does not save project files. The separate DXF study uses its own original plan and offsets.
 

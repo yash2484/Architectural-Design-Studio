@@ -45,6 +45,27 @@ function placeMeasure({field,length,vertical,along,sides}:Measure,occupied:Box[]
     <rect x="${-half}" y="-170" width="${2*half}" height="340" rx="76"/><text y="65">${length} mm</text></g>`;
 }
 
+/** Centre of the box, or of the roomiest horizontal band when that centre lies outside the floor. */
+function labelPoint(outline:readonly Point[]):Point{
+  const {minX,maxX,minY,maxY}=bounds(outline),centre={x:(minX+maxX)/2,y:(minY+maxY)/2};
+  if(contains(outline,centre))return centre;
+  const levels=[...new Set(outline.map(p=>p.y))].sort((a,b)=>a-b);
+  let best=centre,most=0;
+  for(const [i,top] of levels.slice(0,-1).entries()){
+    const height=(levels[i+1]??top)-top,y=top+height/2,crossings:number[]=[];
+    for(const [j,p] of outline.entries()){
+      const q=outline[(j+1)%outline.length];
+      if(q&&(p.y>y)!==(q.y>y))crossings.push(p.x);
+    }
+    crossings.sort((a,b)=>a-b);
+    for(let j=0;j+1<crossings.length;j+=2){
+      const left=crossings[j]??0,right=crossings[j+1]??0,room=(right-left)*height;
+      if(room>most){most=room;best={x:(left+right)/2,y};}
+    }
+  }
+  return best;
+}
+
 export function draw(plan:Plan,view:View,base:View,selected:string) {
   const {left,top,width,height}=extent(plan.walls);
   const floors:string[]=[],labels:string[]=[],rows:string[]=[],warnings:string[]=[],measures:Measure[]=[];
@@ -62,7 +83,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
     const cls=diff>0?'gain':'loss';
     const x=(Math.min(...outline.map(p=>p.x))+Math.max(...outline.map(p=>p.x)))/2;
     const y=(Math.min(...outline.map(p=>p.y))+Math.max(...outline.map(p=>p.y)))/2;
-    const anchor=room?.anchor??{x,y};
+    const anchor=room?.anchor??labelPoint(outline);
     if(room?.id===selected&&old&&!room.locked){
       const size=clearSize(face);
       if(size){

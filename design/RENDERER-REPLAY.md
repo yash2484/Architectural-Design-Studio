@@ -28,10 +28,10 @@ The benchmark (`studio/replay.ts`, `studio/replay.html`) is a self-contained bro
 
 | Workload | Walls | Objects | Total elements |
 |---|---|---|---|
-| Reference | 200 | 100 | 400 `<rect>` / `fillRect` + 100 detail `<line>` / path |
-| Stress (4×) | 800 | 400 | 1 600 `<rect>` / `fillRect` + 400 detail lines |
+| Reference | 200 | 100 | 300 `<rect>` / `fillRect` + 100 detail `<line>` / path |
+| Stress (4×) | 800 | 400 | 1 200 `<rect>` / `fillRect` + 400 detail lines |
 
-Walls are axis-aligned rectangles (outer envelope: 4 × 200 mm; interior partitions: 100 mm). Objects are rectangular furniture footprints with one centred detail line. Both renderers draw identical shapes from the same `Box[]` arrays.
+Walls are axis-aligned rectangles (outer envelope: 4 × 200 mm; interior partitions: 100 mm). Objects are rectangular furniture footprints with one centred detail line. Both renderers draw the same `Box[]` arrays. SVG furniture has 25 mm rounded corners and Canvas furniture has square ones, so the shape work is close but not identical. Above roughly 1280 px of window width the two views also display at slightly different scales, which affects the screenshot but not the 660 × 495 Canvas bitmap.
 
 ### SVG renderer
 
