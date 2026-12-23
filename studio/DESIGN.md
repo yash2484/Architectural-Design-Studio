@@ -5,7 +5,7 @@ The first view shows a furnished plan at a scale that leaves room for measuremen
 ## Drawing conventions
 
 - Use graphite `#282d30` for cut walls, fine outlines for fittings and a pale dotted field outside the plan. Draw wall widths to scale. The exterior wall is twice the interior thickness in Willow.
-- Reserve cobalt `#2056d9` for the selected wall, control focus and active controls. A broken graphite line marks the original position. Positive and negative changes carry explicit signs alongside green and clay. A measured overlap gets an outline, a label over the bed and a warning in Properties.
+- Reserve cobalt `#2056d9` for the selected wall, control focus and active controls. A broken graphite line marks the last applied position, or the original position before the first Apply. Positive and negative changes carry explicit signs alongside green and clay. A measured overlap gets an outline, a label over the bed and a warning in Properties.
 - Furnished and Linework share one coordinate system. The original vector symbols in `furnishings.ts` layer paper, finishes and outlines. Keep hatches and textiles quieter than wall and opening details. Use fixture dimensions for the measured beds and desks. Other decorative pieces are illustration only.
 - Use Segoe UI with system fallbacks and tabular figures. Interface labels stay at screen size. In the drawing, perimeter measurements sit outside the wall cut and area changes sit below the affected room names.
 

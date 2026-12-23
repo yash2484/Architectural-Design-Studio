@@ -100,8 +100,48 @@ async function run(browser,width,height,editing){
   }catch(e){console.error(errors,await at('error').textContent({timeout:500}).catch(()=>''));throw e;}
   finally{await context.close();}
 }
+// Behaviours that need a fresh page: a slow 3D download, a transient save failure and a narrow window.
+async function recovery(browser){
+  const context=await browser.newContext({viewport:{width:1280,height:800}}),errors=[];
+  try{
+    const p=await context.newPage(),at=id=>p.locator(`#${id}`);p.on('pageerror',e=>errors.push(e.message));
+    let release;const gate=new Promise(r=>{release=r;});
+    await p.route(u=>/\/(scene\/index|assets\/scene-)/.test(u.pathname),async route=>{await gate;await route.continue();});
+    await p.goto(url);await at('delta').waitFor();await p.getByText('Local project',{exact:true}).or(p.getByText('Saved locally',{exact:true})).waitFor();
+    const requested=p.waitForRequest(r=>/\/(scene\/index|assets\/scene-)/.test(r.url()));
+    await at('model').click();await requested;await at('Wall').click();
+    const loaded=p.waitForResponse(r=>/\/(scene\/index|assets\/scene-)/.test(r.url()));
+    release();await loaded;await p.waitForTimeout(1500);
+    assert.ok(await at('drawing').isVisible(),'choosing a tool cancels a pending 3D view');
+    assert.equal(await at('scene').isHidden(),true);
+    assert.equal(await at('Wall').getAttribute('aria-pressed'),'true');
+    await at('model').click();await p.locator('#scene canvas').waitFor();await at('plan').click();
+
+    // The first of two queued saves fails and the second succeeds, so no failure may remain on screen.
+    await at('copy').click();await at('name').fill('Queue');await at('confirm').click();await p.getByText('Saved locally',{exact:true}).waitFor();
+    await at('element').selectOption('partition');await at('delta').fill('100');await at('apply').click();await p.getByText('Saved locally',{exact:true}).waitFor();
+    await p.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;let failed=false;
+      IDBObjectStore.prototype.put=function(...args){const request=put.apply(this,args);if(!failed){failed=true;this.transaction.abort();}return request;};
+      document.querySelector('#undo').click();document.querySelector('#redo').click();
+    });
+    await p.getByText('Saved locally',{exact:true}).waitFor();
+    assert.equal(await at('error').textContent(),'');
+
+    await p.setViewportSize({width:390,height:844});
+    const canvas=await at('canvas').boundingBox();
+    assert.ok(canvas.width>=360,`drawing is ${canvas.width}px wide in a 390px window`);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no sideways page scroll');
+
+    await p.setViewportSize({width:1280,height:800});
+    await p.goto(new URL('/index.html',url).href);await at('draft').click();await at('plan').click();
+    await p.getByRole('link',{name:'Open workspace'}).waitFor();
+    assert.deepEqual(errors,[]);console.log('recovery passed',browser.version());
+  }finally{await context.close();}
+}
 (async()=>{const browser=await chromium.launch({executablePath:chromium.executablePath()});
   try{
+    await recovery(browser);
     for(const [width,height] of [[1280,800],[1440,900]]){
       await run(browser,width,height,true);
       await run(browser,width,height,false);

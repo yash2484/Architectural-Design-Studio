@@ -14,7 +14,7 @@ const office:Plan = {
     wall('south',10000,6000,0,6000),wall('west',0,6000,0,0),wall('divider',2500,0,2500,6000)],
   rooms:[{id:'bay',name:'Meeting',anchor:{x:900,y:3000}},
     {id:'main',name:'Studio',anchor:{x:6000,y:3000}}],
-  openings:[{id:'meeting-door',kind:'door',host:'divider',offset:2600,width:900}],
+  openings:[{id:'meeting-door',kind:'door',host:'divider',offset:2600,width:900,hinge:'max',swing:'negative'}],
   items:Array.from({length:12},(_,i)=>({id:`desk-${i}`,footprint:[3000+i%4*1700,600+Math.floor(i/4)*1800,1400,700]})),
 };
 
