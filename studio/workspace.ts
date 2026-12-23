@@ -1,0 +1,411 @@
+import {willowPlan} from '../fixtures/willow.ts';
+import {activate,begin,fork,importCopy,record,travel,type Project} from '../packages/document/history.ts';
+import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
+import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
+import {handing} from '../packages/plan/door.ts';
+import {axis,contains} from '../packages/plan/geometry.ts';
+import type {Opening,Plan,Point} from '../packages/plan/model.ts';
+import {furnishings} from './furnishings.ts';
+import {clearSize,draw,extent,type View} from './plan/drawing.ts';
+import {caption,explain,field,openingFields,roomFields,wallFields} from './plan/inspector.ts';
+import {snapWall,type SnapResult} from './plan/snap.ts';
+import {openStore} from './projects/storage.ts';
+
+const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
+const button=(id:string)=>el<HTMLButtonElement>(id);
+const input=(id:string)=>el<HTMLInputElement>(id);
+const element=el<HTMLSelectElement>('element'),projects=el<HTMLSelectElement>('project');
+const svg=el<SVGSVGElement>('drawing'),sceneBox=el('scene');
+const message=(error:unknown)=>error instanceof Error?error.message:String(error);
+const icons={Select:'M5 3l14 10-7 1-3 7z',Pan:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',Wall:'M3 5h18v5H8v11H3z',Door:'M3 21V4a17 17 0 0 1 17 17H3',Window:'M2 6h20v12H2zM2 10h20M2 14h20M6 6v12M18 6v12',Passage:'M2 6h5v12H2zM17 6h5v12h-5zM7 12h10',Room:'M4 4h16v16H4zM8 12h8M12 8v8'};
+type Tool=keyof typeof icons;
+let tool:Tool='Select',selected='partition',start:Point|undefined;
+let snapTarget:SnapResult|undefined,spacePan=false;
+let wallPointer:MouseEvent|undefined;
+let doc=begin('Willow House',willowPlan),base=analyze(doc.plan);
+let pending:{plan:Plan;view:View}|undefined;
+let store:Awaited<ReturnType<typeof openStore>>|undefined;
+let scene:ReturnType<typeof import('./scene/index.ts').mountScene>|undefined;
+let model=false,viewRequest=0;
+let sceneBranch=-1;
+let zoom=1,center={x:5600,y:3800},span=13800;
+let drag:{pointer:number;origin:Point;center:Point;pan:boolean;moved:boolean}|undefined;
+const chosenWall=()=>doc.plan.walls.find(w=>w.id===selected);
+const chosenOpening=()=>doc.plan.openings.find(o=>o.id===selected);
+const chosenRoom=()=>doc.plan.rooms.find(r=>r.id===selected);
+const current=()=>pending?.plan??doc.plan;
+const nextId=(kind:string)=>`${kind}-${crypto.randomUUID().slice(0,8)}`;
+const hint=(s:string)=>{el('hint').textContent=s;};
+const error=(s:string)=>{el('error').textContent=s;};
+
+function camera(){
+  const width=span/zoom,height=width*svg.clientHeight/Math.max(1,svg.clientWidth);
+  svg.setAttribute('viewBox',`${center.x-width/2} ${center.y-height/2} ${width} ${height}`);
+  el('scale').textContent=`${Math.round(zoom*100)}%`;
+}
+function fit(){
+  if(model){scene?.fit();return;}
+  const b=extent(current().walls);
+  center={x:b.left+b.width/2,y:b.top+b.height/2};
+  span=Math.max(b.width+2400,(b.height+2400)*svg.clientWidth/Math.max(1,svg.clientHeight));
+  zoom=1;camera();
+}
+function zoomBy(factor:number){zoom=Math.max(.25,Math.min(8,zoom*factor));camera();}
+button('out').onclick=()=>zoomBy(.8);button('in').onclick=()=>zoomBy(1.25);button('fit').onclick=fit;
+svg.onwheel=e=>{
+  e.preventDefault();
+  if(drag)return;
+  const anchor=world(e);
+  zoomBy(e.deltaY>0?.9:1/.9);
+  const projected=world(e);
+  center={x:center.x+anchor.x-projected.x,y:center.y+anchor.y-projected.y};camera();
+  if(tool==='Wall'&&!spacePan)snap(e);
+};
+new ResizeObserver(()=>{if(!model)camera();}).observe(svg);
+
+function paint(){
+  const plan=current(),view=pending?.view??base;
+  const drawing=draw(plan,view,base,selected);
+  el('floors').innerHTML=drawing.floors;
+  el('lines').innerHTML=drawing.lines;
+  el('areas').innerHTML=drawing.rows;
+  el('warnings').textContent=drawing.warnings;
+  el('interior').style.display=plan.items.length&&input('art').checked?'':'none';
+  svg.classList.toggle('draft',input('draft').checked);
+  button('apply').disabled=!pending;
+  const branch=doc.branches[doc.active];
+  button('undo').disabled=!!pending||!branch?.cursor;
+  button('redo').disabled=!!pending||!branch||branch.cursor===branch.steps.length-1;
+  for(const id of ['project','new','copy','files'])el(id).toggleAttribute('disabled',!!pending);
+  if(model&&scene){try{scene.update(plan);sceneBranch=doc.active;}catch(e){showPlan();error(message(e));}}
+}
+input('draft').onchange=input('art').onchange=paint;
+function showPlan(){
+  viewRequest++;model=false;sceneBox.hidden=true;svg.style.display='';
+  for(const id of ['out','in','scale'])el(id).hidden=false;
+  button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
+  camera();hint('Select any wall or opening. Drag or use the arrow keys.');
+}
+button('plan').onclick=showPlan;
+sceneBox.addEventListener('scene-context',e=>{
+  const lost=(e as CustomEvent).detail.state==='lost';
+  const notice='3D graphics interrupted. Continue editing in Plan.';
+  button('model').disabled=lost;
+  if(lost&&model){showPlan();error(notice);}
+  if(!lost&&el('error').textContent===notice)error('');
+});
+button('model').onclick=async()=>{
+  if(model)return;
+  const request=++viewRequest;
+  try{
+    const {mountScene}=await import('./scene/index.ts');
+    // Plan or a drawing tool was chosen while the 3D code was loading.
+    if(request!==viewRequest)return;
+    model=true;sceneBox.hidden=false;svg.style.display='none';
+    if(!scene)scene=mountScene(sceneBox,current());else {
+      scene.update(current());
+      if(sceneBranch!==doc.active)scene.fit();
+    }
+    sceneBranch=doc.active;
+    for(const id of ['out','in','scale'])el(id).hidden=true;
+    button('model').setAttribute('aria-pressed','true');button('plan').setAttribute('aria-pressed','false');
+    hint('Drag to orbit · Scroll to zoom · Edit selected dimensions in Properties');
+  }catch(e){if(request===viewRequest){showPlan();error(`3D unavailable. ${message(e)}`);}}
+};
+
+function setTool(value:Tool){
+  tool=value;start=undefined;snapTarget=undefined;wallPointer=undefined;el('guide').replaceChildren();
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===tool));
+  svg.style.cursor=value==='Pan'?'grab':value==='Select'?'default':'crosshair';
+  hint(({Select:'Select a wall, room or opening · Drag to preview · Enter applies · Esc cancels',Pan:'Drag to pan · Scroll to zoom',Wall:'Click two points to draw an orthogonal wall · Hold Alt to release snap',Room:'Click inside an enclosed space to name it',Door:'Click a wall to place a door',Window:'Click a wall to place a window',Passage:'Click a wall to create an open passage'})[value]);
+}
+for(const key of Object.keys(icons) as Tool[]){
+  const b=document.createElement('button');b.id=key;
+  b.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${key}`;
+  b.onclick=()=>{if(pending){hint('Apply or cancel the current preview first.');return;}showPlan();select('');setTool(key);};
+  document.querySelector('nav')?.append(b);
+}
+
+function doorValues(){
+  return {hinge:input('hinge').value==='max'?'max':'min',swing:input('swing').value==='positive'?'positive':'negative'} as const;
+}
+function mm(id:string){
+  const value=input(id).value.trim().replace('−','-');
+  if(id==='clearWidth'||id==='clearDepth'){
+    if(!/^\d+(?:\.[05])?$/.test(value)||!Number.isSafeInteger(Number(value)*2))throw new Error('Use whole or half millimetres for clear dimensions.');
+    return Number(value);
+  }
+  if(!/^[+-]?\d+$/.test(value)||!Number.isSafeInteger(Number(value)))throw new Error('Enter a whole number of millimetres.');
+  return Number(value);
+}
+function propose(edits:Edit[]){
+  pending=undefined;error('');
+  try{if(edits.length)pending=previewProposal(doc.plan,edits,doc.plan.revision);}
+  catch(e){error(explain(doc.plan,e));}
+  paint();
+}
+function inspect(){
+  const wall=chosenWall(),o=chosenOpening(),room=chosenRoom(),entity=wall??o??room;
+  const fields=el('fields');
+  fields.oninput=null;
+  if(!entity){fields.innerHTML='<p>Choose an element on the plan or from the list. Use Wall to draw a partition or start a new outline.</p>';return;}
+  const face=room&&base.faces.find(f=>f.room?.id===room.id);
+  const size=face&&clearSize(face);
+  const host=o&&doc.plan.walls.find(w=>w.id===o.host);
+  const body=wall?wallFields(wall):o&&host?openingFields(o,host):room?roomFields(room.name,size):'';
+  fields.innerHTML=`<fieldset ${entity.locked?'disabled':''}>${body}<button data-remove>${room?'Release name':'Delete'}</button></fieldset><button id="lock">${entity.locked?'Unlock':'Lock'}</button>`;
+  fields.oninput=()=>{
+    try{
+      const edits:Edit[]=[];
+      if(wall){
+        const r=axis(wall),length=mm('length');
+        if(length!==r.max-r.min)edits.push(...wallLengthEdits(doc.plan,selected,length,input('fixed').value==='start'?'start':'end'));
+        if(mm('delta'))edits.push({type:'moveWall',id:selected,delta:mm('delta')});
+        if(mm('thickness')!==wall.thickness)edits.push({type:'setThickness',id:selected,thickness:mm('thickness')});
+      }else if(o&&host){
+        const offset=mm('offset'),width=mm('width');
+        if(offset!==o.offset||width!==o.width)edits.push({type:'resizeOpening',id:selected,offset,width});
+        if(o.kind==='door'){
+          const prior=handing(o,axis(host).horizontal),values=doorValues();
+          if(values.hinge!==prior.hinge||values.swing!==prior.swing)edits.push({type:'setDoorSwing',id:selected,...values});
+        }
+      }else if(room){
+        if(size){
+          const width=mm('clearWidth'),depth=mm('clearDepth');
+          if(width!==size.width)edits.push(...clearSizeEdits(doc.plan,selected,'x',width,input('fixedX').value==='min'?'min':'max'));
+          if(depth!==size.height)edits.push(...clearSizeEdits(doc.plan,selected,'y',depth,input('fixedY').value==='min'?'min':'max'));
+        }
+        const name=input('roomName').value.trim();
+        if(name!==room.name)edits.push({type:'renameRoom',id:selected,name});
+      }
+      propose(edits);
+    }catch(e){pending=undefined;error(explain(doc.plan,e));paint();}
+  };
+  button('lock').onclick=()=>{
+    if(pending){error('Apply or cancel the preview first.');return;}
+    try{
+      save(record(doc,applyEdit(doc.plan,{type:'lock',id:selected,locked:!entity.locked},doc.plan.revision)));
+      button('lock').focus();
+    }catch(e){error(message(e));}
+  };
+  const remove=fields.querySelector<HTMLButtonElement>('[data-remove]');
+  if(remove)remove.onclick=()=>{
+    const hosted=doc.plan.openings.filter(item=>item.host===selected);
+    if(hosted.length){error('Delete the openings on this wall first.');return;}
+    propose([{type:wall?'deleteWall':room?'unassignRoom':'deleteOpening',id:selected}]);
+    if(pending){
+      fields.innerHTML=`<p>${room?'Release this name before merging rooms?':'Remove this element?'}</p>`;
+      fields.oninput=null;
+      button('apply').focus();
+    }
+  };
+}
+function select(id:string){
+  selected=id;pending=undefined;error('');setTool('Select');
+  element.replaceChildren(new Option('Select an element',''));
+  for(const item of [...doc.plan.walls,...doc.plan.openings,...doc.plan.rooms])element.add(new Option(caption(doc.plan,item.id),item.id));
+  element.value=id;
+  if(element.selectedIndex<0){selected='';element.value='';}
+  inspect();paint();
+  if(model)hint('Drag to orbit · Scroll to zoom · Edit selected dimensions in Properties');
+}
+element.onchange=()=>{if(pending){element.value=selected;hint('Apply or cancel the preview first.');}else select(element.value);};
+function save(next:Project){
+  doc=next;base=analyze(doc.plan);
+  projects.replaceChildren(...doc.branches.map((b,i)=>new Option(b.name,String(i))));projects.selectedIndex=doc.active;
+  select([...doc.plan.walls,...doc.plan.rooms,...doc.plan.openings].some(e=>e.id===selected)?selected:'');
+  if(!store)return;
+  el('saved').textContent='Saving…';
+  store.save(next).then(()=>{if(doc===next)el('saved').textContent='Saved locally';},e=>{if(doc===next){el('saved').textContent='Unsaved';error(message(e));}});
+}
+function commit(){if(pending){save(record(doc,pending.plan));if(!model)svg.focus();}}
+button('apply').onclick=commit;
+button('cancel').onclick=()=>select(selected);
+button('undo').onclick=()=>save(travel(doc,-1));button('redo').onclick=()=>save(travel(doc,1));
+projects.onchange=()=>{save(activate(doc,projects.selectedIndex));fit();};
+
+function world(e:MouseEvent){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM()?.inverse());}
+function snap(e:MouseEvent,free=e.altKey){
+  wallPointer=e;
+  const scale=span/zoom/svg.clientWidth;
+  snapTarget=snapWall(world(e),doc.plan.walls,scale,start,snapTarget,input('snap').checked&&!free);
+  const {point:p,kind,reference}=snapTarget;
+  const length=start?Math.hypot(p.x-start.x,p.y-start.y):0;
+  const guide=kind==='alignment'&&reference?`<path d="M${reference.x} ${reference.y}L${p.x} ${p.y}" stroke-dasharray="65 45" stroke="#2056d9" vector-effect="non-scaling-stroke"/>`:'';
+  const segment=start?`<path class="highlight" d="M${start.x} ${start.y}L${p.x} ${p.y}"/><text x="${(p.x+start.x)/2}" y="${(p.y+start.y)/2-180}">${length} mm</text>`:'';
+  el('guide').innerHTML=`${guide}${segment}<circle cx="${p.x}" cy="${p.y}" r="${scale*5}" stroke="#2056d9" fill="white" stroke-width="${scale*2}"/>`;
+  hint(`${{endpoint:'Endpoint',axis:'Wall axis',alignment:'Aligned with endpoint',grid:'50 mm grid',free:'Free placement'}[kind]} · ${p.x}, ${p.y} mm · ${start?'Choose endpoint':'Choose start'}${kind==='free'?'':' · Alt releases snap'}`);
+  return p;
+}
+function create(edit:Edit,id:string){
+  propose([edit]);
+  if(!pending)return;
+  selected=id;setTool('Select');element.value='';
+  const fields=el('fields');fields.oninput=null;
+  fields.innerHTML='<p>New element · Apply to keep it, or cancel to discard.</p>';
+  if(edit.type==='createWall'){
+    const {wall}=edit,r=axis(wall);
+    fields.innerHTML=field('length','New wall length (mm)',r.max-r.min)+field('thickness','Thickness (mm)',wall.thickness);
+    fields.oninput=()=>{
+      try{
+        const length=mm('length');
+        if(length<=0)throw new Error('Length must be positive.');
+        const end={...wall.end,[r.along]:r.start+r.sign*length};
+        propose([{type:'createWall',wall:{...wall,end,thickness:mm('thickness')}}]);
+      }catch(e){pending=undefined;error(message(e));paint();}
+    };
+  }else if(edit.type==='createOpening'){
+    const o=edit.opening;
+    const host=doc.plan.walls.find(w=>w.id===o.host);
+    if(!host)return;
+    fields.innerHTML=openingFields(o,host);
+    fields.oninput=()=>{
+      try{propose([{type:'createOpening',opening:{...o,offset:mm('offset'),width:mm('width'),...(o.kind==='door'?doorValues():{})}}]);}
+      catch(e){pending=undefined;error(message(e));paint();}
+    };
+  }else if(edit.type==='assignRoom'){
+    fields.innerHTML=field('roomName','Room name',edit.room.name);
+    fields.oninput=()=>propose([{...edit,room:{...edit.room,name:input('roomName').value.trim()}}]);
+    input('roomName').select();
+  }
+  paint();
+}
+svg.onpointerdown=e=>{
+  if(drag||e.button!==0)return;
+  // Repainting removes the target. Don't let native mouse focus follow it to body.
+  e.preventDefault();
+  svg.focus();
+  const origin=world(e),target=e.target as Element;
+  const id=target.closest('[data-id]')?.getAttribute('data-id')??'';
+  if(spacePan||tool==='Pan'){
+    drag={pointer:e.pointerId,origin,center,pan:true,moved:false};svg.setPointerCapture(e.pointerId);return;
+  }
+  const fieldId=target.closest('[data-field]')?.getAttribute('data-field');
+  if(fieldId&&tool==='Select'&&input(fieldId)){
+    input(fieldId).focus();input(fieldId).select();return;
+  }
+  if(pending){hint('Apply or cancel the preview first.');return;}
+  if(tool==='Wall'){
+    const p=snap(e);
+    if(!start){start=p;snapTarget=undefined;hint(`Start ${p.x}, ${p.y} mm · Choose endpoint`);return;}
+    if(p.x===start.x&&p.y===start.y){error('Choose a different endpoint to give the wall a length.');return;}
+    const wall={id:nextId('wall'),start,end:p,thickness:100};
+    create({type:'createWall',wall},wall.id);return;
+  }
+  const anchor={x:Math.round(origin.x),y:Math.round(origin.y)};
+  const face=base.faces.find(f=>contains(f.outline,anchor));
+  if(tool==='Room'){
+    if(!face){error('Choose a point inside an enclosed room.');return;}
+    if(face.room){select(face.room.id);return;}
+    const room={id:nextId('room'),anchor,name:'New room'};
+    create({type:'assignRoom',room},room.id);return;
+  }
+  if(tool!=='Select'){
+    const wall=doc.plan.walls.find(w=>w.id===id);
+    if(!wall){error('Choose a solid section of wall.');return;}
+    const r=axis(wall),kind=tool.toLowerCase() as Opening['kind'],width=kind==='window'?1200:900;
+    const offset=Math.round(((origin[r.along]-r.start)*r.sign-width/2)/10)*10;
+    const opening={id:nextId(kind),kind,width,offset,host:id};
+    create({type:'createOpening',opening},opening.id);return;
+  }
+  select(id||face?.room?.id||'');
+  if(!id)return;
+  drag={pointer:e.pointerId,origin,center,pan:false,moved:false};
+  svg.setPointerCapture(e.pointerId);
+};
+function moveBy(delta:number){
+  const o=chosenOpening(),wall=chosenWall();
+  if(!o&&!wall||o?.locked||wall?.locked)return;
+  const field=input(o?'offset':'delta');
+  if(!field)return;
+  field.value=String((o?.offset??0)+delta);
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+}
+svg.onpointermove=e=>{
+  if(tool==='Wall'&&!drag&&!spacePan){snap(e);return;}
+  if(!drag||drag.pointer!==e.pointerId)return;
+  const p=world(e);
+  if(drag.pan){
+    center={x:center.x+drag.origin.x-p.x,y:center.y+drag.origin.y-p.y};camera();
+    if(tool==='Wall')wallPointer=e;
+    return;
+  }
+  const o=chosenOpening(),w=chosenWall()??doc.plan.walls.find(w=>w.id===o?.host);
+  if(!w)return;
+  const r=axis(w),k=o?r.along:r.across,step=e.altKey||!input('snap').checked?1:50;
+  const delta=Math.round((p[k]-drag.origin[k])/step)*step*(o?r.sign:1);
+  if(delta||drag.moved){drag.moved=true;moveBy(delta);}
+};
+function cancel(){
+  if(drag?.pan){center=drag.center;drag=undefined;camera();return;}
+  drag=undefined;select(selected);
+}
+svg.onpointerup=e=>{if(drag?.pointer===e.pointerId)drag=undefined;};
+svg.onpointerleave=()=>{wallPointer=undefined;};
+svg.onlostpointercapture=svg.onpointercancel=e=>{if(drag?.pointer===e.pointerId)cancel();};
+function releasePan(){spacePan=false;svg.classList.remove('space-pan');}
+window.addEventListener('blur',()=>{releasePan();if(drag)cancel();});
+document.addEventListener('keyup',e=>{
+  if(e.code==='Space')releasePan();
+  if(wallPointer&&!spacePan&&!drag&&!model&&(e.key==='Alt'||e.code==='Space'))snap(wallPointer,e.altKey);
+});
+document.addEventListener('keydown',e=>{
+  if(el<HTMLDialogElement>('dialog').open)return;
+  if(e.key==='Alt'&&wallPointer&&!spacePan&&!drag&&!model){e.preventDefault();snap(wallPointer,true);return;}
+  if(e.code==='Space'&&!model&&(e.target===svg||e.target===document.body||e.target===button(tool))){
+    e.preventDefault();spacePan=true;svg.classList.add('space-pan');return;
+  }
+  if(e.key==='Escape'){cancel();return;}
+  if(e.target!==svg&&!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))return;
+  if(e.key==='Enter'){e.preventDefault();commit();return;}
+  if(e.target!==svg)return;
+  if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;}
+  if(!e.key.startsWith('Arrow'))return;
+  e.preventDefault();
+  const o=chosenOpening(),w=chosenWall()??doc.plan.walls.find(w=>w.id===o?.host);
+  if(!w)return;
+  const r=axis(w),horizontal=o?r.horizontal:!r.horizontal;
+  if(horizontal!==['ArrowLeft','ArrowRight'].includes(e.key))return;
+  const previous=o?Number(input('offset')?.value)-o.offset:Number(input('delta')?.value);
+  moveBy(previous+(e.shiftKey?100:10)*(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)*(o?r.sign:1));
+});
+
+const dialog=el<HTMLDialogElement>('dialog');
+for(const action of ['new','copy','files'])button(action).onclick=()=>{
+  const files=action==='files';
+  el('title').textContent=files?'Project files':action==='new'?'New blank plan':'Duplicate alternative';
+  el('transfer').hidden=!files;el('nameLabel').hidden=button('confirm').hidden=files;
+  input('name').value='';input('name').disabled=files;el('problem').textContent='';input('upload').value='';
+  dialog.onsubmit=e=>{
+    if(e.submitter!==button('confirm'))return;
+    e.preventDefault();
+    try{
+      const blank={revision:0,level:willowPlan.level,walls:[],openings:[],rooms:[],items:[]};
+      save(fork(doc,input('name').value,action==='new'?blank:doc.plan));dialog.close();showPlan();fit();
+    }catch(e){el('problem').textContent=message(e);}
+  };
+  dialog.showModal();
+};
+button('download').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download='plan-studio.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+input('upload').onchange=async()=>{
+  const file=input('upload').files?.[0];if(!file)return;
+  try{
+    if(file.size>16*1024*1024)throw new Error('File exceeds 16 MB.');
+    const imported=JSON.parse(await file.text());
+    if(!dialog.open||input('upload').files?.[0]!==file)return;
+    save(importCopy(doc,imported));dialog.close();showPlan();fit();
+  }catch(e){el('problem').textContent=`Could not import. ${message(e)}`;}
+};
+async function load(){
+  document.body.inert=true;
+  try{store=await openStore();if(store.initial)doc=store.initial;el('saved').textContent='Local project';}
+  catch{el('saved').textContent='Session only';}
+  finally{document.body.inert=false;}
+  base=analyze(doc.plan);el('interior').innerHTML=furnishings(false,false);
+  projects.replaceChildren(...doc.branches.map((b,i)=>new Option(b.name,String(i))));projects.selectedIndex=doc.active;
+  select(doc.plan.walls.some(w=>w.id==='partition')?'partition':'');fit();
+}
+void load();

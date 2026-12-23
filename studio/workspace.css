@@ -1,0 +1,44 @@
+#nameLabel[hidden],#confirm[hidden],#zoom [hidden]{display:none}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+label{display:block;margin:12px 0}
+input:not([type=checkbox]),#fields select{display:block;width:100%;margin-top:4px;border:1px solid #c7ccd3;border-radius:6px;padding:7px 10px;font-size:14px;background:white}
+dialog h1,dialog p{margin-bottom:16px}
+footer span{font-size:12px}footer>span+span{white-space:nowrap}
+#project{max-width:180px}
+@media(min-width:741px){main{grid-template-columns:78px minmax(0,1fr) 284px}}
+nav{overflow:auto;gap:4px}
+nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;padding:5px}
+#scene{position:absolute;inset:0}
+#scene canvas{display:block;width:100%;height:100%}
+#drawing:focus-visible{outline-offset:-3px}
+#scene canvas:focus-visible{outline-offset:-3px}
+#drawing [data-id]{cursor:pointer}
+#drawing [data-id]:hover{stroke:#2056d9;stroke-width:22}
+#drawing .measure{cursor:text}
+#drawing.space-pan,#drawing.space-pan [data-id],#drawing.space-pan .measure{cursor:grab}
+#drawing .measure rect{fill:#fff;stroke:#2056d9;stroke-width:1.3;vector-effect:non-scaling-stroke}
+#drawing .measure text{fill:#1747b7;stroke:none;font-size:181px}
+#drawing .measure:hover rect{fill:#eaf1ff}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.pair label{margin:9px 0 2px}
+#fields .pair select{height:36px;padding:5px}
+#fields input:focus{outline:2px solid var(--blue);outline-offset:1px}
+#fields fieldset>label{margin:9px 0}
+#fields p{font-size:12px}
+#fields fieldset{position:relative}
+#drawing .labels,.dimensions,.collision,.ghost{pointer-events:none}
+.draft #floors polygon{fill:white}
+#element{width:100%;background:#f0f2f5;font-weight:600;margin-bottom:8px}
+#fields button{height:30px;background:#f1f3f6;margin:6px 6px 6px 0}
+#fields button[data-remove]{color:#963b22}
+#commit{gap:6px;margin-top:10px;padding:4px 0 0}
+#areas div{justify-content:space-between;gap:6px;padding-top:6px;margin-top:6px;font-size:13px}
+#areas span{overflow-wrap:anywhere;flex:1}
+#areas b{font-weight:550;white-space:nowrap}
+#warnings,#error,#problem{color:#963b22;font-size:13px;overflow-wrap:anywhere}
+#error:empty,#warnings:empty{display:none}
+#warnings:not(:empty),#error:not(:empty){line-height:1.5;margin:10px 0;background:#fff1e9;padding:10px;border-radius:5px}
+footer{justify-content:space-between;gap:14px}
+dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:360px;color:inherit}dialog::backdrop{background:#17233340}
+#confirm,#download{background:var(--blue);color:white}
+@media(max-width:1050px){.modes{position:static;transform:none}header{gap:3px;overflow:auto}header button{white-space:nowrap}#saved{max-width:95px}#project{max-width:130px}}
