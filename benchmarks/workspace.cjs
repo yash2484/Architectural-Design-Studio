@@ -140,12 +140,15 @@ async function recovery(browser){
     assert.deepEqual(errors,[]);console.log('recovery passed',browser.version());
   }finally{await context.close();}
 }
-(async()=>{const browser=await chromium.launch({executablePath:chromium.executablePath()});
-  try{
-    await recovery(browser);
-    for(const [width,height] of [[1280,800],[1440,900]]){
-      await run(browser,width,height,true);
-      await run(browser,width,height,false);
-    }
-  }finally{await browser.close();}
-})();
+// Each part has its own browser, so the parts can run at the same time.
+async function inBrowser(work){
+  const browser=await chromium.launch({executablePath:chromium.executablePath()});
+  try{await work(browser);}finally{await browser.close();}
+}
+void Promise.all([
+  inBrowser(recovery),
+  ...[[1280,800],[1440,900]].map(([width,height])=>inBrowser(async browser=>{
+    await run(browser,width,height,true);
+    await run(browser,width,height,false);
+  })),
+]);

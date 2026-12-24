@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { performance } from "node:perf_hooks";
 import { test } from "node:test";
 import { analyze, applyProposal } from "../packages/plan/engine.ts";
 import type { Edit } from "../packages/plan/engine.ts";
@@ -181,22 +180,6 @@ test("a replacement wall cannot cross a retained room anchor",()=>{
   const replace=[{type:"deleteWall",id:"split"},{type:"createWall",wall:wall("replacement",4900,0,4900,4000)}] as const;
   assert.throws(()=>applyProposal(source,replace,0),/anchor.*study/i);
   assert.doesNotThrow(()=>applyProposal(source,[{type:"unassignRoom",id:"study"},...replace],0));
-});
-
-test("identity overlap checks stay bounded for 100 shifted named rooms",()=>{
-  const n=10, size=n*3000, walls:Wall[]=[], rooms=[];
-  for(let i=0;i<=n;i++) {
-    walls.push(wall(`h${i}`,0,i*3000,size,i*3000));
-    walls.push(wall(`v${i}`,i*3000,0,i*3000,size));
-    if(i<n) for(let j=0;j<n;j++) rooms.push({id:`r${i}-${j}`,name:"Room",anchor:{x:i*3000+1500,y:j*3000+1500}});
-  }
-  const source:Plan={revision:0,level:{id:"ground",elevation:0},walls,rooms,items:[],openings:[]};
-  const edits=[...walls.map(w=>({type:"deleteWall" as const,id:w.id})),
-    ...walls.map(w=>({type:"createWall" as const,wall:{...w,start:{x:w.start.x+100,y:w.start.y},end:{x:w.end.x+100,y:w.end.y}}}))];
-  const times:number[]=[];
-  for(let i=0;i<60;i++){const start=performance.now();applyProposal(source,edits,0);if(i>=10)times.push(performance.now()-start);}
-  times.sort((a,b)=>a-b);
-  assert.ok((times[47]??Infinity)<50,`100-room identity check p95 ${times[47]?.toFixed(2)} ms`);
 });
 
 test("reassigning Study does not remove its former floor from Living identity checks",()=>{

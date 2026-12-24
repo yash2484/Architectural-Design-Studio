@@ -31,7 +31,7 @@ For keyboard placement, activate a catalog button, use the arrows to choose a ro
 
 The browser saves each alternative and its undo/redo history at this origin. Use **Files** to download a JSON backup or import alternatives as copies. If another tab saves first, download your work before reloading.
 
-For browser checks, with Playwright and Chromium installed and `playwright` resolvable by Node, run `node benchmarks/workspace.cjs http://127.0.0.1:5199` using your dev URL. This runs the [editing checks](benchmarks/editing.cjs), [furniture journey](benchmarks/furniture.cjs) and [workspace journey](benchmarks/workspace.cjs) in isolated contexts at 1280 × 800 and 1440 × 900. Set `SHOTS` to an existing directory for screenshots. See [renderer replay](design/RENDERER-REPLAY.md) for the synthetic comparison.
+For browser checks, install Chromium once with `npx playwright install chromium`, then run `npm run build` and `npm run journeys`. CI runs the same checks on the production build. To check a running dev server instead, use `node benchmarks/workspace.cjs http://127.0.0.1:5199` with your dev URL. Both commands run the [editing checks](benchmarks/editing.cjs), [furniture journey](benchmarks/furniture.cjs) and [workspace journey](benchmarks/workspace.cjs) in isolated contexts at 1280 × 800 and 1440 × 900. Set `SHOTS` to an existing directory for screenshots. See [renderer replay](design/RENDERER-REPLAY.md) for the synthetic comparison.
 
 ## Try the Phase 2.1 prototype
 
@@ -62,6 +62,6 @@ Switch to Studio Office from the project menu to try the same divider control wi
 
 ## Check the workspace
 
-Run `npm run check` for lint, strict type checking, tests and a production build. Use `npm test` for just the tests. The [decision brief](design/DECISION-BRIEF.md) describes how to reproduce the earlier design experiments.
+Run `npm run check` for lint, strict type checking, tests and a production build. Use `npm test` for just the tests. The speed limits run last and on their own (`npm run test:timing`), so close other heavy programs if one fails. The [decision brief](design/DECISION-BRIEF.md) describes how to reproduce the earlier design experiments.
 
 See [project scope](PROJECT.md), [product goals](PRODUCT.md), [domain terminology](CONTEXT.md) and [current progress](PROGRESS.md).
