@@ -1,7 +1,7 @@
 import type { analyze } from "../../packages/plan/engine.ts";
 import { axis } from "../../packages/plan/geometry.ts";
 import type { Box, Plan, Point } from "../../packages/plan/model.ts";
-import type { Side } from "./solids.ts";
+import type { Side, Stretch, Upright } from "./solids.ts";
 
 /** One straight side of a room, seen from the walls around it. */
 export interface Edge {
@@ -16,7 +16,7 @@ export interface Edge {
 }
 
 /** A length of wall and the side it shows to the outside. */
-interface Stretch { lo: number; hi: number; readonly side: Side | undefined }
+interface Run { lo: number; hi: number; readonly side: Side | undefined }
 
 /** A span of one long side of a wall box that a room looks at. */
 export interface Exposure { readonly lo: number; readonly hi: number; readonly edge: Edge }
@@ -28,8 +28,10 @@ export class Edges {
   readonly #walls: readonly Box[];
   /** Wall boxes by the line that one of their sides lies on. */
   readonly #ends = new Map<string, Box[]>();
+  /** The pieces of walls that run along X. */
+  readonly #level = new Set<Box>();
   /** The outside of each stretch of wall, by the pieces that make up the wall. */
-  readonly #runs = new Map<Box, readonly Stretch[]>();
+  readonly #runs = new Map<Box, readonly Run[]>();
 
   constructor(plan: Pick<Plan, "walls" | "openings">, { faces, solids, cuts }: Pick<ReturnType<typeof analyze>, "faces" | "solids" | "cuts">) {
     const pieces = new Map<string, Box[]>(plan.walls.map(({ id }) => [id, [...solids.get(id) ?? []]]));
@@ -62,6 +64,7 @@ export class Edges {
     const runs = new Map<string, Box[]>();
     for (const wall of plan.walls) {
       const { horizontal, at } = axis(wall), key = `${horizontal} ${at}`;
+      if (horizontal) for (const box of pieces.get(wall.id) as Box[]) this.#level.add(box);
       runs.set(key, [...runs.get(key) ?? [], ...pieces.get(wall.id) as Box[]]);
     }
     for (const [key, boxes] of runs) {
@@ -75,6 +78,41 @@ export class Edges {
     const [at, lo, hi] = horizontal ? [into > 0 ? y + d : y, x, x + w] : [into > 0 ? x + w : x, y, y + d];
     return (this.#lines.get(`${horizontal} ${at}`) ?? []).filter(edge => edge.into === into && edge.hi > lo && edge.lo < hi)
       .map(edge => ({ lo: Math.max(lo, edge.lo), hi: Math.min(hi, edge.hi), edge }));
+  }
+
+  /**
+   * Splits an upright face of a wall box that runs along an axis by the room that looks at it. Nothing does where the face is outside.
+   * A part against another wall is hidden, but its colour can glint through the seam, so it follows the rooms beside it.
+   * Between the two halves of a wall, that is the room on the other side of this half.
+   */
+  seen(box: Box, along: boolean, [horizontal, into]: Upright): Stretch<number | undefined>[] {
+    const [x, y, w, d] = box, end = horizontal ? x + w : y + d, found: Stretch<number | undefined>[] = [];
+    const exposed = this.along(box, horizontal, into).sort((a, b) => a.lo - b.lo);
+    const gap = (lo: number, hi: number, before: number | undefined, after: number | undefined) => {
+      const middle = (lo + hi) / 2;
+      if (!this.#met(box, horizontal, into, middle)) found.push({ lo, hi, finish: undefined });
+      else if (horizontal === along && this.#halved(box, along, into)) found.push({ lo, hi, finish: before ?? after ?? this.along(box, horizontal, -into as 1 | -1)[0]?.edge.face });
+      else if (before === undefined && after === undefined) found.push(...this.across(box, !horizontal, into > 0 ? -1 : 0, middle));
+      else found.push({ lo, hi: middle, finish: before ?? after }, { lo: middle, hi, finish: after ?? before });
+    };
+    let at = horizontal ? x : y;
+    exposed.forEach(({ lo, hi, edge }, i) => {
+      if (lo > at) gap(at, lo, exposed[i - 1]?.edge.face, edge.face);
+      found.push({ lo, hi, finish: edge.face });
+      at = hi;
+    });
+    if (at < end) gap(at, end, exposed.at(-1)?.edge.face, undefined);
+    return found;
+  }
+
+  /** The end of a wall box that runs along an axis, from one long side to the other: the room on each side, parted at a line. Half a wall has a room on one side only. */
+  across(box: Box, along: boolean, end: 0 | -1, line: number): Stretch<number | undefined>[] {
+    const [x, y, w, d] = box, [lo, hi] = along ? [y, y + d] : [x, x + w];
+    const room = (into: 1 | -1) => this.along(box, along, into).sort((a, b) => a.lo - b.lo).at(end)?.edge.face;
+    const near = room(-1), far = room(1);
+    if (this.#halved(box, along, 1)) return [{ lo, hi, finish: near }];
+    if (this.#halved(box, along, -1)) return [{ lo, hi, finish: far }];
+    return [{ lo, hi: line, finish: near }, { lo: line, hi, finish: far }];
   }
 
   /** Free room across a box from a line inside it, up to the walls that reach into the box on either side of that line. */
@@ -97,13 +135,24 @@ export class Edges {
       horizontal ? u < x + w && u + across > x : v < y + d && v + down > y);
   }
 
+  /** Whether the other half of the same wall lies on the side `into` of a wall box. */
+  #halved(box: Box, along: boolean, into: 1 | -1): boolean {
+    return this.#touching(box, along, into).some(other => this.#level.has(other) === along);
+  }
+
+  /** Whether another wall stands against the side `into` of a wall box at a point along it. */
+  #met(box: Box, horizontal: boolean, into: 1 | -1, along: number): boolean {
+    return this.#touching(box, horizontal, into).some(([u, v, across, down]) =>
+      horizontal ? u < along && u + across > along : v < along && v + down > along);
+  }
+
   /**
    * Which stretches of a run of wall face outside on one side. A join can leave two half as thick pieces side
    * by side, so each stretch looks past both. A stretch that ends another wall, or that no room touches, such
    * as a corner, follows its neighbours. Between two that differ it goes with the one that faces rooms on both
    * sides, so that one keeps its full height.
    */
-  #sides(boxes: readonly Box[], horizontal: boolean): Stretch[] {
+  #sides(boxes: readonly Box[], horizontal: boolean): Run[] {
     const span = ([x, y, w, d]: Box) => horizontal ? { lo: x, hi: x + w, near: y, far: y + d } : { lo: y, hi: y + d, near: x, far: x + w };
     const pieces = boxes.map(span).sort((a, b) => a.lo - b.lo), stops = new Set<number>();
     for (const [box, { lo, hi }] of boxes.map(box => [box, span(box)] as const)) {
@@ -113,7 +162,7 @@ export class Edges {
         for (const other of this.#touching(box, horizontal, into)) stops.add(Math.max(lo, span(other).lo)).add(Math.min(hi, span(other).hi));
       }
     }
-    const found: Stretch[] = [], sorted = [...stops].sort((a, b) => a - b);
+    const found: Run[] = [], sorted = [...stops].sort((a, b) => a - b);
     let open: number | undefined, first = 0;
     const close = (end: number) => {
       const last = found.at(-1);

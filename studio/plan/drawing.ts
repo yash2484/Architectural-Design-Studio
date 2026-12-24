@@ -1,9 +1,10 @@
 import type {analyze} from '../../packages/plan/engine.ts';
 import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
-import {floorFinish} from '../../packages/plan/finishes.ts';
 import {blocksDoors,furnitureBounds,furnitureClashes,furnitureHitsWall,furnitureKind,furnitureLayer,furnitureObstacleBoxes,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
 import {earlierCounterSymbol,furnitureSymbol} from '../furnishings.ts';
+import {dressSymbol} from '../furnishings/dressing.ts';
+import {floorParts} from './floors.ts';
 import {overlapWarnings} from './names.ts';
 import type {Box,Item,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
@@ -93,8 +94,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
         measures.push({field:'clearDepth',length:size.height,vertical:true,along:y,sides:[size.minX+300,size.minX+size.width-300]});
       }
     }
-    const fill=room?.id===selected?'#d9e8ff':floorFinish(room)==='tile'?'url(#art-tile)':'url(#art-oak)';
-    floors.push(`<polygon data-face="${i}" points="${points(outline)}" fill="${fill}"/>`);
+    floors.push(...floorParts(i,room,points(outline),room!==undefined&&room.id===selected));
     const labelHalf=Math.max(480,name.length*60);
     occupied.push([anchor.x-labelHalf,anchor.y-300,labelHalf*2,diff?740:540]);
     if(contains(outline,anchor))labels.push(`<g transform="translate(${anchor.x} ${anchor.y-100})"><text>${name}</text><text class="size" y="225">${area(areaMm2)}</text>${diff?`<text class="${cls}" y="435">${change(diff)}</text>`:''}</g>`);
@@ -167,7 +167,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
        measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});
        measures.push({field:'itemHeight',length:displayH,vertical:true,along:dy+displayH/2,sides:[dx+displayW+300,dx-300]});
     }
-    const art=earlier?earlierCounterSymbol(w,h):furnitureSymbol(kind,w,h,item.id);
+    const art=dressSymbol(item,earlier?earlierCounterSymbol(w,h):furnitureSymbol(kind,w,h,item.id));
     const transform=`translate(${x+w/2} ${y+h/2}) rotate(${rotation})`;
     const symbol=`<g class="furniture-art" transform="translate(${-w/2} ${-h/2})">${art}</g>`;
     // Earlier counters sit below the fixed sink and cooktop illustrations.

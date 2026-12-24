@@ -3,6 +3,7 @@ import {activate,backup,begin,fork,importCopy,importLimit,record,travel,type Pro
 import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
 import {furnitureCollides,furnitureObstacleBoxes,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
+import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
 import type {Opening,Plan,Point} from '../packages/plan/model.ts';
@@ -10,8 +11,10 @@ import {type FurnitureCatalogEntry,furnitureArtDefinitions,furnitureName,willowC
 import {mountFurniturePanel} from './furnishings/panel.ts';
 import {randomId} from './id.ts';
 import {clearSize,draw,extent,type View} from './plan/drawing.ts';
+import {mountFinishes} from './plan/finishes.ts';
 import {partsIn} from './plan/parts.ts';
 import {caption,explain,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
+import {itemName} from './plan/names.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
 
@@ -203,11 +206,26 @@ function propose(edits:Edit[]){
   catch(e){error(explain(doc.plan,e));}
   paint();
 }
+/** Saves a finish at once. Returns why not when a change is still open, so that it is neither lost nor saved with it. */
+function chooseFinish(id:string,use:FinishUse,name:string):string{
+  const typed=[...el('fields').querySelectorAll('input')].some(({value,defaultValue})=>value!==defaultValue);
+  if(pending||invalidFurniture||typed)return 'Apply or cancel the change above first. The finish stays as it was.';
+  try{save(record(doc,applyEdit(doc.plan,{type:'setFinish',id,use,name},doc.plan.revision)));}
+  catch(e){return message(e);}
+  const item=doc.plan.items.find(item=>item.id===id),of=item?itemName(doc.plan,item):chosenRoom()?.name;
+  hint(`${of} · ${finishLabel(use,name)} ${{floor:'floor',walls:'walls',fabric:'fabric',wood:'wood',worktop:'worktop'}[use]} saved · Undo takes it back`);
+  return '';
+}
+const finishes=mountFinishes(el('finishes'),chooseFinish);
 function inspect(){
   const wall=chosenWall(),o=chosenOpening(),room=chosenRoom(),item=current().items.find(i=>i.id===selected),entity=wall??o??room??item;
   const fields=el('fields');
   fields.oninput=null;
-  if(!entity){fields.innerHTML='<p>Choose an element on the plan or from the list. Use Wall to draw a partition or start a new outline.</p>';return;}
+  finishes.show(room?{room}:item&&doc.plan.items.includes(item)?{item}:undefined);
+  if(!entity){
+    const unnamed=base.faces.some(face=>!face.room)?'<p>A space without a name cannot keep a finish. Choose Room, click inside the space and name it. Then choose its floor and walls here.</p>':'';
+    fields.innerHTML=`<p>Choose an element on the plan or from the list. Use Wall to draw a partition or start a new outline.</p>${unnamed}`;return;
+  }
   const face=room&&base.faces.find(f=>f.room?.id===room.id);
   const size=face&&clearSize(face);
   const host=o&&doc.plan.walls.find(w=>w.id===o.host);
@@ -341,7 +359,7 @@ function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus();}
 button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;select(selected);focusDrawing();};
 for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
   save(travel(doc,delta));
-  if(button(id).disabled||document.activeElement===document.body)focusDrawing();
+  if(document.activeElement===document.body||button(id).disabled&&document.activeElement===button(id))focusDrawing();
 };
 projects.onchange=()=>{save(activate(doc,projects.selectedIndex));fit();};
 
@@ -530,8 +548,8 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space'&&!model&&(e.target===svg||e.target===document.body||!furniture.open&&e.target===button(tool))){
     e.preventDefault();spacePan=true;svg.classList.add('space-pan');return;
   }
-  // A text field undoes its own typing.
-  if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&!(e.target instanceof HTMLInputElement&&e.target.type!=='checkbox')){
+  // A text field undoes its own typing. Checkboxes and swatches have none.
+  if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&!(e.target instanceof HTMLInputElement&&!['checkbox','radio'].includes(e.target.type))){
     e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;
   }
   if(e.key==='Escape'){

@@ -2,6 +2,7 @@ import { wallBands } from "./bands.ts";
 import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, onRun, overlapArea } from "./geometry.ts";
 import type { Item, Opening, Plan, Point, Room, Wall } from "./model.ts";
 import {furnitureBounds,isFurnitureKind,resizeFurniture,rotateFurniture} from './furniture.ts';
+import { checkItemFinishes, checkRoomFinishes, type FinishUse } from "./finishes.ts";
 import { deriveTopology, type TopologySegment } from "./topology.ts";
 
 export type Edit =
@@ -22,6 +23,8 @@ export type Edit =
   | { type: "assignRoom"; room: Room }
   | { type: 'renameRoom'; id:string; name:string }
   | { type: "unassignRoom"; id: string }
+  /** The name is checked against the uses of the room or item it goes to. */
+  | { type: "setFinish"; id: string; use: FinishUse; name: string }
   | { type: "lock"; id: string; locked: boolean };
 
 export function analyze(plan: Plan) {
@@ -56,6 +59,7 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
   for(const item of plan.items){
     if(item.kind!==undefined&&!isFurnitureKind(item.kind))throw new Error(`Invalid furniture kind on ${item.id}`);
     if(item.rotation!==undefined&&![0,90,180,270].includes(item.rotation))throw new Error(`Invalid furniture rotation on ${item.id}`);
+    checkItemFinishes(item);
     const [x,y,w,h]=furnitureBounds(item);
     if(x< -1_000_000||y< -1_000_000||x+w>1_000_000||y+h>1_000_000)throw new Error(`Furniture ${item.id} exceeds the supported plan boundary`);
   }
@@ -66,6 +70,7 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
   for (const room of plan.rooms) {
     if (typeof room.name !== "string" || !room.name.trim()) throw new Error("Missing room name");
     if (![room.anchor.x,room.anchor.y].every(Number.isSafeInteger)) throw new Error("Invalid room anchor");
+    checkRoomFinishes(room);
     const face = locate(room.anchor);
     if (!face) throw new Error(`Room ${room.id} lost its enclosure or anchor`);
     if (face.room) throw new Error("Choose which room identity to keep before merging");
@@ -218,6 +223,17 @@ function editPlan(plan:Plan, edit:Edit):Plan {
       const target=plan.rooms.find(room=>room.id===edit.id);
       if(!target||target.locked)throw new Error('Select an unlocked room to rename.');
       return {...plan,rooms:plan.rooms.map(room=>room===target?{...room,name:edit.name}:room)};
+    }
+    case "setFinish": {
+      const {id,use,name}=edit,room=plan.rooms.find(candidate=>candidate.id===id);
+      if(room){
+        if(room.locked)throw new Error('Select an unlocked room to change its finishes.');
+        if(use!=='floor'&&use!=='walls')throw new Error(`A room has no ${use} finish.`);
+        return {...plan,rooms:plan.rooms.map(candidate=>candidate===room?{...room,[use]:name}:candidate)};
+      }
+      const item=furnitureItem(plan,id);
+      if(use==='floor'||use==='walls')throw new Error(`Furniture has no ${use} finish.`);
+      return {...plan,items:plan.items.map(candidate=>candidate===item?{...item,[use]:name}:candidate)};
     }
     case "unassignRoom": return {...plan,rooms:remove(plan.rooms,edit.id)};
     case "lock": {

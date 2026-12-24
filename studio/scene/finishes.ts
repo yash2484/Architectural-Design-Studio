@@ -2,8 +2,8 @@ import {
   Color, CustomBlending, type Material, type MaterialParameters, MeshBasicMaterial, type MeshBasicMaterialParameters,
   MeshPhysicalMaterial, MeshStandardMaterial, MinEquation, type Texture,
 } from "three";
-import type { FloorFinish } from "../../packages/plan/finishes.ts";
-import { boardsTexture, tileTexture, wallToneTexture } from "./textures.ts";
+import type { FloorFinish, WallFinish } from "../../packages/plan/finishes.ts";
+import { boardsTexture, carpetTexture, DARK_TILES, stoneTexture, tileTexture, WALNUT_BOARDS, wallTileTexture, wallToneTexture } from "./textures.ts";
 
 /** Every material in the 3D view, by name. Colours are deeper versions of the plan palette in `furnishings.ts`. */
 const PALETTE = {
@@ -23,6 +23,11 @@ const PALETTE = {
   /** A lampshade with its light on. */
   shade: { color: 0xfff3dd, roughness: 0.95, emissive: 0xffd9a3, emissiveIntensity: 0.32 },
   warning: { color: 0xa22e18, roughness: 0.82 },
+  charcoal: { color: 0x5c6265, roughness: 0.95 },
+  blue: { color: 0x9cacb9, roughness: 0.95 },
+  /** Black paint. It stays lighter than the dark gaps between doors. */
+  black: { color: 0x47494a, roughness: 0.6 },
+  "dark-stone": { color: 0x6b7072, roughness: 0.38 },
 } as const;
 
 export type Finish = keyof typeof PALETTE | "glass";
@@ -45,34 +50,67 @@ export function createFinishes(shared: MaterialParameters = {}): Finishes {
 export const BACKGROUND = new Color(0xe5e3de);
 
 /** Finishes of the building itself. They keep plain depth, unlike the finishes of items. */
-export type Surface = FloorFinish | "plaster" | "cut" | "trim" | "joinery" | "door" | "handle" | "glazing" | "contact" | "ground";
+export type WallSurface = "plaster" | `wall-${Exclude<WallFinish, "white">}`;
+export const wallSurface = (finish: WallFinish): WallSurface => finish === "white" ? "plaster" : `wall-${finish}`;
+/** Painted walls, by colour. Tile is the only wall with a pattern. */
+const PAINT = { plaster: 0xfaf9f6, "wall-warm-white": 0xf3eadb, "wall-sage": 0xbac6b1, "wall-clay": 0xd8baa8, "wall-grey": 0xc6cacd } as const;
+export const isPaint = (surface: Surface) => Object.hasOwn(PAINT, surface);
+export const isWall = (surface: Surface) => surface === "wall-tile" || isPaint(surface);
+export type Surface = FloorFinish | WallSurface | "cut" | "trim" | "joinery" | "door" | "handle" | "glazing" | "contact" | "ground";
 export type Surfaces = Readonly<Record<Surface, Material>>;
 
+const FLOOR = {
+  boards: [boardsTexture, 0.62], tile: [tileTexture, 0.4], "walnut-boards": [() => boardsTexture(WALNUT_BOARDS), 0.6], "dark-tile": [() => tileTexture(DARK_TILES), 0.45],
+  stone: [stoneTexture, 0.55], carpet: [carpetTexture, 1],
+} as const satisfies Record<FloorFinish, readonly [texture: () => Texture, roughness: number]>;
+export const isFloor = (surface: Surface): surface is FloorFinish => Object.hasOwn(FLOOR, surface);
+
 /**
- * One set per scene, owned by the caller like `createFinishes`. Cut wall tops reuse the plan's graphite so both views read alike.
+ * One set per scene, owned by the caller, who disposes it as a whole. Cut wall tops reuse the plan's graphite so both views read alike.
  * Every variant of a material compiles its own shader when 3D first opens, so surfaces share three: plain, textured and shaded.
+ * The patterns a home rarely has are drawn when it first shows them.
  */
-export function createSurfaces(): Surfaces {
-  const solid = (name: Surface, color: number, roughness: number) => new MeshStandardMaterial({ name, color, roughness });
+export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: ReadonlySet<Material> } {
+  const made = new Set<Material>(), keep = <T extends Material>(material: T) => { made.add(material); return material; };
+  const solid = (name: Surface, color: number, roughness: number) => keep(new MeshStandardMaterial({ name, color, roughness }));
   const textured = (name: Surface, map: Texture, roughness: number, color = 0xffffff) => {
-    const material = new MeshStandardMaterial({ name, map, roughness, color });
+    const material = keep(new MeshStandardMaterial({ name, map, roughness, color }));
     material.addEventListener("dispose", () => map.dispose());
     return material;
   };
   const shaded = (name: Surface, more: MeshBasicMaterialParameters = {}) =>
-    new MeshBasicMaterial({ name, vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, ...more });
+    keep(new MeshBasicMaterial({ name, vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, ...more }));
+  const paint = (name: keyof typeof PAINT) => textured(name, wallToneTexture(), 0.95, PAINT[name]);
+  const floor = (name: FloorFinish) => textured(name, FLOOR[name][0](), FLOOR[name][1]);
+  const later = new Map<Surface, Material>(), lazy = (name: Surface, make: () => Material) => {
+    const material = later.get(name) ?? make();
+    later.set(name, material);
+    return material;
+  };
   return {
-    plaster: textured("plaster", wallToneTexture(), 0.95, 0xfaf9f6),
-    cut: solid("cut", 0x363b3e, 0.85),
-    trim: solid("trim", 0xfdfcfa, 0.6),
-    joinery: solid("joinery", 0xc3ad8a, 0.6),
-    door: solid("door", 0xcab492, 0.6),
-    handle: solid("handle", 0x4a4f50, 0.4),
-    boards: textured("boards", boardsTexture(), 0.62),
-    tile: textured("tile", tileTexture(), 0.4),
-    glazing: shaded("glazing"),
-    contact: shaded("contact"),
-    // Rooms side by side shade the same ground. The darkest wins, so their overlap does not show.
-    ground: shaded("ground", { blending: CustomBlending, blendEquation: MinEquation }),
+    made,
+    surfaces: {
+      plaster: paint("plaster"),
+      cut: solid("cut", 0x363b3e, 0.85),
+      trim: solid("trim", 0xfdfcfa, 0.6),
+      joinery: solid("joinery", 0xc3ad8a, 0.6),
+      door: solid("door", 0xcab492, 0.6),
+      handle: solid("handle", 0x4a4f50, 0.4),
+      boards: floor("boards"),
+      tile: floor("tile"),
+      glazing: shaded("glazing"),
+      contact: shaded("contact"),
+      // Rooms side by side shade the same ground. The darkest wins, so their overlap does not show.
+      ground: shaded("ground", { blending: CustomBlending, blendEquation: MinEquation }),
+      get "walnut-boards"() { return lazy("walnut-boards", () => floor("walnut-boards")); },
+      get "dark-tile"() { return lazy("dark-tile", () => floor("dark-tile")); },
+      get stone() { return lazy("stone", () => floor("stone")); },
+      get carpet() { return lazy("carpet", () => floor("carpet")); },
+      get "wall-warm-white"() { return lazy("wall-warm-white", () => paint("wall-warm-white")); },
+      get "wall-sage"() { return lazy("wall-sage", () => paint("wall-sage")); },
+      get "wall-clay"() { return lazy("wall-clay", () => paint("wall-clay")); },
+      get "wall-grey"() { return lazy("wall-grey", () => paint("wall-grey")); },
+      get "wall-tile"() { return lazy("wall-tile", () => textured("wall-tile", wallTileTexture(), 0.35)); },
+    },
   };
 }
