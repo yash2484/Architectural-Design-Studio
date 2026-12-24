@@ -35,10 +35,10 @@ describe("wall finishes", () => {
     assert.equal(look(model, [3000, 1200, 2000], EAST), "wall-sage wall");
     assert.equal(look(model, [4500, 1200, 2000], WEST), "wall-clay wall");
     assert.equal(look(model, [7000, 1200, 2000], EAST), "wall-clay wall");
-    assert.equal(look(model, [9000, 1200, 2500], WEST), "wall-tile wall");
+    assert.equal(look(model, [9000, 1200, 1000], WEST), "wall-tile wall");
     // The hall has no finish, so its side of the same walls stays white, like every outside face.
     assert.equal(look(model, [1000, 1200, 4000], NORTH), "plaster wall");
-    assert.equal(look(model, [1000, 1200, -900], SOUTH), "plaster wall");
+    assert.equal(look(model, [3300, 1200, -900], SOUTH), "plaster wall");
     assert.equal(look(model, [-900, 1200, 1000], EAST), "plaster wall");
   });
 
@@ -76,10 +76,10 @@ describe("wall finishes", () => {
   });
 
   test("the end of a wall inside a room and both sides of it belong to that room", () => {
-    const plan = finish({ ...bare, walls: [...bare.walls, wall("stub", 6000, 4650, 6000, 6000)] } as Plan, "living", "walls", "clay"), stub = load(plan);
-    assert.equal(look(stub, [6000, 1200, 7000], NORTH), "wall-clay wall");
-    assert.equal(look(stub, [5000, 1200, 5500], EAST), "wall-clay wall");
-    assert.equal(look(stub, [7000, 1200, 5500], WEST), "wall-clay wall");
+    const plan = finish({ ...bare, walls: [...bare.walls, wall("stub", 9000, 4650, 9000, 6000)] } as Plan, "living", "walls", "clay"), stub = load(plan);
+    assert.equal(look(stub, [9000, 1200, 7000], NORTH), "wall-clay wall");
+    assert.equal(look(stub, [8000, 1200, 5500], EAST), "wall-clay wall");
+    assert.equal(look(stub, [10000, 1200, 5500], WEST), "wall-clay wall");
     stub.dispose();
   });
 
@@ -93,7 +93,7 @@ describe("wall finishes", () => {
 
   test("an unnamed space stays white and has its boards", () => {
     const { bath: _, ...rest } = Object.fromEntries(bare.rooms.map(r => [r.id, r])), plan = load({ ...home, rooms: Object.values(rest) });
-    assert.equal(look(plan, [9000, 1200, 2500], WEST), "plaster wall");
+    assert.equal(look(plan, [9000, 1200, 1000], WEST), "plaster wall");
     plan.dispose();
   });
 
@@ -121,7 +121,13 @@ describe("bathroom tile on walls", () => {
     assert.ok(mesh);
     const [position, normal, uv] = ["position", "normal", "uv"].map(name => mesh.geometry.getAttribute(name));
     assert.ok(position && normal && uv);
-    for (let i = 0; i < position.count; i++) {
+    const index = mesh.geometry.getIndex(), corner = (i: number) => new Vector3().fromBufferAttribute(position, i);
+    assert.ok(index);
+    // What a lowered wall cuts away collapses to nothing and is not drawn.
+    const drawn = new Set(Array.from({ length: index.count / 3 }, (_, t) => [0, 1, 2].map(k => index.getX(t * 3 + k))).filter(([a, b, c]) =>
+      corner(b as number).sub(corner(a as number)).cross(corner(c as number).sub(corner(a as number))).length() > 1e-9).flat());
+    assert.ok(drawn.size > 20);
+    for (const i of drawn) {
       const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
       const expected = normal.getY(i) ? [x, z] : normal.getX(i) ? [z, y] : [x, y];
       assert.ok(Math.abs(uv.getX(i) - (expected[0] as number)) < 1e-6 && Math.abs(uv.getY(i) - (expected[1] as number)) < 1e-6, `${i}: ${uv.getX(i)} ${uv.getY(i)} at ${expected}`);

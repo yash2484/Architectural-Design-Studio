@@ -386,8 +386,8 @@ describe("scene updates follow plan edits", () => {
     track();
     const walls = old.group.children.filter(child => child instanceof Mesh).map(mesh => mesh.geometry as BufferGeometry);
     const materials = [...disposed.keys()].filter(resource => "isMaterial" in resource);
-    const [staleFurniture] = itemMeshes(model, "item-0"), sofa = geometry("item-8"), table = geometry("item-7");
-    assert.ok(staleFurniture && walls.length === 11 && materials.length > 3);
+    const [keptFurniture] = itemMeshes(model, "item-0"), staleWall = old.group.children.find(child => child instanceof Mesh), sofa = geometry("item-8"), table = geometry("item-7");
+    assert.ok(keptFurniture && staleWall && walls.length === 11 && materials.length > 3);
 
     model.update(applyEdit(willowPlan, { type: "moveWall", id: "partition", delta: 100 }, 0));
     track();
@@ -397,7 +397,10 @@ describe("scene updates follow plan edits", () => {
     assert.equal(old.group.parent, null);
     assert.equal(model.root.children.length, 1);
     assert.equal(model.root.children[0]?.userData.revision, 1);
-    assert.equal(model.pick({ object: staleFurniture, faceIndex: null }), undefined);
+    // An item that did not change moves to the new revision. The walls of the old one belong to nothing.
+    assert.equal(itemMeshes(model, "item-0")[0], keptFurniture);
+    assert.deepEqual(model.pick({ object: keptFurniture, faceIndex: null }), { kind: "furniture", id: "item-0" });
+    assert.equal(model.pick({ object: staleWall, faceIndex: 0 }), undefined);
     old.dispose();
     assert.deepEqual([times(walls), times(sofa)], [[1], [0]]);
 
@@ -408,9 +411,12 @@ describe("scene updates follow plan edits", () => {
     foreignModel.dispose();
 
     // A new size replaces that item's geometry only.
+    const [staleFurniture] = itemMeshes(model, "item-8");
+    assert.ok(staleFurniture);
     model.update({ ...willowPlan, revision: 2, items: willowPlan.items.map(item => item.id === "item-8" ? { ...item, footprint: [8190, 6500, 2000, 900] } : item) });
     track();
     assert.deepEqual([times(sofa), times(table)], [[1], [0]]);
+    assert.equal(model.pick({ object: staleFurniture, faceIndex: null }), undefined);
     model.dispose();
     assert.deepEqual([...new Set(disposed.values())], [1]);
   });
