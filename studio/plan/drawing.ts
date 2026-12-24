@@ -3,8 +3,9 @@ import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
 import {floorFinish} from '../../packages/plan/finishes.ts';
 import {blocksDoors,furnitureBounds,furnitureClashes,furnitureHitsWall,furnitureKind,furnitureLayer,furnitureObstacleBoxes,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
-import {earlierCounterSymbol,furnitureName,furnitureSymbol} from '../furnishings.ts';
-import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
+import {earlierCounterSymbol,furnitureSymbol} from '../furnishings.ts';
+import {overlapWarnings} from './names.ts';
+import type {Box,Item,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
 
 export type View=ReturnType<typeof analyze>;
@@ -153,17 +154,15 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
     if(boxes.flat().join()!==view.solids.get(id)?.flat().join())lines.push(`<g class="ghost">${boxes.map(rect).join('')}</g>`);
   }
   // Rugs lie under walls and door swings too. What tucks under a table is drawn before it, and what hangs comes last.
+  const overlaps:{item:Item;wall:boolean;others:Item[]}[]=[];
   for(const item of plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b))){
     const [x,y,w,h]=item.footprint,rotation=item.rotation??0,selectedItem=item.id===selected;
-    const kind=furnitureKind(item),earlier=isEarlierCounter(item),name=furnitureName(kind);
+    const kind=furnitureKind(item),earlier=isEarlierCounter(item);
     const display=furnitureBounds(item),[dx,dy,displayW,displayH]=display;
     const wallHit=furnitureHitsWall(item,obstacles),itemHits=furnitureClashes(plan,item),collision=wallHit||itemHits.length>0;
     const round=kind==='coffee-table'||kind==='side-table'||kind==='round-rug'||kind==='floor-lamp'||kind==='bar-stool';
     const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
-    if(collision){
-      const targets=[...(wallHit?['a wall']:[]),...itemHits.map(other=>`furniture ${plan.items.indexOf(other)+1}`)].join(' and ');
-      warnings.push(`${name??'Furniture'} ${plan.items.indexOf(item)+1} overlaps ${targets}.`);
-    }
+    if(collision)overlaps.push({item,wall:wallHit,others:itemHits});
     if(selectedItem&&!item.locked){
        measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});
        measures.push({field:'itemHeight',length:displayH,vertical:true,along:dy+displayH/2,sides:[dx+displayW+300,dx-300]});
@@ -180,5 +179,5 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
   }
   if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm · axes</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
   const badges=measures.map(m=>placeMeasure(m,occupied)).filter(Boolean);
-  return {floors,lines:[...rugs,...lines,`<g class="labels">${labels.join('')}</g>`,...badges],rows:rows.join(''),warnings:[...new Set(warnings)].join(' ')};
+  return {floors,lines:[...rugs,...lines,`<g class="labels">${labels.join('')}</g>`,...badges],rows:rows.join(''),warnings:[...overlapWarnings(plan,selected,overlaps),...new Set(warnings)].join(' ')};
 }

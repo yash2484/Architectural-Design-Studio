@@ -7,6 +7,7 @@ import { FURNITURE_KINDS, blocksDoors, DOOR_HEAD_MM, furnitureBounds, furnitureC
 import type { Box, FurnitureKind, Item, Plan } from "../packages/plan/model.ts";
 import { furnitureCatalog } from "../studio/furnishings.ts";
 import { draw } from "../studio/plan/drawing.ts";
+import { caption } from "../studio/plan/inspector.ts";
 import { BuildingModel, HEIGHTS_MM } from "../studio/scene/building.ts";
 
 const wall = { id: "wall", start: { x: 0, y: -3000 }, end: { x: 0, y: 3000 }, thickness: 100 };
@@ -43,7 +44,7 @@ describe("fit rules", () => {
     }
     const inWall = judge({ ...empty, walls: [wall], items: [item("table", "dining-table", [100, 0, 1400, 800]), item("seat", "dining-chair", [-200, 100, 450, 500])] });
     assert.deepEqual(inWall.flagged, ["seat"], "the table it tucks under does not excuse the wall");
-    assert.match(inWall.warnings, /^dining chair 2 overlaps a wall\.$/);
+    assert.match(inWall.warnings, /^Dining chair overlaps a wall\.$/);
     // One chair can be fine under the table and still be in the way of its neighbour.
     const pair = judge({ ...empty, items: [item("table", "dining-table", [0, 0, 1400, 800]), item("a", "dining-chair", [100, 500, 420, 500]), item("b", "dining-chair", [400, 500, 420, 500])] });
     assert.deepEqual(pair.flagged, ["a", "b"]);
@@ -77,8 +78,8 @@ describe("fit rules", () => {
     assert.deepEqual(judge({ ...empty, items: [{ id: "a", footprint: [0, 0, 500, 500] }, item("cabinet", "wall-cabinet", [0, 0, 800, 350])] }).flagged, ["a", "cabinet"]);
     const onWall = (footprint: Box) => judge({ ...empty, walls: [wall], openings: [{ id: "window", host: "wall", kind: "window", offset: 2600, width: 900 }], items: [item("cabinet", "wall-cabinet", footprint)] });
     assert.deepEqual(onWall([50, 1000, 350, 800]).flagged, [], "against the wall");
-    assert.match(onWall([0, 1000, 350, 800]).warnings, /^wall cabinet 1 overlaps a wall\.$/);
-    assert.match(onWall([0, -300, 350, 500]).warnings, /^wall cabinet 1 overlaps a wall\.$/, "in the window");
+    assert.match(onWall([0, 1000, 350, 800]).warnings, /^Wall cabinet overlaps a wall\.$/);
+    assert.match(onWall([0, -300, 350, 500]).warnings, /^Wall cabinet overlaps a wall\.$/, "in the window");
   });
 
   test("a wall cabinet hangs lower than a door, so it stops one", () => {
@@ -87,6 +88,14 @@ describe("fit rules", () => {
     assert.match(warnings, /swing meets furniture/);
     for (const kind of FURNITURE_KINDS) assert.equal(blocksDoors(item("x", kind, [0, 0, 1, 1])), !kind.endsWith("rug"), kind);
     assert.equal(DOOR_HEAD_MM, HEIGHTS_MM.doorHead);
+  });
+
+  test("a warning names things as the list does, tells each pair once and starts with the selection", () => {
+    const plan: Plan = { ...empty, items: [item("a", "bed", [0, 0, 1600, 2000]), item("b", "nightstand", [1500, 0, 450, 400]), item("c", "bed", [5000, 0, 1600, 2000]), item("d", "bed", [100, 0, 1600, 2000])] };
+    const view = analyze(plan), warnings = (selected: string) => draw(plan, view, view, selected).warnings;
+    assert.equal(warnings("d"), "Bed 3 overlaps Bed 1 and Nightstand. Bed 1 overlaps Nightstand.");
+    assert.equal(warnings(""), "Bed 1 overlaps Nightstand and Bed 3. Nightstand overlaps Bed 3.");
+    assert.ok(caption(plan, "d").startsWith("Bed 3 ·"));
   });
 
   test("what hangs is drawn last, whatever the order of the items", () => {

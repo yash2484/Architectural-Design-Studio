@@ -5,6 +5,8 @@
   <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css">
   <script type="module" src="/workspace.ts"></script>
 </head><body>
+<!-- The drawing and the furniture panel share these patterns, so they stay outside the drawing, which 3D hides. -->
+<svg class="sr-only" aria-hidden="true"><defs id="art-defs"></defs></svg>
 <header>
   <svg aria-hidden="true" class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21V8L12 2l10 6v13H2Zm7 0V10h13M15 10v6h7"/></svg>
   <select id="project" aria-label="Design alternative"></select>
@@ -17,21 +19,29 @@
   <section id="canvas" aria-label="Drawing area">
     <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the drawing owns keyboard movement and cancellation -->
       <svg id="drawing" tabindex="0" aria-label="Plan. Select an element and use arrow keys to move, Enter to apply or Escape to cancel.">
-       <title>Editable ground floor</title><defs id="art-defs"></defs>
+       <title>Editable ground floor</title>
       <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="guide" pointer-events="none"></g>
     </svg>
     <div id="scene" hidden></div>
     <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button></div>
   </section>
   <div id="notices" role="alert" aria-atomic="false"></div>
-  <aside><div class="heading">Properties <small>Ground floor</small></div>
-    <div class="block"><select id="element" aria-label="Select element"></select><div id="fields"></div>
+  <aside>
+    <section id="furniture-panel" aria-labelledby="furniture-title" hidden>
+      <div class="heading"><h2 id="furniture-title">Furniture</h2><button type="button" id="furniture-close" aria-label="Close furniture"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="find"><input id="furniture-search" type="search" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Search, for example chair" aria-label="Search furniture" aria-describedby="furniture-in-3d"><button type="button" id="furniture-clear" aria-label="Clear search" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+      <p id="furniture-status" role="status"></p>
+      <p id="furniture-in-3d">Objects are placed in Plan. Choosing one here leaves the 3D view.</p>
+      <div id="furniture-empty" hidden><p id="furniture-unmatched"></p><button type="button" id="furniture-all">Show all furniture</button></div>
+      <div id="catalog"></div>
+    </section>
+    <div class="heading">Properties <small>Ground floor</small></div>
+    <div class="block" id="selection"><select id="element" aria-label="Select element"></select><div id="fields"></div>
       <div id="error" role="alert"></div><div id="warnings" role="status"></div>
       <div id="commit"><button type="button" id="cancel">Cancel</button><button type="button" id="apply">Apply change</button></div>
     </div>
     <div class="block"><h2>Floor areas</h2><div id="areas"></div></div>
       <div class="block"><h2>Drawing</h2><label><input id="art" type="checkbox" checked> Furniture reference</label><label><input id="draft" type="checkbox"> Linework</label><label><input id="snap" type="checkbox" checked> Snap to walls & 50 mm grid</label></div>
-    <div class="block"><h2>Furniture</h2><fieldset id="catalog" class="catalog"><legend class="sr-only">Furniture catalog</legend></fieldset></div>
   </aside>
 </main>
 <footer><span id="hint" role="status"></span><span>Concept plan · mm</span></footer>

@@ -13,12 +13,80 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
   const furniture=()=>p.locator('#drawing .furniture');
   /** The fixed illustrations as they show, which is not at all in a furnished plan. */
   const fixed=()=>at('interior').evaluate(layer=>getComputedStyle(layer).display==='none'?'':layer.innerHTML);
+  const focused=()=>p.evaluate(()=>document.activeElement.id||document.activeElement.dataset.kind);
+  const shown=()=>at('catalog').locator('button:visible');
+  /** Opens the panel, searches, and places objects with the mouse and with the keyboard alone. It leaves the plan as it was. */
+  async function panelJourney(){
+    const search=at('furniture-search'),status=at('furniture-status'),before=await furniture().count(),size=await at('canvas').boundingBox();
+    const press=(...keys)=>keys.reduce((done,key)=>done.then(()=>p.keyboard.press(key)),Promise.resolve());
+    await click('Furnish');
+    assert.equal(await focused(),'furniture-search');
+    assert.deepEqual(await p.locator('nav [aria-pressed=true]').allInnerTexts(),['Furnish']);
+    assert.ok(!await at('areas').isVisible(),'the panel takes the place of Properties');
+    assert.deepEqual(await at('catalog').locator('h3').allTextContents(),['Sleeping','Living','Dining','Kitchen','Bath','Work']);
+    const small=await p.locator('nav button,#furniture-panel button:visible,#furniture-search').evaluateAll(all=>all.filter(node=>{const box=node.getBoundingClientRect();return box.width<24||box.height<24;}).length);
+    assert.equal(small,0,'every control is at least 24 px');
+    assert.ok(await at('catalog').evaluate(list=>list.scrollHeight>list.clientHeight&&list.getBoundingClientRect().bottom<=innerHeight),'the list scrolls inside the panel');
+
+    // Search, find nothing, and clear.
+    await search.fill('  TABLE  coffee');assert.equal(await shown().count(),1);assert.match(await status.innerText(),/^1 object\b/);
+    await search.fill('grand piano');assert.equal(await shown().count(),0);assert.match(await status.innerText(),/^0 objects/);
+    assert.match(await at('furniture-empty').innerText(),/Nothing matches “grand piano”/);assert.equal(await focused(),'furniture-search');
+    await click('furniture-all');assert.equal(await shown().count(),34);assert.equal(await focused(),'furniture-search');
+    await search.fill('rug');await press('Escape');assert.equal(await search.inputValue(),'');assert.equal(await shown().count(),34);
+
+    // With the mouse: entry, room, Apply. The object keeps its fields while the list waits for the next one.
+    await p.locator('#catalog button[data-kind="office-chair"]').click();
+    assert.equal(await p.locator('#catalog [aria-current=true]').count(),1);assert.equal(await focused(),'drawing');
+    await p.mouse.click(...await point(6000,4000));
+    assert.equal(await furniture().count(),before+1);assert.equal(await at('itemWidth').inputValue(),'690');
+    assert.equal(await p.locator('#catalog [aria-current]').count(),0);
+    await p.locator('#catalog button[data-kind="office-chair"]').click();
+    assert.match(await at('hint').innerText(),/Apply or cancel/);assert.equal(await furniture().count(),before+1);
+    await apply();
+    assert.ok(await at('itemWidth').isVisible());assert.ok(await at('furniture-panel').isVisible());
+
+    // With the keyboard alone, from the object just placed to the next one, and back to an unchanged plan.
+    await press('f');assert.equal(await focused(),'furniture-search');
+    await p.keyboard.type('lamp floor');assert.match(await status.innerText(),/Enter picks Floor lamp/);
+    await press('Enter');assert.equal(await focused(),'drawing');
+    await press('Escape');assert.equal(await focused(),'floor-lamp');
+    await press('Enter','ArrowRight','Enter');assert.equal(await furniture().count(),before+2);
+    await press('Enter');await saved();assert.equal(await focused(),'drawing');
+    await press('Control+z');await saved();assert.equal(await furniture().count(),before+1);
+    await press('Control+z');await saved();assert.equal(await furniture().count(),before);
+
+    // The list is one stop for Tab, and arrows move inside it.
+    await press('f','Control+a','Delete','ArrowDown');assert.equal(await focused(),'floor-lamp');
+    await press('Home');assert.equal(await focused(),'bed');
+    await press('ArrowRight','ArrowDown');assert.equal(await focused(),'wardrobe');
+    await press('Tab');assert.equal(await focused(),'element');await press('Shift+Tab');assert.equal(await focused(),'wardrobe');
+    await press('Escape');assert.equal(await focused(),'Furnish');assert.ok(!await at('furniture-panel').isVisible());
+
+    // Every other way out, also after Space on a focused button.
+    await press('Space');assert.equal(await focused(),'furniture-search');await click('furniture-close');assert.equal(await focused(),'Furnish');
+    await press('Enter');await click('Furnish');assert.ok(!await at('furniture-panel').isVisible());assert.equal(await focused(),'Furnish');
+    for(const tool of ['Wall','Select']){
+      await click('Furnish');await at(tool).focus();await press('Space');
+      assert.ok(!await at('furniture-panel').isVisible());assert.equal(await at(tool).getAttribute('aria-pressed'),'true');
+    }
+
+    // The panel stays usable in 3D and says that choosing an object returns to Plan.
+    await click('model');await p.locator('#scene canvas').waitFor();await click('Furnish');
+    assert.ok(await at('scene').isVisible());assert.ok(await at('furniture-in-3d').isVisible());
+    await p.keyboard.type('sofa');await press('Enter');
+    assert.ok(await at('drawing').isVisible());assert.match(await at('hint').innerText(),/^Back in Plan/);assert.ok(!await at('furniture-in-3d').isVisible());
+    await press('Escape');await click('Select');
+    assert.deepEqual(await at('canvas').boundingBox(),size,'the drawing never changes size');
+  }
   try{
     await p.goto(url);await at('delta').waitFor();
     await opened();
     assert.equal(await at('catalog').locator('button').count(),34);
     assert.equal(await at('element').locator('option').count(),70);
     assert.equal(await furniture().count(),45);
+    assert.equal(await at('art').isVisible(),false,'a furnished plan has no reference to switch');
+    await panelJourney();await click('Furnish');
     // Follow every outline, because the box around a turned leaf is larger than the leaf.
     const outside=await at('catalog').locator('svg').evaluateAll(all=>all.flatMap(svg=>{
       // The preview leaves a margin of 80 mm around the footprint.
@@ -30,6 +98,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
       return shapes.length&&!out?[]:[svg.closest('button').textContent];
     }));
     assert.deepEqual(outside,[],'every symbol is drawn inside its footprint');
+    await click('Furnish');assert.ok(await at('areas').isVisible());
 
     await select('item-8');await at('drawing').focus();
     const sofa=p.locator('[data-furniture="item-8"].colliding');
@@ -77,6 +146,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await click('plan');
 
     // Place a desk beside the bed, where the two outlines only touch.
+    await click('Furnish');
     await p.locator('#catalog button[data-kind="desk"]').click();
     await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());
     await p.locator('#catalog button[data-kind="desk"]').focus();await p.keyboard.press('Enter');
@@ -132,7 +202,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     // Preview a bed over the existing bed: report the fit issue, but allow Apply.
     await p.locator('#catalog button[data-kind="bed"]').first().click();
     await p.mouse.click(...await point(1300,1300));
-    assert.match(await at('warnings').innerText(),/overlaps furniture/i);
+    assert.match(await at('warnings').innerText(),/^Bed 3 overlaps Bed 1/);
     assert.equal(await p.locator('.furniture.selected').getAttribute('class').then(value=>value.includes('colliding')),true);
     assert.ok(await at('apply').isEnabled());
     await click('cancel');assert.ok(await at('apply').isDisabled());
@@ -165,6 +235,8 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await click('files');await at('upload').setInputFiles(join(__dirname,'../fixtures/earlier-project.json'));
     await at('dialog').waitFor({state:'hidden'});await saved();assert.equal(await furniture().count(),11);
     const drawn=await fixed();
+    if(await at('furniture-panel').isVisible())await click('furniture-close');
+    assert.ok(await at('art').isVisible());await at('art').uncheck();assert.equal(await fixed(),'');await at('art').check();
     assert.ok(drawn.includes('translate(90 380)')&&drawn.includes('translate(4730 5610)'),'an earlier project keeps its illustrations');
     await empty();assert.equal(await fixed(),drawn);
     await click('undo');await saved();assert.equal(await fixed(),drawn);
