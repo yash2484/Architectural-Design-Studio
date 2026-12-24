@@ -38,7 +38,7 @@ test('a window hole acts as wall for fit but doors and passages remain open',()=
 
 test('furniture catalog keeps typed kinds and measurable whole-millimetre footprints',()=>{
   const catalog=furnitureCatalog();
-  assert.equal(catalog.length,31);
+  assert.equal(catalog.length,34);
   assert.deepEqual([...new Set(catalog.map(item=>item.kind))].toSorted(),[...FURNITURE_KINDS].toSorted(),'every kind can be placed');
   assert.deepEqual([...new Set(catalog.map(item=>item.group))],[...FURNITURE_GROUPS],'entries come in the order of the groups');
   for(const key of ['id','name'] as const)assert.equal(new Set(catalog.map(item=>item[key])).size,catalog.length,`${key} is unique`);

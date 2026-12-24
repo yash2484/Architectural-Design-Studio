@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { Box3, Group, Material, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
-import { FURNITURE_KINDS } from "../packages/plan/furniture.ts";
+import { FURNITURE_KINDS, furnitureHeights } from "../packages/plan/furniture.ts";
 import type { Box, Opening, Plan } from "../packages/plan/model.ts";
 import { BuildingModel, HEIGHTS_MM, openingSpan, type Piece } from "../studio/scene/building.ts";
 import { mountScene, SceneUnavailableError } from "../studio/scene/index.ts";
@@ -167,9 +167,9 @@ describe("scene meshes from the Willow plan", () => {
           }
         }
         // The gap that keeps the planes apart is too small to see, and always inside the footprint.
-        const box = new Box3(), [x, y, w, h] = footprint;
+        const box = new Box3(), [x, y, w, h] = footprint, [low] = furnitureHeights({ id: "seat", footprint, ...(kind ? { kind } : {}) });
         for (const mesh of seat) box.expandByObject(mesh);
-        [box.min.x - mm(x), box.min.y, box.min.z - mm(y), mm(x + w) - box.max.x, mm(y + h) - box.max.z].forEach(gap => {
+        [box.min.x - mm(x), box.min.y - mm(low), box.min.z - mm(y), mm(x + w) - box.max.x, mm(y + h) - box.max.z].forEach(gap => {
           assert.ok(gap > 0 && gap < 0.002, `${name}: bounds ${gap}`);
         });
       } finally { moved.dispose(); }

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { Layers, Raycaster, Vector3 } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
-import { FURNITURE_KINDS, furnitureClashes, furnitureCollides, furnitureCollisionIds, furnitureObstacleBoxes, isFurnitureKind } from "../packages/plan/furniture.ts";
+import { FURNITURE_KINDS, blocksDoors, DOOR_HEAD_MM, furnitureBounds, furnitureClashes, furnitureCollides, furnitureCollisionIds, furnitureObstacleBoxes, isFurnitureKind } from "../packages/plan/furniture.ts";
 import type { Box, FurnitureKind, Item, Plan } from "../packages/plan/model.ts";
 import { furnitureCatalog } from "../studio/furnishings.ts";
 import { draw } from "../studio/plan/drawing.ts";
-import { BuildingModel } from "../studio/scene/building.ts";
+import { BuildingModel, HEIGHTS_MM } from "../studio/scene/building.ts";
 
 const wall = { id: "wall", start: { x: 0, y: -3000 }, end: { x: 0, y: 3000 }, thickness: 100 };
 const empty: Plan = { revision: 0, level: { id: "level", elevation: 0 }, walls: [], openings: [], rooms: [], items: [] };
@@ -37,7 +38,7 @@ describe("fit rules", () => {
   test("a chair still warns against walls, other chairs and everything without room under it", () => {
     for (const kind of FURNITURE_KINDS) {
       const { flagged } = judge({ ...empty, items: [item("a", kind, [0, 0, 1400, 800]), item("seat", "dining-chair", [300, 500, 450, 500])] });
-      const free = ["dining-table", "desk", "island", "rug", "round-rug"].includes(kind);
+      const free = ["dining-table", "desk", "island", "rug", "round-rug", "wall-cabinet"].includes(kind);
       assert.deepEqual(flagged, free ? [] : ["a", "seat"], kind);
     }
     const inWall = judge({ ...empty, walls: [wall], items: [item("table", "dining-table", [100, 0, 1400, 800]), item("seat", "dining-chair", [-200, 100, 450, 500])] });
@@ -64,6 +65,65 @@ describe("fit rules", () => {
     assert.equal(warn("rug"), "");
     assert.equal(warn("round-rug"), "");
     assert.match(warn("dining-chair"), /swing meets furniture/);
+  });
+
+  test("a wall cabinet hangs over low furniture and warns against tall furniture, walls and windows", () => {
+    const tall = ["wardrobe", "bookshelf", "floor-lamp", "fridge", "wall-cabinet", "tall-cabinet", "shower"];
+    for (const kind of FURNITURE_KINDS) {
+      const { flagged } = judge({ ...empty, items: [item("a", kind, [0, 0, 1400, 800]), item("cabinet", "wall-cabinet", [100, 0, 800, 350])] });
+      assert.deepEqual(flagged, tall.includes(kind) ? ["a", "cabinet"] : [], kind);
+    }
+    // A box of no known kind may be any height.
+    assert.deepEqual(judge({ ...empty, items: [{ id: "a", footprint: [0, 0, 500, 500] }, item("cabinet", "wall-cabinet", [0, 0, 800, 350])] }).flagged, ["a", "cabinet"]);
+    const onWall = (footprint: Box) => judge({ ...empty, walls: [wall], openings: [{ id: "window", host: "wall", kind: "window", offset: 2600, width: 900 }], items: [item("cabinet", "wall-cabinet", footprint)] });
+    assert.deepEqual(onWall([50, 1000, 350, 800]).flagged, [], "against the wall");
+    assert.match(onWall([0, 1000, 350, 800]).warnings, /^wall cabinet 1 overlaps a wall\.$/);
+    assert.match(onWall([0, -300, 350, 500]).warnings, /^wall cabinet 1 overlaps a wall\.$/, "in the window");
+  });
+
+  test("a wall cabinet hangs lower than a door, so it stops one", () => {
+    const door = { id: "door", host: "wall", kind: "door", offset: 2600, width: 900 } as const;
+    const { warnings } = judge({ ...empty, walls: [wall], openings: [door], items: [item("cabinet", "wall-cabinet", [200, -200, 800, 350])] });
+    assert.match(warnings, /swing meets furniture/);
+    for (const kind of FURNITURE_KINDS) assert.equal(blocksDoors(item("x", kind, [0, 0, 1, 1])), !kind.endsWith("rug"), kind);
+    assert.equal(DOOR_HEAD_MM, HEIGHTS_MM.doorHead);
+  });
+
+  test("what hangs is drawn last, whatever the order of the items", () => {
+    const plan: Plan = { ...empty, items: [item("cabinet", "wall-cabinet", [0, 0, 800, 350]), item("counter", "sink-counter", [0, 0, 1600, 600])] };
+    const view = analyze(plan), { lines } = draw(plan, view, view, "");
+    assert.ok(lines.indexOf('data-id="counter"') < lines.indexOf('data-id="cabinet"'));
+  });
+
+  test("a cabinet leaves and returns with the lowered wall it hangs on, and never while it warns", () => {
+    const room: Plan = { ...willowPlan, items: [] }, low = 500, full = 2700;
+    const shown = (items: Item[], heights: readonly [number, number, number, number]) => {
+      const model = new BuildingModel();
+      model.update({ ...room, items });
+      model.lower(heights);
+      const object = model.building?.group.children.find(child => child.userData.id === "cabinet");
+      assert.ok(object);
+      object.updateMatrixWorld(true);
+      const [x, y, w, d] = furnitureBounds(items.at(-1) as Item);
+      const [hit] = new Raycaster(new Vector3((x + w / 2) / 1000, 5, (y + d / 2) / 1000), new Vector3(0, -1, 0)).intersectObject(object);
+      const layers = new Set(object.children.map(child => child.layers.test(new Layers())));
+      assert.equal(layers.size, 1);
+      assert.deepEqual([...layers], [hit !== undefined], "what is not drawn is not picked");
+      model.dispose();
+      return hit !== undefined;
+    };
+    const cabinet = (footprint: Box, rotation: 0 | 90 | 180 | 270): Item => ({ ...item("cabinet", "wall-cabinet", footprint), rotation });
+    const south = [full, full, low, full] as const, west = [full, full, full, low] as const;
+    const onWest = cabinet([-225, 6025, 800, 350], 270);
+    assert.deepEqual([shown([onWest], [full, full, full, full]), shown([onWest], west), shown([onWest], south)], [true, false, true]);
+    // In the corner, its back decides.
+    const corner = cabinet([0, 7250, 800, 350], 180);
+    assert.deepEqual([shown([corner], west), shown([corner], south)], [true, false]);
+    // Never turned to the wall, it still goes with the only wall it touches.
+    assert.equal(shown([cabinet([1000, 7250, 800, 350], 0)], south), false);
+    assert.equal(shown([cabinet([2000, 4250, 800, 350], 180)], south), true, "on an inner wall");
+    assert.equal(shown([cabinet([1000, 7300, 800, 350], 180)], south), true, "in the wall, with a warning");
+    assert.equal(shown([item("fridge", "fridge", [1000, 6950, 600, 650]), cabinet([1000, 7250, 800, 350], 180)], south), true, "in a fridge, with a warning");
   });
 
   test("an earlier table without a kind has room for a chair too", () => {

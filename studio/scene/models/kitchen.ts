@@ -63,3 +63,24 @@ export function fridge(m: Sculptor, w: number, d: number) {
   fronts(m, "steel", { from: -w / 2 + 4, to: w / 2 - 4, low: 62, high: 690, face, columns: n }, bar(400, 230));
   fronts(m, "steel", { from: -w / 2 + 4, to: w / 2 - 4, low: 690, high: high - 14, face, columns: n }, bar(760, 520));
 }
+
+/** Doors like those of the counters, with upright bars that meet in pairs. */
+function cabinet(m: Sculptor, w: number, d: number, low: number, high: number, splits: readonly number[], bars: readonly number[]) {
+  const grip = min(18, d * 0.08), face = d / 2 - grip, depth = face + d / 2, n = count(w, 480, 14);
+  m.block("sage", { y: low, z: -d / 2 + (depth - 18) / 2, w, h: high - low, d: depth - 18 });
+  for (const [i, from] of splits.entries()) {
+    const to = splits[i + 1];
+    if (to) fronts(m, "sage", { from: -w / 2, to: w / 2, low: from, high: to, face, columns: n }, (x, _y, each, _h, column) =>
+      m.block("steel", { x: x + (column % 2 ? -1 : 1) * (each / 2 - min(40, each * 0.14)), y: bars[i] ?? from, z: face, w: 10, h: 180, d: grip }, { front: true }));
+  }
+}
+
+/** Closed underneath, because people stand below it. Its doors reach a little past the bottom board. */
+export function wallCabinet(m: Sculptor, w: number, d: number) {
+  cabinet(m, w, d, 1410, 2090, [1398, 2092], [1430]);
+}
+
+export function tallCabinet(m: Sculptor, w: number, d: number) {
+  m.block("walnut", { y: GAP, z: -min(30, d * 0.06), w: w - 8, h: PLINTH, d: d - min(80, d * 0.2) });
+  cabinet(m, w, d, PLINTH, 2090, [PLINTH, 1396, 2092], [1100, 1430]);
+}

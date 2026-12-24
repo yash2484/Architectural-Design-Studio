@@ -76,3 +76,18 @@ export function toilet(m: Sculptor, w: number, d: number) {
   const button = min(64, tank * 0.4);
   m.post("steel", 0, -d / 2 + tank / 2, rim + 400, rim + 408, button, button, { corner: 0.5, round: 4 });
 }
+
+/** A front-loader. */
+export function washingMachine(m: Sculptor, w: number, d: number) {
+  const bulge = min(34, d * 0.08), face = d / 2 - bulge, depth = face + d / 2, size = min(430, w * 0.72);
+  const round = (finish: "steel" | "graphite" | "ceramic", x: number, y: number, r: number, z: number, thick: number, edge = 0) =>
+    m.block(finish, { x, y: y - r, z, w: 2 * r, h: 2 * r, d: thick }, { corner: r, round: 6, edge, bevel: 2, front: true });
+  m.block("graphite", { y: GAP, z: -d / 2 + depth / 2, w: w - 40, h: 24, d: depth - 40 });
+  m.block("ceramic", { y: 22, z: -d / 2 + depth / 2, w: w - 4, h: 808, d: depth }, { corner: 18, edge: 3, round: 2 });
+  m.block("ceramic", { y: 826, z: -bulge / 2, w, h: 24, d: d - bulge }, { corner: 18, edge: 6, round: 2 });
+  round("steel", 0, 400, size / 2, face - 1, bulge * 0.6, 8);
+  round("graphite", 0, 400, size / 2 - min(52, size * 0.13), face - 1, bulge + 1, 12);
+  m.block("steel", { x: -w * 0.27, y: 722, z: face, w: w * 0.32, h: 76, d: 5 }, { corner: 6, front: true });
+  m.block("graphite", { x: w * 0.27, y: 734, z: face, w: w * 0.26, h: 50, d: 4 }, { corner: 6, front: true });
+  round("steel", w * 0.02, 760, min(32, w * 0.06), face, bulge * 0.6, 4);
+}

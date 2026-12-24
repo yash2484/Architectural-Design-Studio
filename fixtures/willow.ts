@@ -92,6 +92,7 @@ export const willowPlan: Plan = {
     piece("rug",[9150,1270,800,480]),
     piece("toilet",[8100,1550,680,400],270),
     piece("plant",around(10920,3110,480)),
+    piece("washing-machine",[9720,2795,600,600],180),
     // Entry
     piece("rug",[1150,3940,2200,500]),
     piece("console",[1250,3505,1100,330]),
@@ -99,6 +100,7 @@ export const willowPlan: Plan = {
     piece("plant",around(10930,3770,460)),
     // Kitchen and dining
     piece("fridge",[0,4700,600,700],270),
+    ...[5400,6200].map(y=>piece("wall-cabinet",[0,y,350,800],270)),
     ...[5230,5640].map(y=>piece("bar-stool",around(3380,y,400))),
     piece("rug",[4400,4980,2400,2180]),
     ...seats.map(y=>piece("dining-chair",[4455,y-210,500,420],90)),

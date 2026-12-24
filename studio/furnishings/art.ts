@@ -337,7 +337,7 @@ export function tvUnit(w: number, h: number): string {
 export function console(w: number, h: number): string {
   const r = Math.min(h * 0.29, w * 0.12);
   return part(rect(0, 0, w, h, 14), GRAIN, 14) + bowl(w * 0.2, h / 2, r) + book(w * 0.52, h / 2, Math.min(240, w * 0.24), Math.min(170, h * 0.52), 4, C.sage) +
-    plant(w * 0.84, h / 2, r * 1.45, 11, true);
+    plant(w * 0.82, h / 2, r * 1.45, 11, true);
 }
 
 export function bench(w: number, h: number): string {
@@ -356,7 +356,7 @@ export function sinkCounter(w: number, h: number): string {
 }
 
 export function hobCounter(w: number, h: number): string {
-  const x = w * 0.397, pw = Math.min(760, w * 0.74), ph = Math.min(504, h * 0.84), oven = Math.min(600, w * 0.6);
+  const unit = w < 700, x = unit ? w / 2 : w * 0.397, pw = Math.min(760, w * 0.74), ph = Math.min(504, h * 0.84), oven = unit ? w - 20 : Math.min(600, w * 0.6);
   const burners = ([[1, -1, 105], [-1, -1, 82], [1, 1, 82], [-1, 1, 105]] as const).map(([sx, sy, size]) => {
     const r = Math.min(size, pw * 0.17, ph * 0.22), cx = x + sx * pw / 4, cy = h / 2 + sy * ph * 0.258;
     return ink(circle(cx, cy, r), 12) + fine(circle(cx, cy, r * 0.55), 9);
@@ -373,4 +373,23 @@ export function shower(w: number, h: number): string {
   return part(rect(0, 0, w, h, 24), "url(#art-tile)", 14) + fine(path(d`M${glass} ${glass}L${w / 2} ${h / 2}L${w - glass} ${glass}M${glass} ${h - glass}L${w / 2} ${h / 2}L${w - glass} ${h - glass}`), 8) +
     part(circle(w / 2, h / 2, r * 0.06), C.metal, 10) + ink(path(d`M${w / 2} 10V${h * 0.22}`), 15) + part(circle(w / 2, h * 0.24, r * 0.12), PAPER, 12) + fine(circle(w / 2, h * 0.24, r * 0.07), 8) +
     part(rect(0, 0, glass, h) + rect(w - glass, 0, glass, h) + rect(0, h - glass, w, glass), C.water, 11) + ink(path(d`M${w * 0.62} ${h - glass}v${glass}`), 14);
+}
+
+export function washingMachine(w: number, h: number): string {
+  const r = Math.min(w, h) * 0.3, y = h * 0.46;
+  return part(rect(0, 0, w, h, 24), PAPER, 15) + fine(path(d`M0 ${h - 44}H${w}`), 9) + part(circle(w / 2, y, r), C.water, 12) + fine(circle(w / 2, y, r * 0.68), 9) +
+    part(path(d`M${w * 0.24} ${h - 44}Q${w / 2} ${h - 2} ${w * 0.76} ${h - 44}Z`), C.metal, 12);
+}
+
+export function tallCabinet(w: number, h: number): string {
+  const n = Math.max(1, Math.round(w / 480));
+  return part(rect(0, 0, w, h, 8), C.sage, 15) + fine(path(d`M0 0L${w} ${h}M${w} 0L0 ${h}M0 ${h - 36}H${w}`), 9) +
+    ink(path(Array.from({ length: n }, (_, i) => d`M${w * (i + (i % 2 ? 0.1 : 0.7)) / n} ${h - 16}h${w * 0.2 / n}`).join("")), 13);
+}
+
+/** Dashed, as drawings show what hangs overhead. What stands below stays visible. */
+export function wallCabinet(w: number, h: number): string {
+  const n = Math.max(1, Math.round(w / 480));
+  return finish(rect(0, 0, w, h, 0, { fill: C.sage, "fill-opacity": 0.35 })) + ink(rect(0, 0, w, h), 16, INK, "70 46") +
+    fine(path(d`M0 ${h - 34}H${w}` + Array.from({ length: n - 1 }, (_, i) => d`M${w * (i + 1) / n} 0V${h}`).join("")), 9, "46 34");
 }

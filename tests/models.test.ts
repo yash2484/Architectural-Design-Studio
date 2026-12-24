@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { type BufferGeometry, Group, type Material, Mesh, Raycaster, Vector3 } from "three";
 import { earlierWillow, willowPlan } from "../fixtures/willow.ts";
 import { applyEdit } from "../packages/plan/engine.ts";
-import { FURNITURE_KINDS, furnitureBounds, liesFlat } from "../packages/plan/furniture.ts";
+import { FURNITURE_KINDS, furnitureBounds, furnitureHeights, liesFlat } from "../packages/plan/furniture.ts";
 import type { FurnitureKind, Item, Plan } from "../packages/plan/model.ts";
 import { BuildingModel } from "../studio/scene/building.ts";
 import { createFinishes } from "../studio/scene/finishes.ts";
@@ -42,7 +42,7 @@ const points = (mesh: Mesh<BufferGeometry, Material>) => {
 
 describe("furniture models", () => {
   test("stay inside the footprint, off the floor, whole and within budget at every size", () => {
-    const finishes = createFinishes();
+    const finishes = createFinishes(), tallest = new Map<FurnitureKind, number>();
     for (const kind of KINDS) for (const w of SIZES) for (const d of SIZES) {
       const label = `${kind} ${w}x${d}`, parts = furnitureModel(kind, w, d);
       assert.ok(parts.length > 0 && parts.length <= 6, `${label}: ${parts.length} parts`);
@@ -58,7 +58,14 @@ describe("furniture models", () => {
         // A wardrobe is the tallest at 2.1 m, well under the walls.
         assert.ok(min.y > 0 && max.y < 2.15, `${label}: ${finish} height`);
       }
+      if (!kind) continue;
+      // The fit rules rely on these heights, so no size may pass them.
+      const [low, high] = furnitureHeights({ id: "", kind, footprint: [0, 0, w, d] }), at = tallest.get(kind) ?? 0;
+      const bottom = Math.min(...parts.map(part => part.geometry.boundingBox?.min.y ?? NaN)) * 1000, top = Math.max(...parts.map(part => part.geometry.boundingBox?.max.y ?? NaN)) * 1000;
+      assert.ok(bottom > low && bottom < low + 2 && top < high + 0.01, `${label}: ${bottom} to ${top} against ${low} to ${high}`);
+      tallest.set(kind, Math.max(at, top));
     }
+    for (const kind of FURNITURE_KINDS) assert.ok((tallest.get(kind) ?? 0) > furnitureHeights({ id: "", kind, footprint: [0, 0, 1, 1] })[1] - 15, `${kind} really reaches ${tallest.get(kind)}`);
   });
 
   test("have finite positions and unit normals that agree with their faces", () => {
@@ -142,6 +149,9 @@ describe("furniture models", () => {
       ["office chair back at the bottom", { kind: "office-chair", footprint: [0, 0, 690, 660] }, "sage", 0.7, 2, 0, 1],
       ["fridge handles at the bottom", { kind: "fridge", footprint: [0, 0, 600, 650] }, "graphite", 0, 2, 0, 1],
       ["shower riser at the top", { kind: "shower", footprint: [0, 0, 900, 900] }, "steel", 2.001, 3, 0, -1],
+      ["wall cabinet doors at the bottom", { kind: "wall-cabinet", footprint: [0, 0, 800, 350] }, "steel", 1, 3, 0, 1],
+      ["tall cabinet doors at the bottom", { kind: "tall-cabinet", footprint: [0, 0, 600, 600] }, "steel", 0, 3, 0, 1],
+      ["washing machine door at the bottom", { kind: "washing-machine", footprint: [0, 0, 600, 600] }, "graphite", 0.3, 0.6, 0, 1],
       ["cistern at the top", { kind: "toilet", footprint: [0, 0, 400, 680] }, "ceramic", 0.6, 2, 0, -1],
     ];
     // The rest sit near the edge they are named for. These only lean towards it.

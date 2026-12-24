@@ -34,8 +34,8 @@ export type FurnitureKind =
   | 'bed'|'nightstand'|'wardrobe'|'chest-of-drawers'
   | 'sofa'|'armchair'|'coffee-table'|'side-table'|'tv-unit'|'bookshelf'|'console'|'bench'|'rug'|'round-rug'|'floor-lamp'|'plant'
   | 'dining-table'|'dining-chair'|'bar-stool'
-  | 'counter'|'sink-counter'|'hob-counter'|'island'|'fridge'
-  | 'bathtub'|'shower'|'toilet'|'vanity'
+  | 'counter'|'sink-counter'|'hob-counter'|'island'|'fridge'|'wall-cabinet'|'tall-cabinet'
+  | 'bathtub'|'shower'|'toilet'|'vanity'|'washing-machine'
   | 'desk'|'office-chair';
 export interface Item {
   readonly id: string;

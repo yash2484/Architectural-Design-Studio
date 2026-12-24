@@ -1,8 +1,8 @@
 import type { FurnitureKind } from "../../../packages/plan/model.ts";
-import { bathtub, shower, toilet, vanity } from "./bath.ts";
+import { bathtub, shower, toilet, vanity, washingMachine } from "./bath.ts";
 import { type Build, GAP } from "./common.ts";
 import { barStool, dining, diningChair } from "./dining.ts";
-import { counter, fridge, island } from "./kitchen.ts";
+import { counter, fridge, island, tallCabinet, wallCabinet } from "./kitchen.ts";
 import { armchair, bench, bookshelf, coffeeTable, console, floorLamp, plant, roundRug, rug, sideTable, sofa, tvUnit } from "./living.ts";
 import { type Part, Sculptor } from "./shapes.ts";
 import { bed, chestOfDrawers, nightstand, wardrobe } from "./sleeping.ts";
@@ -47,8 +47,11 @@ const MODELS: Record<FurnitureKind, readonly [turn: 0 | 1 | 2 | 3, build: Build]
   "sink-counter": [0, (m, w, d) => counter(m, w, d, "sink")],
   "hob-counter": [0, (m, w, d) => counter(m, w, d, "hob")],
   fridge: [0, fridge],
+  "wall-cabinet": [0, wallCabinet],
+  "tall-cabinet": [0, tallCabinet],
   shower: [0, shower],
   toilet: [0, toilet],
+  "washing-machine": [0, washingMachine],
   "office-chair": [2, officeChair],
 };
 

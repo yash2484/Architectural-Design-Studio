@@ -1,7 +1,7 @@
 import type {analyze} from '../../packages/plan/engine.ts';
 import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
-import {furnitureBounds,furnitureClashes,furnitureHitsWall,furnitureKind,furnitureLayer,furnitureObstacleBoxes,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
+import {blocksDoors,furnitureBounds,furnitureClashes,furnitureHitsWall,furnitureKind,furnitureLayer,furnitureObstacleBoxes,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
 import {earlierCounterSymbol,furnitureName,furnitureSymbol} from '../furnishings.ts';
 import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
@@ -127,7 +127,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
       const door=doorGeometry(o,cut,!vertical);
       const {pivot,tip,closed,clockwise}=door;
       occupied.push([Math.min(tip.x,closed.x),Math.min(tip.y,closed.y),size,size]);
-      const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>!liesFlat(item)&&intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
+      const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>blocksDoors(item)&&intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
       if(obstruction)warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
       if(size<700)warnings.push(`Narrow door (${size} mm). Check passage clearance.`);
       lines.push(`<g data-id="${escapeText(o.id)}" stroke="${obstruction?'#a22e18':active?'#2056d9':'#424b51'}" fill="none">
@@ -150,7 +150,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
   if(view!==base)for(const [id,boxes] of base.solids){
     if(boxes.flat().join()!==view.solids.get(id)?.flat().join())lines.push(`<g class="ghost">${boxes.map(rect).join('')}</g>`);
   }
-  // Rugs lie under walls and door swings too. What tucks under a table is drawn before it.
+  // Rugs lie under walls and door swings too. What tucks under a table is drawn before it, and what hangs comes last.
   for(const item of plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b))){
     const [x,y,w,h]=item.footprint,rotation=item.rotation??0,selectedItem=item.id===selected;
     const kind=furnitureKind(item),earlier=isEarlierCounter(item),name=furnitureName(kind);
