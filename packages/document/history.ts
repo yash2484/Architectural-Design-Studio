@@ -68,3 +68,38 @@ export function importCopy(doc:Project,raw:unknown) {
   });
   return select([...doc.branches,...incoming],doc.branches.length+copy.active,doc.plan.revision+1);
 }
+
+/** The largest file Import opens, in bytes. */
+export const importLimit=16*1024*1024;
+
+/**
+ * A copy Import can open again. When the whole history is too large, the oldest undo steps are left out first,
+ * then the furthest redo steps. Every alternative and its current plan always stay, even if that exceeds the limit.
+ */
+export function backup(doc:Project,limit=importLimit) {
+  const encoder=new TextEncoder(),bytes=(value:unknown)=>encoder.encode(JSON.stringify(value)).length;
+  // Each step is measured once, with the comma that separates it from the next.
+  const sizes=doc.branches.map(b=>b.steps.map(step=>bytes(step)+1));
+  let total=bytes({...doc,branches:doc.branches.map(b=>({...b,steps:[]}))});
+  for(const steps of sizes)total+=steps.reduce((sum,size)=>sum+size,-1);
+  const first=doc.branches.map(()=>0),last=doc.branches.map(b=>b.steps.length),left={undo:0,redo:0};
+  if(total>limit){
+    // Revisions order steps across alternatives. The running maximum keeps each alternative's own order.
+    const older=doc.branches.flatMap((b,branch)=>{
+      let age=0;
+      return b.steps.slice(0,b.cursor).map((step,i)=>{age=Math.max(age,step.revision);return {branch,size:sizes[branch]?.[i]??0,age};});
+    }).sort((a,b)=>a.age-b.age);
+    for(const {branch,size} of older){
+      if(total<=limit)break;
+      first[branch]=(first[branch]??0)+1;total-=size;left.undo++;
+    }
+    const later=doc.branches.flatMap((b,branch)=>b.steps.slice(b.cursor+1).map((_,i)=>({branch,size:sizes[branch]?.[b.cursor+1+i]??0,distance:i})))
+      .sort((a,b)=>b.distance-a.distance);
+    for(const {branch,size} of later){
+      if(total<=limit)break;
+      last[branch]=(last[branch]??0)-1;total-=size;left.redo++;
+    }
+  }
+  const branches=doc.branches.map((b,i)=>({...b,steps:b.steps.slice(first[i],last[i]),cursor:b.cursor-(first[i]??0)}));
+  return {text:JSON.stringify({...doc,branches}),...left,fits:total<=limit};
+}
