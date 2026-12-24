@@ -163,13 +163,30 @@ module.exports=async(browser,url,only='')=>{
       const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
       await a.p.evaluate(corrupt);
       const b=await tab(context,errors);await b.open();
-      // Repeated presses set the project aside once and never report a conflict.
-      await b.action('Set it aside and save here').evaluate(button=>{for(let ms=0;ms<40;ms+=2)setTimeout(()=>{if(button.isConnected)button.click();},ms);});
-      await b.saved();await b.p.waitForTimeout(100);assert.equal(await b.at('notices').textContent(),'');
+      // A second press during the first save sets nothing aside and reports no conflict.
+      await b.p.evaluate(()=>{
+        const put=IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put=function(...args){
+          IDBObjectStore.prototype.put=put;const request=put.apply(this,args);
+          window.pressed=[...document.querySelectorAll('#notices button')].filter(button=>button.textContent==='Set it aside and save here').map(button=>button.click()).length;
+          return request;
+        };
+      });
+      await b.action('Set it aside and save here').click();
+      await b.saved();await b.p.waitForTimeout(100);
+      assert.equal(await b.p.evaluate(()=>window.pressed),1);assert.equal(await b.at('notices').textContent(),'');
       await b.edit(-100);await b.saved();const theirs=await b.p.evaluate(read);
       assert.equal(theirs.workspace.plan.revision,1);assert.equal(Object.keys(theirs).length,2);
       await a.edit(50);await a.notice(/Another tab saved this project first/).waitFor();
       assert.deepEqual(await b.p.evaluate(read),theirs);
+    },
+    async 'adding and saving work on a plain http address'(context,errors){
+      // Browsers provide randomUUID only on https and localhost.
+      await context.addInitScript(()=>{delete Crypto.prototype.randomUUID;});
+      const a=await tab(context,errors);await a.open();assert.equal(await a.p.evaluate(()=>typeof crypto.randomUUID),'undefined');
+      await a.edit(100);await a.saved();
+      await a.p.locator('#catalog button').first().click();await a.p.keyboard.press('Enter');await a.at('apply').click();await a.saved();
+      assert.equal((await a.p.evaluate(read,'workspace')).plan.revision,2);
     },
     async 'a project saved by an earlier version opens and keeps saving'(context,errors){
       const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();

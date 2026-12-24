@@ -1,4 +1,5 @@
 import {restore,type Project} from '../../packages/document/history.ts';
+import {randomId} from '../id.ts';
 
 /** Someone else's project is stored here now, so writing would lose it. Trying again cannot help. */
 export class SaveConflict extends Error {}
@@ -44,12 +45,14 @@ export async function openStore(){
     });
     return queue;
   }
-  const save=(project:Project)=>{
-    const marked={...project,saved:crypto.randomUUID()};
-    return write((store,stored)=>{
+  // Async, so that any error reaches the caller as a failed save.
+  const save=async(project:Project)=>{
+    const marked={...project,saved:randomId()};
+    await write((store,stored)=>{
       if(stored!==undefined&&stamp(stored)!==expected)return false;
       store.put(marked,'workspace');return true;
-    }).then(()=>{expected=stamp(marked);});
+    });
+    expected=stamp(marked);
   };
   /** Move the unreadable project to its own key, so saving can start again without losing it. */
   const setAside=()=>write((store,stored)=>{
