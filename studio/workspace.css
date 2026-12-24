@@ -97,7 +97,7 @@ aside.furnishing:has(#apply:enabled) #catalog button{opacity:.5}
 @media(prefers-reduced-motion:reduce){#Furnish,#furniture-panel button{transition:none}}
 
 /* Finishes. Each swatch is a radio button with its name, and a tick, a ring and heavier type mark the chosen one. */
-#drawing .tint{fill:#2056d9;fill-opacity:.2;stroke:#2056d9;stroke-width:44;pointer-events:none}
+#drawing .tint{fill:#2056d9;fill-opacity:.07;stroke:#2056d9;stroke-width:80;pointer-events:none}
 #finishes{margin-top:12px;padding-top:4px;border-top:1px solid var(--line)}
 #finishes[hidden]{display:none}
 #finishes p{margin-top:10px;padding:10px;border-radius:5px;background:#fff1e9;color:#963b22;font-size:13px;line-height:1.5}

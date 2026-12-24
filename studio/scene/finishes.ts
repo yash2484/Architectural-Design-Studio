@@ -24,7 +24,7 @@ const PALETTE = {
   shade: { color: 0xfff3dd, roughness: 0.95, emissive: 0xffd9a3, emissiveIntensity: 0.32 },
   warning: { color: 0xa22e18, roughness: 0.82 },
   charcoal: { color: 0x5c6265, roughness: 0.95 },
-  blue: { color: 0x9fb3c6, roughness: 0.95 },
+  blue: { color: 0x9cacb9, roughness: 0.95 },
   /** Black paint. It stays lighter than the dark gaps between doors. */
   black: { color: 0x47494a, roughness: 0.6 },
   "dark-stone": { color: 0x6b7072, roughness: 0.38 },
@@ -53,7 +53,7 @@ export const BACKGROUND = new Color(0xe5e3de);
 export type WallSurface = "plaster" | `wall-${Exclude<WallFinish, "white">}`;
 export const wallSurface = (finish: WallFinish): WallSurface => finish === "white" ? "plaster" : `wall-${finish}`;
 /** Painted walls, by colour. Tile is the only wall with a pattern. */
-const PAINT = { plaster: 0xfaf9f6, "wall-warm-white": 0xf3e7d0, "wall-sage": 0xbac6b1, "wall-clay": 0xdcb8a2, "wall-grey": 0xc6cacd } as const;
+const PAINT = { plaster: 0xfaf9f6, "wall-warm-white": 0xf3eadb, "wall-sage": 0xbac6b1, "wall-clay": 0xd8baa8, "wall-grey": 0xc6cacd } as const;
 export const isPaint = (surface: Surface) => Object.hasOwn(PAINT, surface);
 export const isWall = (surface: Surface) => surface === "wall-tile" || isPaint(surface);
 export type Surface = FloorFinish | WallSurface | "cut" | "trim" | "joinery" | "door" | "handle" | "glazing" | "contact" | "ground";

@@ -10,7 +10,7 @@ export interface FinishControls {
 }
 interface Group {readonly use:FinishUse;readonly title:string;readonly names:readonly string[];readonly chosen:string;readonly note:string}
 
-const PAINT:Readonly<Record<string,string>>={white:'#fcfbf8','warm-white':'#f3e7d0',sage:'#bac6b1',clay:'#dcb8a2',grey:'#c6cacd',tile:'url(#art-wall-tile)'};
+const PAINT:Readonly<Record<string,string>>={white:'#fcfbf8','warm-white':'#f3eadb',sage:'#bac6b1',clay:'#d8baa8',grey:'#c6cacd',tile:'url(#art-wall-tile)'};
 const FILL:Readonly<Record<Exclude<FinishUse,'floor'>,(name:string)=>string>>={
   walls:name=>PAINT[name]??'none',
   fabric:name=>`url(#art-weave-${name})`,

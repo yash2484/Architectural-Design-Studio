@@ -1,7 +1,7 @@
 import { type FabricFinish, type ItemFinishes, presentFinishes, type WoodFinish, type WorktopFinish } from "../../packages/plan/finishes.ts";
 import { furnitureKind, isEarlierCounter } from "../../packages/plan/furniture.ts";
 import type { Item } from "../../packages/plan/model.ts";
-import { C, CLAY, d, fine, finish, GRAIN, OAT, path, rect, SAGE } from "./art.ts";
+import { C, CLAY, d, fine, finish, GRAIN, INK, OAT, path, rect, SAGE, SOFT } from "./art.ts";
 
 const url = (name: string) => `url(#art-${name})`;
 /** Large pieces are drawn in a fine twill, and cushions, seats and rugs in a coarser weave. */
@@ -14,7 +14,9 @@ const UPHOLSTERY = [url("linen"), url("boucle"), C.linen];
 /** Storage that is drawn paler than its wood, so that what lies inside shows. */
 const CASES: Partial<Record<string, string>> = { wardrobe: "#faf7f1", bookshelf: "#f8f5ee", "wall-cabinet": C.sage, "tall-cabinet": C.sage };
 const upright = (fill: string) => fill === GRAIN ? url("grain-v") : fill.replace("grain-", "grain-v-");
-const FRONT = 34;
+/** Wide enough to read as a colour when the whole home fits the screen. */
+const FRONT = 60;
+const DARK = new Set([TWILL.charcoal, WEAVE.charcoal, WOOD.walnut, WOOD.black, WORKTOP["dark-stone"]]);
 
 /**
  * Colours the plan symbol of an item in the finishes chosen for it. A use without a choice, or with the look the kind
@@ -39,7 +41,9 @@ export function dressSymbol(item: Item, art: string): string {
   }
   if (worktop && present.worktop && worktop !== present.worktop) swaps.set(WORKTOP[present.worktop], WORKTOP[worktop]);
   if (!swaps.size) return before + art + after;
-  return before + art.replace(/fill="([^"]+)"/g, (whole, fill: string) => swaps.has(fill) ? `fill="${swaps.get(fill)}"` : whole) + after;
+  const dyed = art.replace(/fill="([^"]+)"/g, (whole, fill: string) => swaps.has(fill) ? `fill="${swaps.get(fill)}"` : whole);
+  // Fine lines are a middle grey, which a dark finish would swallow.
+  return before + ([...swaps.values()].some(fill => DARK.has(fill)) ? dyed.replaceAll(`stroke="${SOFT}"`, `stroke="${INK}"`) : dyed) + after;
 }
 
 /** The fronts below a worktop, as a strip along the edges they face. */

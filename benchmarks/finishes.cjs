@@ -94,7 +94,7 @@ module.exports=async function finishes(browser,url,width,height){
     assert.match(await at('finishes').innerText(),/Locked/);await click('lock');await saved();
 
     // Cupboards call their wood what it is, and keep their sage.
-    await select('item-6');assert.match(await at('finishes').innerText(),/Cupboard fronts[^]*Painted sage[^]*Worktop/);
+    await select('item-6');assert.match(await at('finishes').innerText(),/Cupboard fronts.*Painted sage.*Worktop/s);
     await choose('wood','walnut');await choose('worktop','dark-stone');
 
     // Reload, duplicate, download and import.

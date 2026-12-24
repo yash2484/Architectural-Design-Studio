@@ -5,8 +5,8 @@ import type { Box } from '../../packages/plan/model.ts';
 // Draft mode hides `.finish` and whitens the other fills, so parts still occlude cleanly.
 
 type Attrs = Record<string, string | number>;
-const INK = "#3b3f3d";
-const SOFT = "#7f817b";
+export const INK = "#3b3f3d";
+export const SOFT = "#7f817b";
 export const PAPER = "#fdfcf9";
 export const C = {
   oak: "#f4efe6", seam: "#e4dbcb", figure: "#ece4d6", wood: "#efe6d6", woodGrain: "#e1d4bd",
@@ -100,7 +100,7 @@ export function defs(): string {
       lines(pile.filter((_, i) => i % 2 === 0).join(""), "#e8dfd8", 10)),
     pat("carpet", 1000, 1000, rect(0, 0, 1000, 1000, 0, { fill: C.carpet }) + lines(tufts, C.carpetT, 9) +
       lines("M0 0H1000M0 500H1000M0 0V1000M500 0V1000", C.seam, 6)),
-    grain("grain", C.wood, C.woodGrain), grain("grain-walnut", "#c7a78c", "#b39073"), grain("grain-white", "#fbfaf7", "#e9e6df"), grain("grain-black", "#8b8f90", "#777c7e"),
+    grain("grain", C.wood, C.woodGrain), grain("grain-walnut", "#c7a78c", "#b39073"), grain("grain-white", "#fbfaf7", "#e9e6df"), grain("grain-black", "#7b8082", "#6a6f71"),
     ...["", "-walnut", "-white", "-black"].map(standing),
     veined("stone", C.stone, C.vein), veined("dark-stone", "#a3abac", "#bac1c1"),
     twill("linen", C.linen, C.linenT), twill("twill-sage", C.sage, C.sageT), twill("twill-clay", C.clay, C.clayT),
