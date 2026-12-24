@@ -21,7 +21,8 @@ jobs:
       - run: npm run check
 
   browser:
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 has no Chromium for Ubuntu 26.04, which ubuntu-latest now uses.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
