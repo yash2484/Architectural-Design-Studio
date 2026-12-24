@@ -55,7 +55,7 @@ test('an unnamed L-shaped space is labelled inside its own floor',()=>{
   const shape={revision:0,level:{id:'ground',elevation:0},walls,rooms:[],openings:[],items:[]};
   const view=analyze(shape),[face]=view.faces;
   assert.ok(face&&view.faces.length===1);
-  const label=/<g transform="translate\((\S+) (\S+)\)"><text>Space 1<\/text>/.exec(draw(shape,view,view,'').lines);
+  const label=/<g transform="translate\((\S+) (\S+)\)"><text>Space 1<\/text>/.exec(draw(shape,view,view,'').lines.join(''));
   assert.ok(label,'the plan shows Space 1');
   // The group sits 100 mm above its anchor.
   assert.ok(contains(face.outline,{x:Number(label[1]),y:Number(label[2])+100}));

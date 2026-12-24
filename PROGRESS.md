@@ -1,5 +1,15 @@
 # Project progress
 
+## 2026-12-24 — Furnished 3D, step 2: catalog
+
+**Built.** 34 catalog entries in six groups, each with a plan symbol and a generated 3D model of the same size. Yash asked for the washing machine, the wall cabinet and the tall cabinet. Sink, hob and plain counters are separate objects now. New Willow projects store `furnished: true` and hold 45 real items instead of fixed illustrations. A project saved by the earlier build opens with 0 changed pixels in plan and 3D, by the author's comparison.
+
+**Fit rules.** `packages/plan/furniture.ts` records the heights each kind occupies. Two items clash only when both footprint and height overlap. Rugs never clash. Chairs and stools tuck under tables, desks and islands. Wall cabinets fit over low furniture only.
+
+**Speed.** With the furnished Willow, script and layout time for a wall drag in the plan fell from 28.9 to 7.9 ms at p95 (220 moves, Intel Iris Xe, 1440 × 900, other agents running), because only the changed parts of the drawing are replaced. The author measured a 3D preview at 42.1 and 48.1 ms p95 against the 50 ms limit, so that margin is thin.
+
+**Local PASS on the merged branch.** Lint, types, build, 258 unit tests and the journeys at both sizes. Independent verification is pending.
+
 ## 2026-12-24 — Furnished 3D, step 1
 
 On `feat/furnished-3d`, which contains the reliability pass. The steps and limits are in the [phase plan](design/FURNISHED-3D.md).
@@ -8,9 +18,11 @@ On `feat/furnished-3d`, which contains the reliability pass. The steps and limit
 
 **Local PASS on the merged branch.** Lint, types, build, 201 unit tests, 4 speed tests, 13 recovery checks and all browser journeys. The author measured the change on Intel Iris Xe in Chromium 145 at 1440 × 900. Orbit p95 stayed at 16.9 ms. A preview update p95 rose from 28.8 to 35.1 ms against a 50 ms limit. The first 3D open rose from 354 to 440 ms (median of 5). Geometry, texture and program counts did not grow over 20 view switches and 50 edits. Independent verification is pending, and formal hardware performance remains INCONCLUSIVE.
 
-**Waiting for Yash.** Approve the look, and choose between lowered near walls (current) and full-height walls with a steeper view, before the full catalog starts.
+**Independent review at `09dd372`: FAIL.** Opus 5.6 found two blocking faults. Lowering the near walls cut a slot 2.2 m high into an inside wall where another wall met it, and renaming the bathroom changed its floor in 3D only. Both are fixed in `7bda740` with tests that failed first. The same commit fixes a flicker on doors hinged in a corner, wall shade that leaked through rooms narrower than 380 mm, and browser errors after editing during a lost graphics context. A plan with 100 walls, 112 openings and 60 items took 67 to 74 ms per preview. Building its geometry is about a third faster since `e5119d1`, but the browser measurement has not been repeated. A recheck is pending.
 
-**Follow-ups:** a counter shows a sink or a hob depending on its shape, so resizing it past square swaps them. The catalog step should make these separate objects. The recovery check for plain http deletes `randomUUID` on localhost, so it would miss other functions that need https.
+**Decided by Yash.** Near walls are lowered while orbiting. Yash has not reviewed the look in depth yet.
+
+**Follow-ups:** The recovery check for plain http deletes `randomUUID` on localhost, so it would miss other functions that need https.
 
 ## 2026-12-24 — Reliability pass
 

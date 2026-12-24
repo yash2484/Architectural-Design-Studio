@@ -22,7 +22,7 @@ function judge(plan: Plan) {
   model.dispose();
   assert.deepEqual([...red].toSorted(), flagged, "3D and the rules agree");
   const { lines, warnings } = draw(plan, view, view, "");
-  assert.equal(lines.split("colliding").length - 1, flagged.length, "the plan and the rules agree");
+  assert.equal(lines.join("").split("colliding").length - 1, flagged.length, "the plan and the rules agree");
   for (const each of plan.items) assert.equal(furnitureCollides(plan, each, obstacles), flagged.includes(each.id));
   return { flagged, warnings };
 }
@@ -91,7 +91,7 @@ describe("fit rules", () => {
 
   test("what hangs is drawn last, whatever the order of the items", () => {
     const plan: Plan = { ...empty, items: [item("cabinet", "wall-cabinet", [0, 0, 800, 350]), item("counter", "sink-counter", [0, 0, 1600, 600])] };
-    const view = analyze(plan), { lines } = draw(plan, view, view, "");
+    const view = analyze(plan), lines = draw(plan, view, view, "").lines.join("");
     assert.ok(lines.indexOf('data-id="counter"') < lines.indexOf('data-id="cabinet"'));
   });
 
@@ -152,7 +152,7 @@ describe("every catalog entry", () => {
     for (const [w, h] of rounds) for (let turn = 0; turn < 4; turn++) {
       plan = applyEdit(plan, { type: "resizeItem", id, width: w, height: h }, plan.revision);
       plan = applyEdit(plan, { type: "rotateItem", id }, plan.revision);
-      const view = analyze(plan), { lines, warnings } = draw(plan, view, view, id);
+      const view = analyze(plan), { lines: parts, warnings } = draw(plan, view, view, id), lines = parts.join("");
       assert.equal(warnings, "");
       assert.ok(lines.includes(`data-furniture="${id}"`) && !/NaN|undefined|Infinity/.test(lines), `${w}x${h}`);
     }
