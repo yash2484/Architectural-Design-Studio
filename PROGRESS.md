@@ -1,5 +1,17 @@
 # Project progress
 
+## 2026-12-24 — Furnished 3D, step 1
+
+On `feat/furnished-3d`, which contains the reliability pass. The steps and limits are in the [phase plan](design/FURNISHED-3D.md).
+
+**Built.** All nine furniture kinds have generated models that match the size and direction of their plan symbols. Rooms have oak boards, or tile where the room name suggests a wet room. Windows have frames and glass, doors have linings and handles, and walls have skirting. The light is brighter with soft contact shading. By default the outside walls nearest the viewer drop to 500 mm while orbiting. This changes only the drawing, not the plan.
+
+**Local PASS on the merged branch.** Lint, types, build, 201 unit tests, 4 speed tests, 13 recovery checks and all browser journeys. The author measured the change on Intel Iris Xe in Chromium 145 at 1440 × 900. Orbit p95 stayed at 16.9 ms. A preview update p95 rose from 28.8 to 35.1 ms against a 50 ms limit. The first 3D open rose from 354 to 440 ms (median of 5). Geometry, texture and program counts did not grow over 20 view switches and 50 edits. Independent verification is pending, and formal hardware performance remains INCONCLUSIVE.
+
+**Waiting for Yash.** Approve the look, and choose between lowered near walls (current) and full-height walls with a steeper view, before the full catalog starts.
+
+**Follow-ups:** a counter shows a sink or a hob depending on its shape, so resizing it past square swaps them. The catalog step should make these separate objects. The recovery check for plain http deletes `randomUUID` on localhost, so it would miss other functions that need https.
+
 ## 2026-12-24 — Reliability pass
 
 [PR #7](https://github.com/yash2484/Architectural-Design-Studio/pull/7) closes the follow-ups listed under the merge reviews below, before the furnished 3D phase.
