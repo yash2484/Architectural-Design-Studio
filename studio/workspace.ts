@@ -95,9 +95,11 @@ function paint(){
   showLines(drawing.lines);
   el('areas').innerHTML=drawing.rows;
   el('warnings').textContent=drawing.warnings;
-  const reference=['north','east','south','west','hall-top','hall-bottom','partition','bath-wall']
+  // Only an earlier Willow has pieces that are drawn but are not objects.
+  const reference=!doc.plan.furnished&&['north','east','south','west','hall-top','hall-bottom','partition','bath-wall']
     .every(id=>doc.plan.walls.some(wall=>wall.id===id));
-  el('interior').style.display=input('art').checked&&reference&&!doc.plan.furnished?'':'none';
+  el('interior').style.display=input('art').checked&&reference?'':'none';
+  input('art').closest('label')?.toggleAttribute('hidden',!reference);
   svg.classList.toggle('draft',input('draft').checked);
   button('apply').disabled=!pending||invalidFurniture;
   const branch=doc.branches[doc.active];
@@ -276,7 +278,6 @@ function inspect(){
 function select(id:string){
   invalidFurniture=false;pending=undefined;
   selected=id;error('');setTool('Select');
-  input('art').closest('label')?.toggleAttribute('hidden',!!doc.plan.furnished);
   element.replaceChildren(new Option('Select an element',''));
    for(const item of [...doc.plan.walls,...doc.plan.openings,...doc.plan.rooms,...doc.plan.items])element.add(new Option(caption(doc.plan,item.id),item.id));
   element.value=id;

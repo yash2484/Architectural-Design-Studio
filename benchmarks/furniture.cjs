@@ -202,7 +202,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     // Preview a bed over the existing bed: report the fit issue, but allow Apply.
     await p.locator('#catalog button[data-kind="bed"]').first().click();
     await p.mouse.click(...await point(1300,1300));
-    assert.match(await at('warnings').innerText(),/overlaps furniture/i);
+    assert.match(await at('warnings').innerText(),/^Bed 3 overlaps Bed 1/);
     assert.equal(await p.locator('.furniture.selected').getAttribute('class').then(value=>value.includes('colliding')),true);
     assert.ok(await at('apply').isEnabled());
     await click('cancel');assert.ok(await at('apply').isDisabled());
