@@ -278,6 +278,17 @@ describe("updates", () => {
     assert.deepEqual(twice, []);
   });
 
+  test("another finish adds no vertex buffers, so a styled home updates as fast as a white one", () => {
+    const buffers = (plan: Plan) => {
+      const model = load(plan), found = new Set(meshes(built(model)).flatMap(({ geometry }) => Object.values(geometry.attributes)));
+      model.dispose();
+      return found.size;
+    };
+    const names = Object.keys(FINISHES.walls) as WallFinish[], floors = Object.keys(FINISHES.floor);
+    const styled = bare.rooms.reduce((plan, { id }, i) => finish(finish(plan, id, "walls", names[i + 1] as string), id, "floor", floors[i + 1] as string), bare);
+    assert.equal(buffers(styled), buffers(bare));
+  });
+
   test("a refused plan leaves the scene as it was", () => {
     const model = load(willowPlan), before = built(model), count = before.group.children.length;
     assert.throws(() => model.update({ ...willowPlan, rooms: willowPlan.rooms.map(room => ({ ...room, floor: "lava" as never })) }), /unknown floor finish/);

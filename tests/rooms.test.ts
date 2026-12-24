@@ -68,8 +68,10 @@ describe("floor finishes", () => {
     const check = () => {
       for (const mesh of meshes(built(model))) {
         if (mesh.name !== "boards" && mesh.name !== "tile") continue;
-        const position = mesh.geometry.getAttribute("position"), uv = mesh.geometry.getAttribute("uv");
-        for (let i = 0; i < position.count; i++) assert.deepEqual([uv.getX(i), uv.getY(i)], [position.getX(i), position.getZ(i)]);
+        const position = mesh.geometry.getAttribute("position"), uv = mesh.geometry.getAttribute("uv"), drawn = new Set(mesh.geometry.getIndex()?.array);
+        assert.ok(drawn.size > 3);
+        // Surfaces share their vertex buffers, and each index names the vertices it draws.
+        for (const i of drawn) assert.deepEqual([uv.getX(i), uv.getY(i)], [position.getX(i), position.getZ(i)]);
       }
     };
     check();

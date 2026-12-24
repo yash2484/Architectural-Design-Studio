@@ -1,6 +1,6 @@
 import { type BufferGeometry, Color, ShapeUtils, Vector2 } from "three";
 import type { Box, Point } from "../../packages/plan/model.ts";
-import { Floats, trianglesOf } from "./buffers.ts";
+import { Floats, trianglesOf, trianglesSharing } from "./buffers.ts";
 import { isFloor, isPaint, type Surface } from "./finishes.ts";
 import { TONE_M } from "./textures.ts";
 
@@ -74,12 +74,10 @@ class Bucket {
     else if (this.count > start) this.cuts.push({ start, end: this.count, side, from, upright });
   }
 
-  readonly #surface: Surface;
   readonly #layout: "paint" | "tile" | "floor" | undefined;
   readonly #floor: number;
 
   constructor(surface: Surface, floor: number) {
-    this.#surface = surface;
     this.#layout = isPaint(surface) ? "paint" : surface === "wall-tile" ? "tile" : isFloor(surface) ? "floor" : undefined;
     this.#floor = floor;
   }
@@ -94,19 +92,20 @@ class Bucket {
     }
   }
 
-  geometry(): BufferGeometry | undefined {
-    if (this.indices.length === 0) return undefined;
-    // A sheet of glass is lighter towards the top like the sky it shows. Each of its faces starts with its two lower corners.
-    const colors = this.#surface === "glazing" ? new Float32Array(this.count * 4) : undefined;
-    if (colors) for (let i = 0; i < this.count; i++) colors.set(i % 4 < 2 ? GLASS.low : GLASS.high, i * 4);
+  get normals(): Float32Array { return this.#normals.values; }
+  get uvs(): Float32Array { return this.#uvs.values; }
+
+  /** A sheet of glass is lighter towards the top like the sky it shows. Each of its faces starts with its two lower corners. */
+  glass(): BufferGeometry {
+    const colors = new Float32Array(this.count * 4);
+    for (let i = 0; i < this.count; i++) colors.set(i % 4 < 2 ? GLASS.low : GLASS.high, i * 4);
     // The positions are a copy, because lowered walls move them away from full height.
-    return trianglesOf(this.#positions.values.slice(), this.indices, {
-      normal: [this.#normals.values, 3],
-      ...(this.#uvs.length ? { uv: [this.#uvs.values, 2] as const } : {}),
-      ...(colors ? { color: [colors, 4] as const } : {}),
-    });
+    return trianglesOf(this.positions.slice(), this.indices, { normal: [this.normals, 3], color: [colors, 4] });
   }
 }
+
+/** What one surface draws, with what `slice` needs to lower it. `base` is where its vertices start in its attributes. */
+export interface Drawn { readonly surface: Surface; readonly geometry: BufferGeometry; readonly bucket: Bucket; readonly base: number }
 
 /** Collects axis-aligned solids by surface. Input is plan millimetres, output is metres with Y up. */
 export class Solids {
@@ -114,6 +113,16 @@ export class Solids {
   readonly #elevation: number;
 
   constructor(elevationMm: number) { this.#elevation = elevationMm; }
+
+  /** A geometry per surface, to be disposed together. */
+  drawn(): Drawn[] {
+    const all = [...this.buckets].filter(([, { indices }]) => indices.length), glass = this.buckets.get("glazing");
+    const solid = all.filter(([, bucket]) => bucket !== glass), shared = trianglesSharing(solid.map(([, bucket]) => bucket));
+    return all.map(([surface, bucket]) => {
+      const { geometry, base } = shared[solid.findIndex(([name]) => name === surface)] ?? { geometry: bucket.glass(), base: 0 };
+      return { surface, geometry, bucket, base };
+    });
+  }
 
   #bucket(surface: Surface) {
     let bucket = this.buckets.get(surface);
@@ -165,10 +174,9 @@ export class Solids {
 
 /**
  * Slices each outside wall, and everything in it, off at the height of its side. It moves the vertices
- * themselves, so a ray meets exactly what is drawn. `source` holds the positions at full height, and
- * `rise` is how much wall one step of V covers, where the texture follows the height.
+ * themselves, so a ray meets exactly what is drawn. The bucket holds the positions at full height.
  */
-export function slice(geometry: BufferGeometry, source: ArrayLike<number>, cuts: readonly Cut[], heights: Heights, elevationMm: number, rise: number | undefined) {
+export function slice({ geometry, bucket: { positions: source, cuts, rise }, base }: Drawn, heights: Heights, elevationMm: number) {
   const position = geometry.getAttribute("position"), out = position.array as Float32Array;
   const uv = rise ? geometry.getAttribute("uv") : undefined, floor = elevationMm / 1000;
   for (const { start, end, side, from, upright } of cuts) {
@@ -176,10 +184,11 @@ export function slice(geometry: BufferGeometry, source: ArrayLike<number>, cuts:
     for (let i = start * 3; i < end * 3; i += 3) {
       // A piece that starts above the slice shrinks to a point, which draws nothing and meets no ray.
       const at = from >= top ? start * 3 : i;
-      out[i] = source[at] as number;
-      out[i + 1] = Math.min(source[at + 1] as number, top);
-      out[i + 2] = source[at + 2] as number;
-      if (upright && rise) uv?.setY(i / 3, (out[i + 1] as number - floor) / rise);
+      const to = base * 3 + i, height = Math.min(source[at + 1] as number, top);
+      out[to] = source[at] as number;
+      out[to + 1] = height;
+      out[to + 2] = source[at + 2] as number;
+      if (upright && rise) uv?.setY(base + i / 3, (Math.fround(height) - floor) / rise);
     }
   }
   position.needsUpdate = true;

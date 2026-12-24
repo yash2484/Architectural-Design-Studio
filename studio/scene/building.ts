@@ -9,7 +9,7 @@ import { BACKGROUND, createFinishes, createSurfaces, type Finish, type Finishes,
 import { ContactShade, groundShade } from "./floors.ts";
 import { furnitureModel, type Part } from "./models/index.ts";
 import { casing, furnishOpening, type OpeningPart, paneLine, SKIRTING } from "./openings.ts";
-import { type Heights, type Side, slice, Solids, type Stretch, UPRIGHTS } from "./solids.ts";
+import { type Drawn, type Heights, type Side, slice, Solids, type Stretch, UPRIGHTS } from "./solids.ts";
 
 /**
  * Fixed vertical profile in millimetres above finished floor. The plan records no heights yet,
@@ -92,7 +92,7 @@ export class Building {
   readonly #surfaces: Surfaces;
   readonly #finishes: Finishes;
   #heights: Heights;
-  #sliced: { readonly geometry: BufferGeometry; readonly bucket: { readonly positions: Float32Array; readonly rise: number | undefined; readonly cuts: Parameters<typeof slice>[2] } }[] = [];
+  #sliced: Drawn[] = [];
   /** Draws the floors and wall faces, which are all that a finish of a room changes. */
   readonly #coats: ((solids: Solids, paint: Paint) => void)[] = [];
   #coated: Mesh[] = [];
@@ -290,12 +290,11 @@ export class Building {
   }
 
   #add(solids: Solids): Mesh[] {
-    return [...solids.buckets].flatMap(([surface, bucket]) => {
-      const geometry = bucket.geometry();
-      if (!geometry) return [];
-      if (bucket.cuts.length) this.#sliced.push({ geometry, bucket });
+    return solids.drawn().map(part => {
+      const { surface, geometry, bucket } = part;
+      if (bucket.cuts.length) this.#sliced.push(part);
       if (geometry.boundingBox) this.bounds.union(geometry.boundingBox);
-      return [this.#mesh(surface, geometry, bucket.owners)];
+      return this.#mesh(surface, geometry, bucket.owners);
     });
   }
 
@@ -343,7 +342,7 @@ export class Building {
   /** Redraws the outside walls at new heights. What hangs on a wall goes once the wall no longer reaches its top, so nothing floats. */
   lower(heights: Heights) {
     this.#heights = heights;
-    for (const { geometry, bucket } of this.#sliced) slice(geometry, bucket.positions, bucket.cuts, heights, this.#elevation, bucket.rise);
+    for (const part of this.#sliced) slice(part, heights, this.#elevation);
     // Rays ignore `visible` but respect layers, as drawing and shadows do.
     for(const {object,side,high} of this.#hung)for(const mesh of object.children){
       if((heights[side] as number)<high)mesh.layers.disableAll();else mesh.layers.set(0);
