@@ -4,12 +4,13 @@ import { Box3, type BufferGeometry, Mesh, Raycaster, Vector3 } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { doorGeometry } from "../packages/plan/door.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
+import { floorFinish } from "../packages/plan/finishes.ts";
 import type { Box, Opening, Plan, Wall } from "../packages/plan/model.ts";
+import { draw } from "../studio/plan/drawing.ts";
 import { type Building, BuildingModel, FULL, HEIGHTS_MM, type Piece } from "../studio/scene/building.ts";
 import { Cutaway } from "../studio/scene/cutaway.ts";
 import { Edges } from "../studio/scene/edges.ts";
 import { createSurfaces } from "../studio/scene/finishes.ts";
-import { floorFinish } from "../studio/scene/floors.ts";
 import type { Heights } from "../studio/scene/solids.ts";
 import { boardsTexture, tileTexture } from "../studio/scene/textures.ts";
 
@@ -89,6 +90,19 @@ function fighting(all: readonly Triangle[]) {
 const DOORS = [true, false].flatMap(horizontal => (["min", "max"] as const).flatMap(hinge => (["negative", "positive"] as const).map(swing => ({ horizontal, hinge, swing }))));
 
 describe("floor finishes", () => {
+  test("the plan and the 3D view lay the same floor, also after a room is renamed", () => {
+    const names = ["Bath", "Study", "Laundry", "Bedroom"];
+    for (const name of names) {
+      const plan = { ...willowPlan, rooms: willowPlan.rooms.map(room => room.id === "bath" ? { ...room, name } : room) };
+      const view = analyze(plan), svg = draw(plan, view, view, "").floors;
+      const drawn = view.faces.map((_, i) => new RegExp(`data-face="${i}"[^>]*fill="url\\(#art-(tile|oak)\\)"`).exec(svg)?.[1] === "tile" ? "tile" : "boards");
+      const all = triangles(built(load(plan)));
+      const built3d = view.faces.map((face, i) => all.find(t => t.piece.kind === "floor" && t.piece.id === (face.room?.id ?? `face:${i}`) && !SHADES.has(t.surface))?.surface);
+      assert.deepEqual(drawn, built3d, name);
+      assert.equal(drawn.includes("tile"), name === "Bath" || name === "Laundry", name);
+    }
+  });
+
   test("wet rooms get tile by name and everything else, named or not, gets boards", () => {
     for (const name of ["Bath", "Bathroom 2", "Master bath", "WC", "Laundry", "Shower room", "En-suite", "Ensuite", "utility"]) assert.equal(floorFinish({ name }), "tile", name);
     for (const name of ["Living", "Bedroom 1", "Bathurst study", "Entry", "Kitchen", "Watch room"]) assert.equal(floorFinish({ name }), "boards", name);
@@ -250,15 +264,19 @@ describe("the whole building", () => {
   });
 
   test("contact shading stays inside the rooms, just above the floor and below every model", () => {
-    const shade = triangles(built(load(willowPlan))).filter(t => t.surface === "contact"), faces = analyze(willowPlan).faces;
-    assert.ok(shade.length > 100);
-    for (const { piece, corners } of shade) {
-      const room = faces.find(face => face.room?.id === piece.id)?.outline;
-      assert.ok(room);
-      const [xs, ys] = [room.map(p => p.x), room.map(p => p.y)];
-      for (const p of corners) assert.ok(p.y > 0 && p.y < 1.25 && p.x >= Math.min(...xs) - 0.01 && p.x <= Math.max(...xs) + 0.01 && p.z >= Math.min(...ys) - 0.01 && p.z <= Math.max(...ys) + 0.01);
-      const [a, b, c] = corners as [Vector3, Vector3, Vector3];
-      assert.ok(b.clone().sub(a).cross(c.clone().sub(a)).y > -EPSILON, "faces up");
+    // A second home has a cupboard only 200 mm deep, less than the shade of a wall reaches.
+    const narrow: Plan = { ...pair(true, { kind: "window", offset: 1000, width: 900 }), walls: [...pair(true, { kind: "window", offset: 0, width: 1 }).walls, wall("shallow", 0, 3300, 4000, 3300)] };
+    for (const plan of [willowPlan, narrow]) {
+      const shade = triangles(built(load(plan))).filter(t => t.surface === "contact"), { faces } = analyze(plan);
+      assert.ok(shade.length > 100 || plan === narrow);
+      for (const { piece, corners } of shade) {
+        const room = faces.find((face, i) => (face.room?.id ?? `face:${i}`) === piece.id)?.outline;
+        assert.ok(room);
+        const [xs, ys] = [room.map(p => p.x), room.map(p => p.y)];
+        for (const p of corners) assert.ok(p.y > 0 && p.y < 1.25 && p.x >= Math.min(...xs) - 0.01 && p.x <= Math.max(...xs) + 0.01 && p.z >= Math.min(...ys) - 0.01 && p.z <= Math.max(...ys) + 0.01);
+        const [a, b, c] = corners as [Vector3, Vector3, Vector3];
+        assert.ok(b.clone().sub(a).cross(c.clone().sub(a)).y > -EPSILON, "faces up");
+      }
     }
   });
 
@@ -365,13 +383,56 @@ describe("lowered outside walls", () => {
     const plan: Plan = { revision: 0, level: { id: "l", elevation: 0 }, rooms: [], items: [], openings: [], walls: [
       wall("top", 0, 0, 8000, 0), wall("left", 0, 0, 0, 3000), wall("right", 8000, -3000, 8000, 3000), wall("base", 0, 3000, 8000, 3000),
       wall("mid", 4000, -3000, 4000, 3000), wall("roof", 4000, -3000, 8000, -3000)] };
-    const view = analyze(plan), edges = new Edges(view.faces);
+    const view = analyze(plan), edges = new Edges(view.faces, [...view.solids.values()].flat());
     const parts = (view.solids.get("top") ?? []).flatMap(box => edges.outside(box, true));
     assert.deepEqual([...new Set(parts.map(part => part.side))], [0, undefined]);
     const model = load(plan);
     model.lower([500, 500, 500, 500]);
     assert.deepEqual([down(model, 2, 0)?.y, down(model, 6, 0)?.y, down(model, 6, -3)?.y], [500, 2700, 500]);
     model.dispose();
+  });
+
+  test("walls between rooms keep their height along their whole length, also where other walls meet them", () => {
+    // The same home, then with a thick wall that ends against the hall from the south.
+    const more = { ...willowPlan, walls: [...willowPlan.walls, wall("extra", 2500, 4650, 2500, 7700, 200)] };
+    for (const [label, plan] of [["willow", willowPlan], ["one wall more", more]] as const) {
+      const model = load(plan), { solids } = analyze(plan);
+      model.lower([500, 500, 500, 500]);
+      let samples = 0;
+      for (const { id } of plan.walls.filter(({ id }) => !["north", "east", "south", "west"].includes(id))) for (const [x, y, w, d] of solids.get(id) ?? []) {
+        const along = w > d, length = along ? w : d;
+        for (let u = 10; u < length; u += 20) for (const side of [0.1, 0.9]) {
+          const hit = down(model, (along ? x + u : x + w * side) / 1000, (along ? y + d * side : y + u) / 1000);
+          assert.equal(hit?.y, 2700, `${label}: ${id} at ${u} of ${length}`);
+          samples++;
+        }
+      }
+      assert.ok(samples > 500, `${samples} samples`);
+      model.dispose();
+    }
+  });
+
+  test("an outside wall comes down in one piece where a wall between rooms meets it, and stays up where it turns inwards", () => {
+    const model = load(willowPlan), { solids } = analyze(willowPlan);
+    model.lower([500, 500, 500, 500]);
+    for (const [id, horizontal] of [["north", true], ["south", true], ["east", false], ["west", false]] as const) for (const [x, y, w, d] of solids.get(id) ?? []) {
+      for (let u = 10; u < (horizontal ? w : d); u += 20)
+        assert.equal(down(model, (horizontal ? x + u : x + w / 2) / 1000, (horizontal ? y + d / 2 : y + u) / 1000)?.y, 500, `${id} at ${u}`);
+    }
+    model.dispose();
+  });
+
+  test("a door hinged in a corner shares no plane with the wall beside it", () => {
+    for (const { horizontal, hinge, swing } of DOORS) {
+      const plan = pair(horizontal, { kind: "door", offset: hinge === "min" ? 100 : 3000, width: 900, hinge, swing });
+      const model = load(plan);
+      for (const heights of [FULL, [500, 500, 500, 500]] as const) {
+        model.lower(heights);
+        // Skirting that ends behind the lining touches it out of sight, so only the leaf counts here.
+        assert.deepEqual(fighting(triangles(built(model))).filter(clash => clash.includes("door gap")), [], `${horizontal ? "across" : "along"} ${hinge} ${swing} ${heights[0]}`);
+      }
+      model.dispose();
+    }
   });
 
   test("walls follow the viewer in one smooth move and hold still near the switching angle", () => {

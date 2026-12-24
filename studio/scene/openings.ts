@@ -64,12 +64,17 @@ function surround(j: Joiner, [lo, hi]: readonly [number, number], [c0, c1]: read
   }
 }
 
-/** The open leaf in the exact box the plan keeps clear for it, with a lever on both faces near its free edge. */
-function doorLeaf(opening: Opening, cut: Box, horizontal: boolean, head: number, put: (part: OpeningPart, box: Box, from: number, to: number) => void) {
+/**
+ * The open leaf in the exact box the plan keeps clear for it, with a lever on both faces near its free edge.
+ * Hinged in a corner, it stands off the wall beside it by the depth of the skirting.
+ */
+function doorLeaf(opening: Opening, cut: Box, horizontal: boolean, head: number, edges: Edges, put: (part: OpeningPart, box: Box, from: number, to: number) => void) {
   const { leaf, pivot, tip } = doorGeometry(opening, cut, horizontal), width = opening.width;
   // The leaf stands across its wall: `a` runs from the hinge to the free edge, `c` through its thickness.
-  const j = new Joiner(!horizontal, put), [hinge, free, middle] = horizontal ? [pivot.y, tip.y, pivot.x] : [pivot.x, tip.x, pivot.y];
-  const out = Math.sign(free - hinge), at = (u: number) => hinge + out * u, half = min(leaf[2], leaf[3]) / 2;
+  const j = new Joiner(!horizontal, put), [hinge, free, line] = horizontal ? [pivot.y, tip.y, pivot.x] : [pivot.x, tip.x, pivot.y];
+  const out = Math.sign(free - hinge), at = (u: number) => hinge + out * u, half = min(leaf[2], leaf[3]) / 2, off = SKIRTING.depth + 1 + half;
+  const [x, y, w, d] = leaf, [lo, hi] = edges.between(horizontal ? [line - off, y, 2 * off, d] : [x, line - off, w, 2 * off], horizontal);
+  const middle = min(max(line, lo + off), hi - off);
   // The hinge edge starts just clear of the casing instead of running through it.
   const start = min(PROUD + 1, width / 4), bottom = 8, top = head - 5, stile = min(95, width * 0.21);
   const bar = (from: number, to: number, u0: number, u1: number, reach = half) => j.bar("door", at(u0), at(u1), middle - reach, middle + reach, from, to);
@@ -114,7 +119,7 @@ export function furnishOpening(
     return;
   }
   surround(j, along, across, span.head, sides, beside);
-  if (opening.kind === "door") doorLeaf(opening, cut, horizontal, span.head, put);
+  if (opening.kind === "door") doorLeaf(opening, cut, horizontal, span.head, edges, put);
 }
 
 /** Width of the casing beside a jamb, given the wall there and the distance to the corner of the room. Skirting stops against it. */

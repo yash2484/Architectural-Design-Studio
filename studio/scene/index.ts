@@ -1,5 +1,6 @@
 import {
   DirectionalLight,
+  Mesh,
   NeutralToneMapping,
   PerspectiveCamera,
   Scene,
@@ -276,7 +277,13 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
   // happen again on the next frame, so the view only needs a fresh shadow map and a render.
   const onLost = () => {
     lost = true;
-    // Its targets belong to the lost context. Freeing them after the restore would be an error.
+    // Every upload belongs to the lost context. Freeing one after the restore would be an error.
+    // Whatever is still in use goes up again with the next frame.
+    scene.traverse(object => {
+      if (!(object instanceof Mesh)) return;
+      object.geometry.dispose();
+      for (const material of [object.material].flat()) material.dispose();
+    });
     sun.shadow.dispose();
     sun.shadow.map = sun.shadow.mapPass = null;
     if (frame) win.cancelAnimationFrame(frame);

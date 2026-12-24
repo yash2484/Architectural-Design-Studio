@@ -16,11 +16,23 @@ export interface Edge {
 /** A span of one long side of a wall box that a room looks at. */
 export interface Exposure { readonly lo: number; readonly hi: number; readonly edge: Edge }
 
-/** Looks up which rooms touch a wall, from the outlines the engine derives. */
+/** Looks up which rooms and which other walls touch a wall, from the outlines and wall boxes the engine derives. */
 export class Edges {
   readonly #lines = new Map<string, Edge[]>();
+  readonly #walls: readonly Box[];
+  /** Wall boxes by the line that one of their sides lies on. */
+  readonly #ends = new Map<string, Box[]>();
 
-  constructor(faces: readonly { readonly outline: readonly Point[] }[]) {
+  constructor(faces: readonly { readonly outline: readonly Point[] }[], walls: readonly Box[]) {
+    this.#walls = walls;
+    for (const box of walls) {
+      const [x, y, w, d] = box;
+      for (const key of [`true -1 ${y + d}`, `true 1 ${y}`, `false -1 ${x + w}`, `false 1 ${x}`]) {
+        const ends = this.#ends.get(key);
+        if (ends) ends.push(box);
+        else this.#ends.set(key, [box]);
+      }
+    }
     faces.forEach(({ outline }, face) => {
       const n = outline.length, at = (i: number) => outline[(i + n) % n] as Point;
       for (let i = 0; i < n; i++) {
@@ -45,25 +57,56 @@ export class Edges {
       .map(edge => ({ lo: Math.max(lo, edge.lo), hi: Math.min(hi, edge.hi), edge }));
   }
 
+  /** Free room across a box from a line inside it, up to the walls that reach into the box on either side of that line. */
+  between([x, y, w, d]: Box, vertical: boolean): readonly [lo: number, hi: number] {
+    const middle = vertical ? x + w / 2 : y + d / 2;
+    let lo = -Infinity, hi = Infinity;
+    for (const [u, v, across, down] of this.#walls) {
+      if (u >= x + w || u + across <= x || v >= y + d || v + down <= y) continue;
+      const [near, far] = vertical ? [u, u + across] : [v, v + down];
+      if (far <= middle) lo = Math.max(lo, far);
+      else if (near >= middle) hi = Math.min(hi, near);
+    }
+    return [lo, hi];
+  }
+
+  /** Whether another wall stands against the side `into` of a wall box at a point along it. */
+  #met([x, y, w, d]: Box, horizontal: boolean, into: 1 | -1, along: number): boolean {
+    const at = horizontal ? (into > 0 ? y + d : y) : (into > 0 ? x + w : x);
+    return (this.#ends.get(`${horizontal} ${into} ${at}`) ?? []).some(([u, v, across, down]) =>
+      horizontal ? u < along && u + across > along : v < along && v + down > along);
+  }
+
   /**
-   * Splits a wall box into spans that face outside on one side, and spans that do not. A span no room
-   * touches, such as a corner, follows its neighbour.
+   * Splits a wall box into spans that face outside on one side, and spans that do not. A span that ends
+   * another wall, or that no room touches, such as a corner, follows its neighbours. Between two that
+   * differ it goes with the one that faces rooms on both sides, so that one keeps its full height.
    */
   outside(box: Box, horizontal: boolean): { readonly box: Box; readonly side: Side | undefined }[] {
     const [x, y, w, d] = box, start = horizontal ? x : y, end = horizontal ? x + w : y + d;
     const [low, high] = [this.along(box, horizontal, -1), this.along(box, horizontal, 1)];
     const stops = [...new Set([start, end, ...[...low, ...high].flatMap(({ lo, hi }) => [lo, hi])])].sort((a, b) => a - b);
-    const spans: { lo: number; hi: number; seen: boolean; side: Side | undefined }[] = [];
+    const spans: { lo: number; hi: number; side: Side | undefined }[] = [];
+    let open: number | undefined;
     for (let i = 1; i < stops.length; i++) {
       const lo = stops[i - 1] as number, hi = stops[i] as number, middle = (lo + hi) / 2;
       const [before, after] = [low, high].map(list => list.some(span => span.lo < middle && span.hi > middle));
       const side = before === after ? undefined : (horizontal ? (before ? 2 : 0) : (before ? 1 : 3)) as Side;
-      const last = spans.at(-1), seen = Boolean(before || after);
-      if (last && (!seen || !last.seen || last.side === side)) {
-        last.hi = hi;
-        if (!last.seen) Object.assign(last, { seen, side });
-      } else spans.push({ lo, hi, seen, side });
+      if (before === after ? !before : this.#met(box, horizontal, before ? 1 : -1, middle)) {
+        open ??= lo;
+        continue;
+      }
+      const last = spans.at(-1);
+      if (last && last.side === side) last.hi = hi;
+      else {
+        if (last && open !== undefined && last.side === undefined) last.hi = lo;
+        spans.push({ lo: last ? last.hi : start, hi, side });
+      }
+      open = undefined;
     }
+    const last = spans.at(-1);
+    if (last) last.hi = end;
+    else spans.push({ lo: start, hi: end, side: undefined });
     return spans.map(({ lo, hi, side }) => ({ side, box: horizontal ? [lo, y, hi - lo, d] : [x, lo, w, hi - lo] }));
   }
 }

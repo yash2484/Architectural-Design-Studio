@@ -2,6 +2,7 @@ import {
   Color, CustomBlending, type Material, type MaterialParameters, MeshBasicMaterial, type MeshBasicMaterialParameters,
   MeshPhysicalMaterial, MeshStandardMaterial, MinEquation, type Texture,
 } from "three";
+import type { FloorFinish } from "../../packages/plan/finishes.ts";
 import { boardsTexture, tileTexture, wallToneTexture } from "./textures.ts";
 
 /** Every material in the 3D view, by name. Colours are deeper versions of the plan palette in `furnishings.ts`. */
@@ -43,8 +44,6 @@ export function createFinishes(shared: MaterialParameters = {}): Finishes {
 /** Behind and below the building. The ground has no colour of its own, so there is no horizon. */
 export const BACKGROUND = new Color(0xe5e3de);
 
-/** What a floor can be finished with. Step 3 of the 3D phase lets a room name one of these. */
-export type FloorFinish = "boards" | "tile";
 /** Finishes of the building itself. They keep plain depth, unlike the finishes of items. */
 export type Surface = FloorFinish | "plaster" | "cut" | "trim" | "joinery" | "door" | "handle" | "glazing" | "contact" | "ground";
 export type Surfaces = Readonly<Record<Surface, Material>>;

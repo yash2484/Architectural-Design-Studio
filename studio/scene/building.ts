@@ -1,10 +1,11 @@
 import { Box3, type BufferGeometry, Group, type Intersection, Mesh } from "three";
 import { analyze } from "../../packages/plan/engine.ts";
+import { floorFinish } from "../../packages/plan/finishes.ts";
 import type { Box, FurnitureKind, Opening, Plan, Point } from "../../packages/plan/model.ts";
 import {DOOR_HEAD_MM,furnitureBounds,furnitureCollisionIds,furnitureForm,furnitureHeights,furnitureObstacleBoxes,hangs,liesFlat,overlap} from '../../packages/plan/furniture.ts';
 import { Edges } from "./edges.ts";
 import { BACKGROUND, createFinishes, createSurfaces, type Finishes, type Surfaces } from "./finishes.ts";
-import { ContactShade, floorFinish, groundShade } from "./floors.ts";
+import { ContactShade, groundShade } from "./floors.ts";
 import { furnitureModel, type Part } from "./models/index.ts";
 import { casing, furnishOpening, type OpeningPart, SKIRTING } from "./openings.ts";
 import { type Heights, slice, Solids } from "./solids.ts";
@@ -70,7 +71,7 @@ export class Building {
     const { elevation } = plan.level;
     this.#elevation = elevation;
     const pieces: Piece[] = [], own = (kind: Piece["kind"], id: string) => pieces.push({ kind, id }) - 1;
-    const solids = new Solids(elevation), edges = new Edges(view.faces);
+    const solids = new Solids(elevation), edges = new Edges(view.faces, [...view.solids.values()].flat());
     const top = HEIGHTS_MM.wall, base = -HEIGHTS_MM.slab;
     const horizontal = new Map(plan.walls.map(wall => [wall.id, wall.start.y === wall.end.y]));
 
