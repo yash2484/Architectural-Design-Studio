@@ -1,12 +1,24 @@
 # Project progress
 
+## 2026-12-24 — Furnished 3D: independent review of rooms, panel and finishes
+
+**Independent PASS at `15faea9`, no blocking finding.** A reviewer who wrote none of the code checked lowered walls, joints, the panel, finish data, finishes on screen, looks, resources and recovery. Their own checker ran 480 generated plans in 3,832 lowered states. No outside wall stayed up and no inside wall came down. The same checker finds 204 faults in 40 plans at `5e4f9c4`, so the fault of the last review is fixed. Old projects differ in 0 pixels. Textures stayed flat over 180 finish changes and 40 view switches. All project checks and journeys passed. Orbit measured 16.8 ms p95 and plan feedback 25.5 ms. Evidence and scripts: `furnished-3d-review-3` in the local temp folder.
+
+**Fixed after the review in `4fb38b8`, by the integrator and not reviewed independently.** Where a facade changes thickness, or a wall runs past a corner, the step outside took the colour of the room. The reviewer's checker found that in 49 of 360 random plans before the fix and in none after it. On 120 further plans it reported only points exactly on a room's edge. `setFinish` also accepted fields that are no finish and now refuses them. The 3D geometry of both Willow homes, plain and styled, is identical before and after. Lint, types, build, 309 unit tests and all journeys pass.
+
+**Known and left.** A bar stool in walnut keeps a pale ring in the plan, because a new symbol would change plans that nobody touched. Clay fabric is stronger in 3D than in the plan. The swatches scroll in a small strip at 1280 × 720 while the catalog is open. Each arrow key on a swatch is its own undo step. Releasing the name of a room discards its finish, and Undo brings it back. A window sill and a door leaf can share a surface where they stand side by side, as before this phase. A garden wall that continues a facade is lowered with it.
+
+**Not checked.** A real screen reader, other browsers and other graphics hardware.
+
+**Open decisions for Yash.** The look, which has to be approved before the merge. The 3D preview speed, which is over its limit (see step 3).
+
 ## 2026-12-24 — Furnished 3D, step 3: finishes
 
 **Built.** Six floors and six wall finishes per room, five fabrics, four woods and three worktops per object, as swatches in Properties. One click applies, saves and is one undo step. The choices are stored by name on rooms and items, and a missing choice keeps the earlier look. Each side of a wall takes the finish of the room that looks at it. Locked rooms and items refuse a finish. A swatch is refused while another change is unapplied. An unnamed space has to be named first.
 
 **Compared with the build before finishes.** An unstyled Willow and the earlier project differ in 0 pixels in plan and in 3D at rest, by the author's comparison.
 
-**Local PASS on the merged branch.** Lint, types, build and 308 unit tests. The author ran all journeys and the 4 timing tests on the same code. Independent verification of the finishes and a recheck of `6cc59d0` are pending.
+**Local PASS on the merged branch.** Lint, types, build and 308 unit tests. The author ran all journeys and the 4 timing tests on the same code. The entry above has the independent review.
 
 **FAIL: 3D preview speed against 50 ms p95.** Repeated on mains power, in builds that took turns (Willow, wall moved through its number field, 1440 × 900, Intel Iris Xe, 100 changes per run). 10 of 19 runs were over the limit, with run p95 between 30.4 and 56.9 ms. `main` (`b70f4dc`) stayed between 25.3 and 38.2 ms in 11 runs. The laptop itself ran up to 1.5 times slower in some minutes, for both builds. Orbiting is not affected (16.8 to 16.9 ms in the last review). No single part explains the difference: script, drawing calls and graphics work each grew by about a third. Leaving out the hidden plan drawing saves about 1 ms and drawing without waiting for the next frame about 1.5 ms, so neither was kept. Shadows and edge smoothing cost about 3 ms each and belong to the look. The next real saving is to merge furniture meshes that share a material. **Open decision for Yash:** accept this for typed changes, or spend a step on it before the merge.
 
