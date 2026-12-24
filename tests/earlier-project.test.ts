@@ -42,7 +42,7 @@ describe("Willow before and after the full catalog", () => {
     assert.equal(doc.plan.items.length, 11);
     const view = analyze(doc.plan), { floors, warnings } = draw(doc.plan, view, view, "");
     // Both counters are bare tops under the illustrations, below everything else.
-    assert.equal(floors.split("furniture-art").length - 1, 2);
+    assert.equal(floors.join("").split("furniture-art").length - 1, 2);
     assert.match(warnings, /^Door swing meets furniture\./);
     assert.ok(!warnings.includes("overlaps"));
   });

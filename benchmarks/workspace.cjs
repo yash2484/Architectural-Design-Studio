@@ -18,6 +18,8 @@ async function run(browser,width,height,editing){
     const q=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [q.x,q.y];
   },[x,y]);
   const place=async(x,y)=>p.mouse.click(...await point(x,y));
+  // The drawing replaces only what changed. It must end up the same as one drawn from scratch.
+  const markup=page=>page.evaluate(()=>['floors','lines'].map(id=>document.getElementById(id).innerHTML));
   try{
     await p.goto(url);await at('delta').waitFor();
     if(editing){
@@ -45,7 +47,8 @@ async function run(browser,width,height,editing){
     await select('north-1');await at('width').fill('9000');assert.ok(await at('apply').isDisabled());
     await at('offset').fill('1000');await at('width').fill('1500');await apply();
     await click('undo');assert.equal(await at('width').inputValue(),'2000');await click('redo');await saved();
-    await p.reload();await select('north-1');assert.equal(await at('width').inputValue(),'1500');
+    const patched=await markup(p);
+    await p.reload();await select('north-1');assert.equal(await at('width').inputValue(),'1500');assert.deepEqual(await markup(p),patched);
     await click('copy');await at('name').fill('Garden');await click('confirm');await saved();
     await select('door-1');await at('width').fill('800');await apply();
     await click('model');await p.locator('#scene canvas').waitFor();
@@ -88,6 +91,7 @@ async function run(browser,width,height,editing){
     await click('undo');await saved();assert.equal(await p.locator('#floors polygon').count(),2);
     await click('redo');await saved();
     const second=await context.newPage();await second.goto(url);await second.locator('#project option').first().waitFor({state:'attached'});
+    await select('');assert.deepEqual(await markup(p),await markup(second));
     await click('undo');await saved();await second.locator('#undo').click();await second.getByText('Unsaved',{exact:true}).waitFor();
     await second.close();
     await p.evaluate(()=>{
