@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
+import { Box3, Group, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
 import type { Box, Opening, Plan } from "../packages/plan/model.ts";
@@ -80,16 +80,28 @@ function faces(mesh: Mesh): Face[] {
     const [a, b, c] = [0, 1, 2].map(corner =>
       new Vector3().fromBufferAttribute(position, index.getX(triangle * 3 + corner)).applyMatrix4(mesh.matrixWorld)) as [Vector3, Vector3, Vector3];
     const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize().toArray();
-    const axis = normal.findIndex(value => Math.abs(value) > 0.999);
-    return { index: triangle, axis, sign: Math.sign(normal[axis] ?? 0), box: new Box3().setFromPoints([a, b, c]) };
+    const box = new Box3().setFromPoints([a, b, c]), size = box.getSize(new Vector3()).toArray();
+    // A facet of a curve can tilt by a degree. It crosses a plane in a line, so only flat triangles count.
+    const axis = normal.findIndex((value, i) => Math.abs(value) > 0.999 && (size[i] as number) < EPSILON);
+    return { index: triangle, axis, sign: Math.sign(normal[axis] ?? 0), box };
   });
 }
 
-/** Faces fight for depth when they look the same way in one plane and overlap by a positive area. */
-function coincide(a: Face, b: Face) {
+/** Faces fight for depth when they look the same way, overlap by a positive area and lie within `gap` of one plane. */
+function coincide(a: Face, b: Face, gap = EPSILON) {
   if (a.axis < 0 || a.axis !== b.axis || a.sign !== b.sign) return false;
   const low = a.box.min.clone().max(b.box.min).toArray(), high = a.box.max.clone().min(b.box.max).toArray();
-  return low.every((value, i) => i === a.axis ? Math.abs(high[i] as number - value) < EPSILON : high[i] as number - value > EPSILON);
+  return low.every((value, i) => i === a.axis ? Math.abs(high[i] as number - value) < gap : high[i] as number - value > EPSILON);
+}
+
+/** The meshes that draw one item. */
+function itemMeshes(model: BuildingModel, id: string): Mesh<BufferGeometry, MeshStandardMaterial>[] {
+  const item = model.building?.group.children.find(child => child.userData.id === id);
+  assert.ok(item instanceof Group && item.children.length > 0);
+  return item.children.map(child => {
+    assert.ok(child instanceof Mesh && child.material instanceof MeshStandardMaterial);
+    return child as Mesh<BufferGeometry, MeshStandardMaterial>;
+  });
 }
 
 describe("scene meshes from the Willow plan", () => {
@@ -111,70 +123,69 @@ describe("scene meshes from the Willow plan", () => {
     const moved=applyEdit(willowPlan,{type:'moveItem',id:'item-8',x:8190,y:7000},0);
     const scene=load(applyEdit(moved,{type:'moveItem',id:'item-0',x:-50,y:350},1));
     try{
-      const material=(id:string)=>{
-        const mesh=scene.building?.group.children.find(child=>child.userData.id===id);
-        assert.ok(mesh instanceof Mesh);return mesh.material;
-      };
-      assert.notEqual(material('item-0'),material('item-1'));
-      assert.equal(material('item-8'),material('item-0'));
+      const materials=(id:string)=>new Set(itemMeshes(scene,id).map(mesh=>mesh.material));
+      assert.deepEqual([...materials('item-0')].map(material=>material.name),['warning']);
+      assert.deepEqual(materials('item-8'),materials('item-0'));
+      assert.ok(![...materials('item-1')].some(material=>material.name==='warning'));
     }finally{scene.dispose();}
   });
 
-  test("furniture faces that coincide with the building win the depth test without moving", () => {
-    for (const { label, footprint, expected } of [
-      { label: "halfway into the south sill", footprint: [8190, 7000, 2180, 900], expected: ["sill:y"] },
-      { label: "0.5 mm into the sill", footprint: [8190, 6700.5, 2180, 900], expected: ["sill:y"] },
-      { label: "flush with the outer sill face", footprint: [8190, 6900, 2180, 900], expected: ["sill:y", "sill:z"] },
-      { label: "flush with the outer wall face", footprint: [-200, 1000, 900, 900], expected: ["wall:x"] },
-      { label: "touching the sill", footprint: [8190, 6700, 2180, 900], expected: [] },
-      { label: "on the open floor", footprint: [2000, 6000, 800, 800], expected: [] },
-    ] as const) {
-      const moved = load({ ...willowPlan, items: [{ id: "seat", footprint }] });
+  test("furniture faces never share a plane with the building, and win the depth test when nearly level", () => {
+    const kinds = ["bed", "sofa", "counter", "island", "bathtub", "desk", "vanity", "dining-table", "coffee-table", undefined] as const;
+    for (const { label, footprint } of [
+      { label: "halfway into the south sill", footprint: [8190, 7000, 2180, 900] },
+      { label: "0.5 mm into the sill", footprint: [8190, 6700.5, 2180, 900] },
+      { label: "1.5 mm past the outer sill face", footprint: [8190, 6901.5, 2180, 900] },
+      { label: "flush with the outer sill face", footprint: [8190, 6900, 2180, 900] },
+      { label: "flush with the outer wall face", footprint: [-200, 1000, 900, 900] },
+      { label: "1 mm inside the outer wall face", footprint: [-199, 1000, 900, 900] },
+      { label: "touching the sill", footprint: [8190, 6700, 2180, 900] },
+      { label: "on the open floor", footprint: [2000, 6000, 800, 800] },
+    ] as const) for (const kind of kinds) {
+      const name = `${kind} ${label}`;
+      const moved = load({ ...willowPlan, items: [{ id: "seat", footprint, ...(kind ? { kind } : {}) }] });
       try {
         const building = moved.building;
         assert.ok(building);
-        const seat = building.group.children.find(child => child.userData.id === "seat");
-        assert.ok(seat instanceof Mesh);
-        const shared = new Set<string>();
+        const seat = itemMeshes(moved, "seat"), seatFaces = seat.flatMap(faces).filter(face => face.axis >= 0);
+        for (const { material } of seat)
+          assert.ok(material.polygonOffset && material.polygonOffsetFactor <= 0 && material.polygonOffsetUnits < 0, `${name}: furniture is drawn in front`);
         for (const mesh of building.group.children) {
-          if (!(mesh instanceof Mesh) || mesh === seat) continue;
+          if (!(mesh instanceof Mesh)) continue;
+          assert.ok(mesh.material instanceof MeshStandardMaterial && !mesh.material.polygonOffset, `${name}: the building keeps its depth`);
           for (const face of faces(mesh)) {
-            if (!faces(seat).some(other => coincide(face, other))) continue;
             const piece = building.pick({ object: mesh, faceIndex: face.index });
-            shared.add(`${piece?.kind}:${"xyz"[face.axis]}`);
-            const front = seat.material, back = mesh.material;
-            assert.ok(front instanceof MeshStandardMaterial && back instanceof MeshStandardMaterial);
-            assert.ok(front.polygonOffset && front.polygonOffsetFactor < 0 && front.polygonOffsetUnits < 0, `${label}: furniture is drawn in front`);
-            assert.ok(!back.polygonOffset, `${label}: the building keeps its depth`);
+            assert.ok(!seatFaces.some(other => coincide(face, other, 0.0002)), `${name}: shares a plane with ${piece?.kind}:${"xyz"[face.axis]}`);
           }
         }
-        assert.deepEqual([...shared].sort(), expected, label);
-        const box = new Box3().setFromObject(seat), [x, y, w, h] = footprint;
-        [x, 0, y, x + w, 900, y + h].forEach((value, i) => {
-          assert.ok(Math.abs([...box.min.toArray(), ...box.max.toArray()][i] as number - mm(value)) < EPSILON, `${label}: bounds`);
+        // The gap that keeps the planes apart is too small to see, and always inside the footprint.
+        const box = new Box3(), [x, y, w, h] = footprint;
+        for (const mesh of seat) box.expandByObject(mesh);
+        [box.min.x - mm(x), box.min.y, box.min.z - mm(y), mm(x + w) - box.max.x, mm(y + h) - box.max.z].forEach(gap => {
+          assert.ok(gap > 0 && gap < 0.002, `${name}: bounds ${gap}`);
         });
       } finally { moved.dispose(); }
     }
   });
 
   test("overlapping furniture shares one material, so its coincident tops look the same", () => {
-    const moved = load(applyEdit(willowPlan, { type: "moveItem", id: "item-9", x: 8930, y: 6000 }, 0));
+    // The island and the counter have one worktop height.
+    const moved = load(applyEdit(willowPlan, { type: "moveItem", id: "item-6", x: 1450, y: 6600 }, 0));
     try {
-      const mesh = (id: string) => moved.building?.group.children.find(child => child.userData.id === id);
-      const sofa = mesh("item-8"), table = mesh("item-9");
-      assert.ok(sofa instanceof Mesh && table instanceof Mesh);
-      assert.ok(faces(sofa).some(face => faces(table).some(other => coincide(face, other))));
-      assert.equal(sofa.material, table.material);
+      const island = itemMeshes(moved, "item-6"), counter = itemMeshes(moved, "item-5");
+      const counterFaces = counter.flatMap(faces);
+      assert.ok(island.flatMap(faces).some(face => counterFaces.some(other => coincide(face, other))));
+      assert.equal(new Set([...island, ...counter].map(mesh => mesh.material)).size, 1);
     } finally { moved.dispose(); }
   });
 
   test("a quarter-turn uses rotated world extents in 3D",()=>{
     const rotated=applyEdit(willowPlan,{type:'rotateItem',id:'item-0'},0),model=load(rotated);
     try{
-      const mesh=model.building?.group.children.find(child=>child instanceof Mesh&&child.userData.id==='item-0');
-      assert.ok(mesh instanceof Mesh);
-      const bounds=new Box3().setFromObject(mesh);
-      assert.deepEqual([bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z].map(value=>Math.round(value*1000)),[350,550,2350,2150]);
+      const bounds=new Box3();
+      for(const mesh of itemMeshes(model,'item-0'))bounds.expandByObject(mesh);
+      const gaps=[bounds.min.x-0.35,bounds.min.z-0.55,2.35-bounds.max.x,2.15-bounds.max.z];
+      assert.ok(gaps.every(gap=>gap>0&&gap<0.002),`within 2 mm of the turned footprint: ${gaps}`);
     }finally{model.dispose();}
   });
 
@@ -336,43 +347,49 @@ describe("scene updates follow plan edits", () => {
     expectHits(model, northWindow(willowPlan, 1500), undefined, "after rejected update");
   });
 
-  test("replacing a revision disposes the old geometry and detaches its group", () => {
-    const model = load(willowPlan);
-    const old = model.building;
+  test("replacing a revision disposes what it no longer draws, once, and detaches its group", () => {
+    const model = load(willowPlan), old = model.building;
     assert.ok(old);
-    const resources = new Map<BufferGeometry | Material, number>();
-    for (const child of old.group.children) {
-      if (!(child instanceof Mesh)) continue;
-      resources.set(child.geometry, 0);
-      if (child.userData.kind === "furniture") {
-        const materials = Array.isArray(child.material) ? child.material : [child.material];
-        for (const material of materials) resources.set(material, 0);
+    const disposed = new Map<BufferGeometry | Material, number>(), track = () => model.root.traverse(child => {
+      if (!(child instanceof Mesh)) return;
+      for (const resource of [child.geometry, child.material] as (BufferGeometry | Material)[]) {
+        if (disposed.has(resource)) continue;
+        disposed.set(resource, 0);
+        resource.addEventListener("dispose", () => disposed.set(resource, (disposed.get(resource) ?? 0) + 1));
       }
-    }
-    assert.ok(resources.size > 0);
-    for (const resource of resources.keys()) {
-      resource.addEventListener("dispose", () => resources.set(resource, (resources.get(resource) ?? 0) + 1));
-    }
-    const staleFurniture = old.group.children.find(child => child instanceof Mesh && child.userData.kind === "furniture");
-    assert.ok(staleFurniture instanceof Mesh);
+    });
+    const times = (resources: readonly (BufferGeometry | Material | undefined)[]) => [...new Set(resources.map(resource => resource && disposed.get(resource)))];
+    const geometry = (id: string) => itemMeshes(model, id).map(mesh => mesh.geometry);
+    track();
+    const walls = old.group.children.filter(child => child instanceof Mesh).map(mesh => mesh.geometry as BufferGeometry);
+    const materials = [...disposed.keys()].filter(resource => "isMaterial" in resource);
+    const [staleFurniture] = itemMeshes(model, "item-0"), sofa = geometry("item-8"), table = geometry("item-7");
+    assert.ok(staleFurniture && walls.length === 3 && materials.length > 3);
 
     model.update(applyEdit(willowPlan, { type: "moveWall", id: "partition", delta: 100 }, 0));
-    assert.deepEqual([...resources.values()], [...resources.keys()].map(() => 1));
+    track();
+    // Walls are new. Items of the same kind and size keep their geometry, which now belongs to the new revision.
+    assert.deepEqual([times(walls), times(sofa), times(materials)], [[1], [0], [0]]);
+    assert.deepEqual(geometry("item-8"), sofa);
     assert.equal(old.group.parent, null);
     assert.equal(model.root.children.length, 1);
     assert.equal(model.root.children[0]?.userData.revision, 1);
     assert.equal(model.pick({ object: staleFurniture, faceIndex: null }), undefined);
+    old.dispose();
+    assert.deepEqual([times(walls), times(sofa)], [[1], [0]]);
 
     const foreignModel = load(willowPlan);
-    const foreignFurniture = foreignModel.building?.group.children.find(
-      child => child instanceof Mesh && child.userData.kind === "furniture",
-    );
-    assert.ok(foreignFurniture instanceof Mesh);
+    const [foreignFurniture] = itemMeshes(foreignModel, "item-0");
+    assert.ok(foreignFurniture);
     assert.equal(model.pick({ object: foreignFurniture, faceIndex: null }), undefined);
     foreignModel.dispose();
 
-    old.dispose();
-    assert.deepEqual([...resources.values()], [...resources.keys()].map(() => 1));
+    // A new size replaces that item's geometry only.
+    model.update({ ...willowPlan, revision: 2, items: willowPlan.items.map(item => item.id === "item-8" ? { ...item, footprint: [8190, 6500, 2000, 900] } : item) });
+    track();
+    assert.deepEqual([times(sofa), times(table)], [[1], [0]]);
+    model.dispose();
+    assert.deepEqual([...new Set(disposed.values())], [1]);
   });
 });
 

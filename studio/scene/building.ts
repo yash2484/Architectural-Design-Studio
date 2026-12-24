@@ -1,6 +1,5 @@
 import {
   Box3,
-  BoxGeometry,
   BufferGeometry,
   Float32BufferAttribute,
   Group,
@@ -15,7 +14,10 @@ import {
 import { analyze } from "../../packages/plan/engine.ts";
 import type { Box, Opening, Plan, Point } from "../../packages/plan/model.ts";
 import {doorGeometry} from '../../packages/plan/door.ts';
-import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
+import {furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
+import { fixtureFurnitureKindById } from "../furnishings.ts";
+import { createFinishes, type Finishes } from "./finishes.ts";
+import { furnitureModel, type Part } from "./models/index.ts";
 
 /**
  * Fixed vertical profile in millimetres above finished floor. The plan records no heights yet,
@@ -128,18 +130,19 @@ export function openingSpan(kind: Opening["kind"]): { readonly sill: number; rea
   return { sill: 0, head: kind === "door" ? HEIGHTS_MM.doorHead : HEIGHTS_MM.passageHead };
 }
 
-/** Meshes for one plan revision. Owns its geometry and item materials, not shared surface materials. */
+/** Meshes for one plan revision. Owns its geometry, not the materials it is given. */
 export class Building {
   readonly group = new Group();
   readonly revision: number;
   readonly bounds = new Box3();
   readonly pieces: readonly Piece[];
   readonly #owners = new Map<Mesh, readonly number[]>();
-  #itemResources:{geometry:BoxGeometry;materials:readonly MeshStandardMaterial[]}|undefined;
   readonly #furnitureOwners=new Map<Mesh,number>();
   readonly #ownedGeometry=new Set<BufferGeometry>();
+  /** Item geometry by kind and size. */
+  readonly models=new Map<string,readonly Part[]>();
 
-  constructor(plan: Plan, materials: Record<Surface, Material>) {
+  constructor(plan: Plan, materials: Record<Surface, Material>, finishes: Finishes, previous?: Building) {
     // The engine is the only validator. An invalid plan throws here, before any mesh exists.
     const view = analyze(plan);
     const elevation = plan.level.elevation;
@@ -185,20 +188,25 @@ export class Building {
       const corners = face.outline.map(p => toScene(p, 0, elevation));
       buckets.floor.polygon(owner, UP, corners, triangles);
     });
-    // Items are as tall as a sill, so their faces can coincide with it. The depth offset draws the item, and its warning, in front.
-    const offset={polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1};
-    const itemGeometry=new BoxGeometry(1,1,1),itemMaterial=new MeshStandardMaterial({color:0xb7c1b0,roughness:0.82,...offset});
-    const collisionMaterial=new MeshStandardMaterial({color:0xa22e18,roughness:0.82,...offset});
     const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
     for(const item of plan.items){
-      const [x,y,w,h]=furnitureBounds(item),owner=pieces.push({kind:'furniture',id:item.id})-1;
-      const geometry=itemGeometry;
-      const mesh=new Mesh(geometry,collisions.has(item.id)?collisionMaterial:itemMaterial);
-      mesh.position.set((x+w/2)/1000,(elevation+450)/1000,(y+h/2)/1000);
-      mesh.scale.set(w/1000,0.9,h/1000);
-      mesh.castShadow=true;mesh.receiveShadow=true;
-      mesh.userData={kind:'furniture',id:item.id};this.group.add(mesh);
-      this.#furnitureOwners.set(mesh,owner);
+      const [x,y,w,d]=item.footprint,owner=pieces.push({kind:'furniture',id:item.id})-1;
+      // Old projects name their fixtures by ID only. The plan view reads the kind the same way.
+      const kind=item.kind??fixtureFurnitureKindById(item.id),key=`${kind} ${w} ${d}`;
+      const parts=this.models.get(key)??previous?.models.get(key)??furnitureModel(kind,w,d);
+      this.models.set(key,parts);
+      const object=new Group();
+      object.position.set((x+w/2)/1000,elevation/1000,(y+d/2)/1000);
+      object.rotation.y=-(item.rotation??0)*Math.PI/180;
+      object.userData={kind:'furniture',id:item.id};
+      for(const {finish,geometry} of parts){
+        const mesh=new Mesh(geometry,finishes[collisions.has(item.id)?'warning':finish]);
+        mesh.castShadow=true;mesh.receiveShadow=true;
+        mesh.userData=object.userData;object.add(mesh);
+        this.#furnitureOwners.set(mesh,owner);
+      }
+      this.group.add(object);
+      this.bounds.expandByObject(object);
     }
 
     this.revision = plan.revision;
@@ -220,12 +228,6 @@ export class Building {
       this.#ownedGeometry.add(geometry);
       if (geometry.boundingBox) this.bounds.union(geometry.boundingBox);
     }
-    for(const mesh of this.group.children){
-      if(mesh instanceof Mesh&&mesh.userData.kind==='furniture'){
-        mesh.updateMatrixWorld(true);this.bounds.expandByObject(mesh);
-      }
-    }
-    this.#itemResources={geometry:itemGeometry,materials:[itemMaterial,collisionMaterial]};
     this.group.updateMatrixWorld(true);
   }
 
@@ -241,12 +243,12 @@ export class Building {
     return owner === undefined ? undefined : this.pieces[owner];
   }
 
-  dispose() {
+  /** `next` takes over the item geometry it still draws, so a drag does not upload every model again. */
+  dispose(next?: Building) {
     for(const geometry of this.#ownedGeometry)geometry.dispose();
     this.#ownedGeometry.clear();
-    this.#itemResources?.geometry.dispose();
-    for(const material of this.#itemResources?.materials??[])material.dispose();
-    this.#itemResources=undefined;
+    for(const [key,parts] of this.models)if(next?.models.get(key)!==parts)for(const {geometry} of parts)geometry.dispose();
+    this.models.clear();
     this.group.removeFromParent();
     this.group.clear();
     this.#owners.clear();
@@ -261,6 +263,9 @@ export class Building {
 export class BuildingModel {
   readonly root = new Group();
   readonly #materials = createMaterials();
+  // An item can stand a quarter millimetre in front of a wall it overlaps, less than the depth buffer resolves from afar.
+  // The offset keeps the item, and its warning, in front. A slope factor would pull edge-on legs and doors through thin tops.
+  readonly #finishes = createFinishes({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
   #plan: Plan | undefined;
   #building: Building | undefined;
 
@@ -275,12 +280,12 @@ export class BuildingModel {
   /** Returns whether the meshes changed. */
   update(plan: Plan): boolean {
     if (plan === this.#plan) return false;
-    const next = new Building(plan, this.#materials);
+    const next = new Building(plan, this.#materials, this.#finishes, this.#building);
     const previous = this.#building;
     this.root.add(next.group);
     this.#building = next;
     this.#plan = plan;
-    previous?.dispose();
+    previous?.dispose(next);
     return true;
   }
 
@@ -292,6 +297,6 @@ export class BuildingModel {
     this.#building?.dispose();
     this.#building = undefined;
     this.#plan = undefined;
-    for (const material of Object.values(this.#materials)) material.dispose();
+    for (const material of [...Object.values(this.#materials), ...Object.values(this.#finishes)]) material.dispose();
   }
 }
