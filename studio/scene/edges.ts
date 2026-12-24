@@ -57,17 +57,34 @@ export class Edges {
       .map(edge => ({ lo: Math.max(lo, edge.lo), hi: Math.min(hi, edge.hi), edge }));
   }
 
-  /** Splits an upright face of a wall box by the room that looks at it. Nothing does where the face is outside or against another wall. */
+  /**
+   * Splits an upright face of a wall box by the room that looks at it. Nothing does where the face is outside.
+   * A part against another wall is hidden, but its colour can glint through the seam, so it follows the rooms beside it.
+   */
   seen(box: Box, [horizontal, into]: Upright): Stretch<number | undefined>[] {
     const [x, y, w, d] = box, end = horizontal ? x + w : y + d, found: Stretch<number | undefined>[] = [];
+    const exposed = this.along(box, horizontal, into).sort((a, b) => a.lo - b.lo);
+    const gap = (lo: number, hi: number, before: number | undefined, after: number | undefined) => {
+      const middle = (lo + hi) / 2;
+      if (!this.#met(box, horizontal, into, middle)) found.push({ lo, hi, finish: undefined });
+      else if (before === undefined && after === undefined) found.push(...this.across(box, !horizontal, into > 0 ? -1 : 0, middle));
+      else found.push({ lo, hi: middle, finish: before ?? after }, { lo: middle, hi, finish: after ?? before });
+    };
     let at = horizontal ? x : y;
-    for (const { lo, hi, edge } of this.along(box, horizontal, into).sort((a, b) => a.lo - b.lo)) {
-      if (lo > at) found.push({ lo: at, hi: lo, finish: undefined });
+    exposed.forEach(({ lo, hi, edge }, i) => {
+      if (lo > at) gap(at, lo, exposed[i - 1]?.edge.face, edge.face);
       found.push({ lo, hi, finish: edge.face });
       at = hi;
-    }
-    if (at < end) found.push({ lo: at, hi: end, finish: undefined });
+    });
+    if (at < end) gap(at, end, exposed.at(-1)?.edge.face, undefined);
     return found;
+  }
+
+  /** The end of a wall box that runs along an axis, from one long side to the other: the room on each side, parted at a line. */
+  across(box: Box, along: boolean, end: 0 | -1, line: number): Stretch<number | undefined>[] {
+    const [x, y, w, d] = box, [lo, hi] = along ? [y, y + d] : [x, x + w];
+    const room = (into: 1 | -1) => this.along(box, along, into).sort((a, b) => a.lo - b.lo).at(end)?.edge.face;
+    return [{ lo, hi: line, finish: room(-1) }, { lo: line, hi, finish: room(1) }];
   }
 
   /** Free room across a box from a line inside it, up to the walls that reach into the box on either side of that line. */

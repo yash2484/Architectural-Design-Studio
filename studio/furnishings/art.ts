@@ -92,6 +92,7 @@ export function defs(): string {
   return `<defs>${[
     floorboards("oak", C.oak, C.figure, C.seam), floorboards("walnut-boards", "#ccb39d", "#c1a58c", "#a4866d"),
     tiles("tile", C.tile, C.tile2, C.grout), tiles("dark-tile", "#a5adae", "#9da5a7", "#c3c9c8"),
+    pat("wall-tile", 200, 200, rect(0, 0, 200, 200, 0, { fill: "#e6edeb" }) + lines("M0 0H200M0 100H200M0 0V100M100 100V200M200 0V100", "#b9c6c3", 7)),
     pat("floor-stone", 2800, 2800, rect(0, 0, 2800, 2800, 0, { fill: "#dfdbd1" }) + lines(
       "M-100 500C500 300 900 900 1500 700S2300 300 2900 500M300 2900C500 2300 1100 2100 1500 1700S2300 1500 2900 1300M-100 1700C300 1600 500 1300 900 1250M1700 2900C1800 2600 2200 2500 2400 2100", "#cdc8bb", 11) +
       lines("M1500 700C1700 1000 1600 1300 1500 1700M900 1250C1100 1200 1200 1000 1180 780M2300 1500C2450 1800 2380 1900 2400 2100", "#d3cec2", 7)),

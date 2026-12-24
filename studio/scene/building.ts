@@ -128,13 +128,13 @@ export class Building {
     /** The wall faces of a box, each with the rooms that look at it. */
     const wall = (owner: number, box: Box, from: number, to: number, faces: readonly (readonly Room[])[], side: Side | undefined) =>
       this.#coats.push((coat, { walls }) => coat.wall(owner, box, from, to, faces.map(face => coated(face, walls)), side));
-    const seen = (box: Box) => UPRIGHTS.map(face => edges.seen(box, face));
     /** The recess of a window from one face of its wall to the other. Each side of the glass belongs to the room there. */
-    const recess = (cut: Box, along: boolean, end: 0 | -1): readonly Room[] => {
-      const pane = paneLine(cut, along, edges), [lo, hi] = along ? [cut[1], cut[1] + cut[3]] : [cut[0], cut[0] + cut[2]];
-      const room = (into: 1 | -1) => edges.along(cut, along, into).sort((a, b) => a.lo - b.lo).at(end)?.edge.face;
-      return [{ lo, hi: pane, finish: room(-1) }, { lo: pane, hi, finish: room(1) }];
-    };
+    const recess = (cut: Box, along: boolean, end: 0 | -1): readonly Room[] => edges.across(cut, along, end, paneLine(cut, along, edges));
+    /** The faces of what lies in the wall line at each end of `box`: a jamb, or the strip of wall that meets it there. */
+    const ended = (box: Box, along: boolean, first: readonly Room[] | undefined, last: readonly Room[] | undefined) => UPRIGHTS.map(face => {
+      const room = face[0] === along ? undefined : face[1] < 0 ? first : last;
+      return room ?? edges.seen(box, face);
+    });
     const shade = new ContactShade(rooms, elevation);
 
     /** Skirting and shading along the foot of a wall. `jambs` holds the wall left for casing at an end where a door or passage starts. */
@@ -173,10 +173,10 @@ export class Building {
         parts.forEach((part, i) => {
           backing.push(part);
           solids.box(owner, part.box, base, top, { top: "cut" }, part.side);
-          const faces = seen(part.box), jamb = (into: 1 | -1, room: readonly Room[]) => { faces[UPRIGHTS.findIndex(([horizontal, way]) => horizontal !== along && way === into)] = [...room]; };
-          if (before && !before.solid && i === 0) jamb(-1, recess(before.cut, along, -1));
-          if (after && !after.solid && i === parts.length - 1) jamb(1, recess(after.cut, along, 0));
-          wall(owner, part.box, base, top, faces, part.side);
+          const middle = along ? part.box[1] + part.box[3] / 2 : part.box[0] + part.box[2] / 2;
+          const first = i ? edges.across(part.box, along, 0, middle) : before && recess(before.cut, along, -1);
+          const last = i < parts.length - 1 ? edges.across(part.box, along, -1, middle) : after && recess(after.cut, along, 0);
+          wall(owner, part.box, base, top, ended(part.box, along, first, last), part.side);
         });
         // Two openings share the wall between them, so neither casing passes its middle.
         const room = before && after ? (end - start) / 2 : end - start;
@@ -189,12 +189,12 @@ export class Building {
     for (const opening of plan.openings) {
       const cut = view.cuts.get(opening.id), along = horizontal.get(opening.host);
       if (!cut || along === undefined) throw new Error(`Opening ${opening.id} has no cut in its host wall`);
-      const span = openingSpan(opening.kind), side = edges.outside(cut, along)[0]?.side;
+      const span = openingSpan(opening.kind), side = edges.outside(cut, along)[0]?.side, ends = ended(cut, along, recess(cut, along, 0), recess(cut, along, -1));
       if (opening.kind === "window") backing.push({ box: cut, side });
       if (span.sill > 0) {
         const owner = own("sill", opening.id);
         solids.box(owner, cut, base, span.sill - 30, { top: "trim" }, side);
-        wall(owner, cut, base, span.sill - 30, seen(cut), side);
+        wall(owner, cut, base, span.sill - 30, ends, side);
         foot(opening.host, cut, along, [undefined, undefined]);
       } else {
         const owner = own("threshold", opening.id), beside = [-1, 1].flatMap(into => edges.along(cut, along, into as 1 | -1).map(({ edge }) => edge.face));
@@ -202,7 +202,7 @@ export class Building {
       }
       const lintel = own("lintel", opening.id);
       solids.box(lintel, cut, span.head, top, { top: "cut" }, side);
-      wall(lintel, cut, span.head, top, seen(cut), side);
+      wall(lintel, cut, span.head, top, ends, side);
       const [x, y, w, d] = cut, under = opening.kind === "window" ? recess(cut, along, 0) : [];
       // The lining of a door or passage hides what is above it.
       this.#coats.push((coat, { walls }) => {
@@ -214,7 +214,7 @@ export class Building {
 
     const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
     const rugs:{bounds:Box;lift:number}[]=[];
-    const earlier=previous&&previous.#placed;
+    const earlier=previous?previous.#placed:undefined;
     for(const item of plan.items){
       const {kind,rotation,footprint}=furnitureForm(item),[x,y,w,d]=footprint,owner=own('furniture',item.id),flat=liesFlat(item);
       const key=`${kind} ${w} ${d}`,bounds=furnitureBounds(item);
