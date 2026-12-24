@@ -105,6 +105,7 @@ function paint(){
   input('art').closest('label')?.toggleAttribute('hidden',!reference);
   svg.classList.toggle('draft',input('draft').checked);
   button('apply').disabled=!pending||invalidFurniture;
+  furniture.wait(!!pending);
   const branch=doc.branches[doc.active];
   button('undo').disabled=!!pending||!branch?.cursor;
   button('redo').disabled=!!pending||!branch||branch.cursor===branch.steps.length-1;
@@ -135,7 +136,9 @@ function showPlan(){
   viewRequest++;model=false;sceneBox.hidden=true;svg.style.display='';
   for(const id of ['out','in','scale'])el(id).hidden=false;
   button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
-  camera();hint('Select any wall or opening. Drag or use the arrow keys.');
+  camera();
+  if(placing)hintPlacing(placing);
+  else hint('Select any wall or opening. Drag or use the arrow keys.');
 }
 button('plan').onclick=showPlan;
 sceneBox.addEventListener('scene-context',e=>{
@@ -347,12 +350,17 @@ function explainUnreadable(raw:unknown,lead='Your saved project could not be ope
 function commit(){
   if(!pending||invalidFurniture)return;
   const item=previewItem(),added=item&&!doc.plan.items.some(({id})=>id===item.id);
-  save(record(doc,pending.plan));if(!model)svg.focus();
+  save(record(doc,pending.plan));focusDrawing();
   if(added){const name=furnitureName(item.kind)??'';hint(`${name.charAt(0).toUpperCase()}${name.slice(1)} added · Choose the next object, or press F to search`);}
 }
 button('apply').onclick=commit;
-button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;select(selected);};
-button('undo').onclick=()=>save(travel(doc,-1));button('redo').onclick=()=>save(travel(doc,1));
+/** The button that was pressed is gone or disabled afterwards, so the drawing takes the focus and its keys. */
+function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus();}
+button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;select(selected);focusDrawing();};
+for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
+  save(travel(doc,delta));
+  if(button(id).disabled||document.activeElement===document.body)focusDrawing();
+};
 projects.onchange=()=>{save(activate(doc,projects.selectedIndex));fit();};
 
 const furniture=mountFurniturePanel(entry=>{
@@ -360,8 +368,9 @@ const furniture=mountFurniturePanel(entry=>{
   const from3d=model;
   showPlan();select('');arm(entry);svg.style.cursor='copy';
   roomIndex=0;
-  hint(`${from3d?'Back in Plan. ':''}Click inside a room for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels`);svg.focus();
+  hintPlacing(entry,from3d?'Back in Plan. ':'');svg.focus();
 },hint);
+function hintPlacing(entry:FurnitureCatalogEntry,lead=''){hint(`${lead}Click inside a room for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels`);}
 function arm(entry?:FurnitureCatalogEntry){placing=entry;furniture.mark(entry);}
 function openFurniture(){
   if(pending){hint('Apply or cancel the current preview first.');return;}
@@ -539,6 +548,10 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space'&&!model&&(e.target===svg||e.target===document.body||!furniture.open&&e.target===button(tool))){
     e.preventDefault();spacePan=true;svg.classList.add('space-pan');return;
   }
+  // A text field undoes its own typing.
+  if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&!(e.target instanceof HTMLInputElement&&e.target.type!=='checkbox')){
+    e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;
+  }
   if(e.key==='Escape'){
     if(drag)cancel();
     else if(placing){cancel();furniture.focusPicked();hint('Placement cancelled. Choose another object, or press Esc to close the panel.');}
@@ -562,7 +575,6 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='Enter'){e.preventDefault();commit();return;}
   if(e.target!==svg)return;
-   if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;}
       if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();openFurniture();return;}
       const item=current().items.find(candidate=>candidate.id===selected);
       const turn=e.key.toLowerCase()==='r'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;

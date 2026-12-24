@@ -5,7 +5,7 @@ import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit, type Edit } from "../packages/plan/engine.ts";
 import { FINISHES, type FinishUse, ITEM_USES, itemFinishNames, presentFinishes, type WallFinish } from "../packages/plan/finishes.ts";
 import { FURNITURE_KINDS } from "../packages/plan/furniture.ts";
-import type { Item, Plan } from "../packages/plan/model.ts";
+import type { Item, Opening, Plan, Wall } from "../packages/plan/model.ts";
 import { FULL } from "../studio/scene/building.ts";
 import { wallSurface } from "../studio/scene/finishes.ts";
 import type { Heights } from "../studio/scene/solids.ts";
@@ -111,6 +111,65 @@ describe("wall finishes", () => {
     assert.equal(look(model, [500, 400, 1000], WEST), "wall-sage wall");
     assert.equal(look(model, [500, 600, 1000], WEST), "nothing");
     model.lower(FULL);
+  });
+});
+
+describe("walls the engine returns as two thinner boxes", () => {
+  const named = (walls: Wall[], anchors: Record<string, readonly [number, number]>, openings: Opening[] = []): Plan => ({
+    revision: 0, level: { id: "level", elevation: 0 }, items: [], walls, openings, rooms: Object.entries(anchors).map(([id, [x, y]]) => ({ id, name: id, anchor: { x, y } })),
+  });
+  const wing = named([wall("n", 0, 0, 10000, 0, 200), wall("e", 10000, 0, 10000, 4000, 200), wall("s", 10000, 4000, 5000, 4000, 200), wall("i", 5000, 4000, 5000, 8000, 200),
+    wall("b", 5000, 8000, 0, 8000, 200), wall("w", 0, 8000, 0, 0, 200), wall("t", 0, 4000, 5000, 4000), wall("u", 5000, 0, 5000, 4000)], { one: [2000, 2000], two: [7000, 2000], three: [2000, 6000] },
+  [{ id: "gap", host: "u", kind: "window", offset: 1500, width: 900 }, { id: "way", host: "u", kind: "passage", offset: 2700, width: 800 }]);
+  const added: Plan = { ...bare, walls: [...bare.walls, wall("a", 11300, 4650, 13300, 4650), wall("b", 13300, 4650, 13300, 7700), wall("c", 13300, 7700, 11300, 7700)],
+    rooms: [...bare.rooms, { id: "annex", name: "Annex", anchor: { x: 12300, y: 6000 } }] };
+  const homes = [
+    ["the L-shaped home", paint(wing, { one: "sage", two: "clay", three: "grey" })],
+    ["Willow with a room added", paint(added, { "bedroom-1": "sage", "bedroom-2": "warm-white", bath: "tile", living: "grey", annex: "clay" })],
+  ] as const;
+
+  test("each room keeps its own colour on both sides", () => {
+    const [first, second] = homes.map(([, plan]) => load(plan)) as [Model, Model];
+    assert.deepEqual([look(first, [4000, 1200, 1000], EAST), look(first, [6000, 1200, 1000], WEST)], ["wall-sage wall", "wall-clay wall"]);
+    assert.deepEqual([look(first, [4000, 400, 2000], EAST), look(first, [6000, 400, 2000], WEST)], ["wall-sage sill", "wall-clay sill"]);
+    assert.deepEqual([look(first, [4000, 1200, 6000], EAST), look(first, [6000, 1200, 6000], WEST)], ["wall-grey wall", "plaster wall"]);
+    assert.deepEqual([look(second, [10000, 1200, 5000], EAST), look(second, [12300, 1200, 5000], WEST)], ["wall-grey wall", "wall-clay wall"]);
+    first.dispose();
+    second.dispose();
+  });
+
+  test("both sides of the recess between two rooms follow their room", () => {
+    const model = load(homes[0][1]);
+    for (const way of [NORTH, SOUTH]) {
+      assert.deepEqual([look(model, [4955, 1500, 1900], way), look(model, [5045, 1500, 1900], way)], ["wall-sage wall", "wall-clay wall"], String(way));
+    }
+    model.dispose();
+  });
+
+  test("no face is wider than its box, none share a plane, and none between two coloured rooms is white", () => {
+    for (const [label, plan] of homes) {
+      const model = load(plan), { solids } = analyze(plan);
+      for (const heights of [FULL, LOW, [2700, 1700, 1000, 500]] as Heights[]) {
+        model.lower(heights);
+        const all = triangles(built(model));
+        assert.deepEqual(fighting(all), [], `${label} at ${heights}`);
+        for (const { piece, surface, corners } of all) {
+          if (piece.kind !== "wall" || surface === "cut") continue;
+          const inside = solids.get(piece.id)?.some(([x, y, w, d]) => corners.every(p => p.x > x - 0.1 && p.x < x + w + 0.1 && p.z > y - 0.1 && p.z < y + d + 0.1));
+          assert.ok(inside, `${label}: ${surface} ${piece.id} ${corners.map(p => p.toArray().map(Math.round))}`);
+          if (piece.id === "u") assert.notEqual(surface, "plaster", `${label}: ${corners.map(p => p.toArray().map(Math.round))}`);
+        }
+      }
+      model.dispose();
+    }
+  });
+
+  test("where the wall outside comes down, the end of what stays up shows each room its colour", () => {
+    const model = load(homes[1][1]);
+    model.lower(LOW);
+    // The wall between the living room and the annex ends above the outside wall in the south.
+    assert.deepEqual([11225, 11275, 11325, 11375].map(x => look(model, [x, 1500, 9000], NORTH)), ["wall-grey wall", "wall-grey wall", "wall-clay wall", "wall-clay wall"]);
+    model.dispose();
   });
 });
 

@@ -6,6 +6,8 @@ export interface FurniturePanel {
   /** Shows the panel and moves focus to the search field. */
   show(): void;
   hide(): void;
+  /** Shows whether the next object has to wait, because a preview is open. */
+  wait(waiting: boolean): void;
   /** Marks the entry that the next click on the plan places. */
   mark(entry?: FurnitureCatalogEntry): void;
   /** Returns focus to the entry that was picked last. */
@@ -132,6 +134,13 @@ export function mountFurniturePanel(pick: (entry: FurnitureCatalogEntry) => void
       panel.hidden = false;
       panel.closest("aside")?.classList.add("furnishing");
       search.focus();
+      search.select();
+    },
+    wait(waiting) {
+      for (const button of buttons.values()) {
+        if (waiting) button.setAttribute("aria-disabled", "true");
+        else button.removeAttribute("aria-disabled");
+      }
     },
     hide() {
       if (panel.hidden) return;

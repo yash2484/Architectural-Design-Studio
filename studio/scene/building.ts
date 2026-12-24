@@ -115,7 +115,7 @@ export class Building {
     this.#finishes = finishes;
     this.#heights = heights;
     const pieces: Piece[] = [], own = (kind: Piece["kind"], id: string) => pieces.push({ kind, id }) - 1;
-    const solids = new Solids(elevation), edges = new Edges(view.faces, [...view.solids.values()].flat());
+    const solids = new Solids(elevation), edges = new Edges(plan, view);
     const top = HEIGHTS_MM.wall, base = -HEIGHTS_MM.slab;
     const horizontal = new Map(plan.walls.map(wall => [wall.id, wall.start.y === wall.end.y]));
 
@@ -130,10 +130,12 @@ export class Building {
       this.#coats.push((coat, { walls }) => coat.wall(owner, box, from, to, faces.map(face => coated(face, walls)), side));
     /** The recess of a window from one face of its wall to the other. Each side of the glass belongs to the room there. */
     const recess = (cut: Box, along: boolean, end: 0 | -1): readonly Room[] => edges.across(cut, along, end, paneLine(cut, along, edges));
-    /** The faces of what lies in the wall line at each end of `box`: a jamb, or the strip of wall that meets it there. */
+    /** The faces of what lies in the wall line at each end of `box`: a jamb, or the strip of wall that meets it there. Half a wall shows its half of them. */
     const ended = (box: Box, along: boolean, first: readonly Room[] | undefined, last: readonly Room[] | undefined) => UPRIGHTS.map(face => {
       const room = face[0] === along ? undefined : face[1] < 0 ? first : last;
-      return room ?? edges.seen(box, face);
+      if (!room) return edges.seen(box, along, face);
+      const [start, end] = along ? [box[1], box[1] + box[3]] : [box[0], box[0] + box[2]];
+      return room.filter(({ lo, hi }) => hi > start && lo < end).map(({ lo, hi, finish }) => ({ lo: Math.max(lo, start), hi: Math.min(hi, end), finish }));
     });
     const shade = new ContactShade(rooms, elevation);
 

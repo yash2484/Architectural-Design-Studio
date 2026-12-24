@@ -1,12 +1,15 @@
 import { FURNITURE_GROUPS, type FurnitureCatalogEntry, type FurnitureGroup } from "./catalog.ts";
 
 const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-/** "chairs" also finds "chair". */
-const found = (text: string, word: string) => text.includes(word) || (word.length > 3 && word.endsWith("s") && text.includes(word.slice(0, -1)));
+/** "chairs" also finds "chair", "benches" finds "bench" and "bookshelves" finds "bookshelf". */
+const found = (text: string, word: string) => text.includes(word) ||
+  (word.length > 3 && [/s$/, /(?<=ch|sh|x|s)es$/].some((ending) => ending.test(word) && text.includes(word.replace(ending, "")))) ||
+  (word.endsWith("ves") && text.includes(word.replace(/ves$/, "f")));
 
 /** Entries that contain every word of the query somewhere in their name, group or other words. */
 export function searchFurniture(entries: readonly FurnitureCatalogEntry[], query: string): FurnitureCatalogEntry[] {
   const wanted = wordsOf(query);
+  if (!wanted.length && query.trim()) return [];
   return entries.filter(({ name, group, words }) => {
     const text = [name.toLowerCase(), group.toLowerCase(), ...words].join(" ");
     return wanted.every((word) => found(text, word));
