@@ -1,5 +1,17 @@
 # Project progress
 
+## 2026-12-24 — Furnished 3D, step 3: finishes
+
+**Built.** Six floors and six wall finishes per room, five fabrics, four woods and three worktops per object, as swatches in Properties. One click applies, saves and is one undo step. The choices are stored by name on rooms and items, and a missing choice keeps the earlier look. Each side of a wall takes the finish of the room that looks at it. Locked rooms and items refuse a finish. A swatch is refused while another change is unapplied. An unnamed space has to be named first.
+
+**Compared with the build before finishes.** An unstyled Willow and the earlier project differ in 0 pixels in plan and in 3D at rest, by the author's comparison.
+
+**Local PASS on the merged branch.** Lint, types, build and 308 unit tests. The author ran all journeys and the 4 timing tests on the same code. Independent verification of the finishes and a recheck of `6cc59d0` are pending.
+
+**INCONCLUSIVE: 3D preview speed.** Builds taking turns in one run measured 42.5 ms p95 for a sofa resize and 39.0 ms for a wall move, faster than before finishes (48.9 and 45.5 ms). Separate runs measured 50 to 82 ms. The laptop was on battery at about 20%. Repeat on mains power.
+
+**Known gaps.** A click in 3D selects nothing, so rooms and objects are chosen from the list there. Dark finishes are paler in the plan so that names stay readable. Headless Chromium with software rendering crashed on the zoomed 3D view at double resolution, also without finishes, and the cause is unknown.
+
 ## 2026-12-24 — Furnished 3D, step 2: catalog
 
 **Built.** 34 catalog entries in six groups, each with a plan symbol and a generated 3D model of the same size. Yash asked for the washing machine, the wall cabinet and the tall cabinet. Sink, hob and plain counters are separate objects now. New Willow projects store `furnished: true` and hold 45 real items instead of fixed illustrations. A project saved by the earlier build opens with 0 changed pixels in plan and 3D, by the author's comparison.
