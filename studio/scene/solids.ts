@@ -1,5 +1,6 @@
-import { BufferGeometry, Color, Float32BufferAttribute, ShapeUtils, Vector2 } from "three";
+import { type BufferGeometry, Color, ShapeUtils, Vector2 } from "three";
 import type { Box, Point } from "../../packages/plan/model.ts";
+import { Floats, trianglesOf } from "./buffers.ts";
 import type { Surface } from "./finishes.ts";
 import { TONE_M } from "./textures.ts";
 
@@ -12,31 +13,48 @@ export type Heights = readonly [north: number, east: number, south: number, west
 
 export interface Faces { readonly sides: Surface; readonly top?: Surface; readonly bottom?: Surface }
 
+/**
+ * The upright faces of a box, then its top and bottom. A corner tells for each axis whether it lies at the
+ * far end. They run anticlockwise seen from outside.
+ */
+type Corner = readonly [x: 0 | 1, y: 0 | 1, z: 0 | 1];
+interface Face { readonly normal: readonly [number, number, number]; readonly corners: readonly Corner[] }
+const UPRIGHT: readonly Face[] = [
+  { normal: [1, 0, 0], corners: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
+  { normal: [-1, 0, 0], corners: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
+  { normal: [0, 0, 1], corners: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+  { normal: [0, 0, -1], corners: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] }];
+const TOP: readonly Face[] = [{ normal: [0, 1, 0], corners: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]] }];
+const BOTTOM: readonly Face[] = [{ normal: [0, -1, 0], corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] }];
+
 /** Vertex colours of glass at its foot and head, with how much of the view behind it hides. */
-const pane = (color: number, opacity: number) => [...new Color(color).toArray(), opacity];
+const pane = (color: number, opacity: number): readonly number[] => [...new Color(color).toArray(), opacity];
 const GLASS = { low: pane(0xa9bdc4, 0.62), high: pane(0xd3e2e8, 0.5) };
 
 interface Cut { readonly start: number; readonly end: number; readonly side: Side; readonly from: number }
 
 /** Triangles of one surface, each with the piece it belongs to. */
 class Bucket {
-  readonly positions: number[] = [];
-  readonly normals: number[] = [];
-  readonly uvs: number[] = [];
-  readonly colors: number[] = [];
+  readonly #positions = new Floats();
+  readonly #normals = new Floats();
+  readonly #uvs = new Floats();
   readonly indices: number[] = [];
   readonly owners: number[] = [];
   /** Vertex runs of the pieces that a lowered outside wall takes with it. */
   readonly cuts: Cut[] = [];
 
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
-    this.positions.push(x, y, z);
-    this.normals.push(nx, ny, nz);
+    this.#positions.three(x, y, z);
+    this.#normals.three(nx, ny, nz);
     // Floor patterns are laid out from the plan origin, so they stay put when a wall moves. Walls only change with height.
-    if (this.#surface === "plaster") this.uvs.push(0, (y - this.#floor) / TONE_M);
-    else if (this.#surface === "boards" || this.#surface === "tile") this.uvs.push(x, z);
-    return this.positions.length / 3 - 1;
+    if (this.#surface === "plaster") this.#uvs.two(0, (y - this.#floor) / TONE_M);
+    else if (this.#surface === "boards" || this.#surface === "tile") this.#uvs.two(x, z);
   }
+
+  /** Vertices so far. */
+  get count() { return this.#positions.length / 3; }
+  /** Vertex positions at full height. */
+  get positions(): Float32Array { return this.#positions.values; }
 
   readonly #surface: Surface;
   readonly #floor: number;
@@ -46,24 +64,27 @@ class Bucket {
     this.#floor = floor;
   }
 
-  quad(owner: number, normal: readonly [number, number, number], corners: readonly (readonly [number, number, number])[]) {
-    const base = this.positions.length / 3;
-    for (const [x, y, z] of corners) this.vertex(x, y, z, ...normal);
-    this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    this.owners.push(owner, owner);
+  /** Some faces of a box between two corners. */
+  box(owner: number, faces: readonly Face[], x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    for (const { normal: [nx, ny, nz], corners } of faces) {
+      const base = this.count;
+      for (const [x, y, z] of corners) this.vertex(x ? x1 : x0, y ? y1 : y0, z ? z1 : z0, nx, ny, nz);
+      this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      this.owners.push(owner, owner);
+    }
   }
 
   geometry(): BufferGeometry | undefined {
     if (this.indices.length === 0) return undefined;
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute("normal", new Float32BufferAttribute(this.normals, 3));
-    if (this.uvs.length) geometry.setAttribute("uv", new Float32BufferAttribute(this.uvs, 2));
-    if (this.colors.length) geometry.setAttribute("color", new Float32BufferAttribute(this.colors, 4));
-    geometry.setIndex(this.indices);
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-    return geometry;
+    // A sheet of glass is lighter towards the top like the sky it shows. Each of its faces starts with its two lower corners.
+    const colors = this.#surface === "glazing" ? new Float32Array(this.count * 4) : undefined;
+    if (colors) for (let i = 0; i < this.count; i++) colors.set(i % 4 < 2 ? GLASS.low : GLASS.high, i * 4);
+    // The positions are a copy, because lowered walls move them away from full height.
+    return trianglesOf(this.#positions.values.slice(), this.indices, {
+      normal: [this.#normals.values, 3],
+      ...(this.#uvs.length ? { uv: [this.#uvs.values, 2] as const } : {}),
+      ...(colors ? { color: [colors, 4] as const } : {}),
+    });
   }
 }
 
@@ -88,31 +109,17 @@ export class Solids {
     if (!(to > from) || !(w > 0) || !(d > 0)) return;
     const x0 = x / 1000, x1 = (x + w) / 1000, z0 = y / 1000, z1 = (y + d) / 1000;
     const y0 = (this.#elevation + from) / 1000, y1 = (this.#elevation + to) / 1000;
-    const draw = (surface: Surface, paint: (bucket: Bucket) => void) => {
-      const bucket = this.#bucket(surface), start = bucket.positions.length / 3;
-      paint(bucket);
-      if (side !== undefined) bucket.cuts.push({ start, end: bucket.positions.length / 3, side, from: y0 });
-    };
-    draw(faces.sides, bucket => {
-      bucket.quad(owner, [1, 0, 0], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]);
-      bucket.quad(owner, [-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]);
-      bucket.quad(owner, [0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]);
-      bucket.quad(owner, [0, 0, -1], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]]);
-    });
-    if (faces.top) draw(faces.top, bucket => bucket.quad(owner, [0, 1, 0], [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]]));
-    if (faces.bottom) draw(faces.bottom, bucket => bucket.quad(owner, [0, -1, 0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]));
-  }
-
-  /** A sheet of glass, lighter towards the top like the sky it shows. */
-  glass(owner: number, box: Box, from: number, to: number, side?: Side) {
-    this.box(owner, box, from, to, { sides: "glazing" }, side);
-    const { positions, colors } = this.#bucket("glazing"), y0 = (this.#elevation + from) / 1000;
-    for (let i = colors.length / 4; i < positions.length / 3; i++) colors.push(...(positions[i * 3 + 1] === y0 ? GLASS.low : GLASS.high));
+    for (const [surface, shown] of [[faces.sides, UPRIGHT], [faces.top, TOP], [faces.bottom, BOTTOM]] as const) {
+      if (!surface) continue;
+      const bucket = this.#bucket(surface), start = bucket.count;
+      bucket.box(owner, shown, x0, y0, z0, x1, y1, z1);
+      if (side !== undefined) bucket.cuts.push({ start, end: bucket.count, side, from: y0 });
+    }
   }
 
   /** A closed plan outline at finished floor, facing up. */
   floor(owner: number, surface: Surface, outline: readonly Point[]) {
-    const bucket = this.#bucket(surface), base = bucket.positions.length / 3;
+    const bucket = this.#bucket(surface), base = bucket.count;
     for (const p of outline) bucket.vertex(p.x / 1000, this.#elevation / 1000, p.y / 1000, 0, 1, 0);
     for (const triangle of ShapeUtils.triangulateShape(outline.map(p => new Vector2(p.x, p.y)), [])) {
       const [i, j, k] = triangle as [number, number, number], a = outline[i] as Point, b = outline[j] as Point, c = outline[k] as Point;
@@ -128,7 +135,7 @@ export class Solids {
  * themselves, so a ray meets exactly what is drawn. `source` holds the positions at full height, and
  * `tones` tells that the texture follows the height.
  */
-export function slice(geometry: BufferGeometry, source: readonly number[], cuts: readonly Cut[], heights: Heights, elevationMm: number, tones: boolean) {
+export function slice(geometry: BufferGeometry, source: ArrayLike<number>, cuts: readonly Cut[], heights: Heights, elevationMm: number, tones: boolean) {
   const position = geometry.getAttribute("position"), out = position.array as Float32Array;
   const uv = tones ? geometry.getAttribute("uv") : undefined, floor = elevationMm / 1000;
   for (const { start, end, side, from } of cuts) {
