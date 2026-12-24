@@ -1,3 +1,5 @@
+import type { FabricFinish, FloorFinish, WallFinish, WoodFinish, WorktopFinish } from "./finishes.ts";
+
 /** World coordinates in integer millimetres, X right, Y down. */
 export interface Point { readonly x: number; readonly y: number }
 
@@ -27,6 +29,9 @@ export interface Room {
   readonly name: string;
   readonly anchor: Point;
   readonly locked?: boolean;
+  /** Chosen finishes, by name. Without a floor the room name decides, and without walls they are white. */
+  readonly floor?: FloorFinish;
+  readonly walls?: WallFinish;
 }
 
 export type Box = readonly [x: number, y: number, width: number, height: number];
@@ -45,6 +50,10 @@ export interface Item {
   /** Clockwise quarter-turns of the local footprint around its centre. */
   readonly rotation?: 0|90|180|270;
   readonly locked?: boolean;
+  /** Chosen finishes, by name, for the uses its kind has. A missing one means the look the kind has always had. */
+  readonly fabric?: FabricFinish;
+  readonly wood?: WoodFinish;
+  readonly worktop?: WorktopFinish;
 }
 
 export interface Plan {
