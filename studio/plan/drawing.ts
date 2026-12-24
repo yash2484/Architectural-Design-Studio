@@ -1,8 +1,8 @@
 import type {analyze} from '../../packages/plan/engine.ts';
 import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
-import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
-import {fixtureFurnitureKindById,furnitureSymbol} from '../furnishings.ts';
+import {furnitureBounds,furnitureClashes,furnitureHitsWall,furnitureKind,furnitureLayer,furnitureObstacleBoxes,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
+import {earlierCounterSymbol,furnitureName,furnitureSymbol} from '../furnishings.ts';
 import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
 
@@ -71,7 +71,6 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
   const floors:string[]=[],labels:string[]=[],rows:string[]=[],warnings:string[]=[],measures:Measure[]=[];
   const solids=[...view.solids.values()].flat();
   const obstacles=furnitureObstacleBoxes(plan,solids,view.cuts);
-  const collisions=furnitureCollisionIds(plan,obstacles);
   const occupied:Box[]=[];
   let topGap=350,leftGap=350;
   let unnamed=0;
@@ -99,7 +98,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
     rows.push(`<div><span>${name}</span><b>${area(areaMm2)}${diff?`<small class="${cls}">${change(diff)}</small>`:''}</b></div>`);
   }
   rows.push(`<div><strong>Net area</strong><strong>${area(view.netAreaMm2)}</strong></div>`);
-  const lines:string[]=[];
+  const lines:string[]=[],rugs:string[]=[];
   for(const wall of plan.walls){
     const id=escapeText(wall.id),r=axis(wall);
     const color=wall.id===selected?'#2056d9':'#282d30';
@@ -128,7 +127,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
       const door=doorGeometry(o,cut,!vertical);
       const {pivot,tip,closed,clockwise}=door;
       occupied.push([Math.min(tip.x,closed.x),Math.min(tip.y,closed.y),size,size]);
-      const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
+      const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>!liesFlat(item)&&intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
       if(obstruction)warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
       if(size<700)warnings.push(`Narrow door (${size} mm). Check passage clearance.`);
       lines.push(`<g data-id="${escapeText(o.id)}" stroke="${obstruction?'#a22e18':active?'#2056d9':'#424b51'}" fill="none">
@@ -151,32 +150,33 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
   if(view!==base)for(const [id,boxes] of base.solids){
     if(boxes.flat().join()!==view.solids.get(id)?.flat().join())lines.push(`<g class="ghost">${boxes.map(rect).join('')}</g>`);
   }
-  for(const item of plan.items){
+  // Rugs lie under walls and door swings too. What tucks under a table is drawn before it.
+  for(const item of plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b))){
     const [x,y,w,h]=item.footprint,rotation=item.rotation??0,selectedItem=item.id===selected;
-    const kind=item.kind??fixtureFurnitureKindById(item.id);
+    const kind=furnitureKind(item),earlier=isEarlierCounter(item),name=furnitureName(kind);
     const display=furnitureBounds(item),[dx,dy,displayW,displayH]=display;
-    const collision=collisions.has(item.id);
-    const wallHit=obstacles.some(b=>intersects(display,b)),itemHits=plan.items.filter(other=>other.id!==item.id&&intersects(display,furnitureBounds(other)));
+    const wallHit=furnitureHitsWall(item,obstacles),itemHits=furnitureClashes(plan,item),collision=wallHit||itemHits.length>0;
+    const round=kind==='coffee-table'||kind==='side-table'||kind==='round-rug'||kind==='floor-lamp'||kind==='bar-stool';
     const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
-    if(wallHit||itemHits.length){
+    if(collision){
       const targets=[...(wallHit?['a wall']:[]),...itemHits.map(other=>`furniture ${plan.items.indexOf(other)+1}`)].join(' and ');
-      warnings.push(`${kind?.replace('-',' ')??'Furniture'} ${plan.items.indexOf(item)+1} overlaps ${targets}.`);
+      warnings.push(`${name??'Furniture'} ${plan.items.indexOf(item)+1} overlaps ${targets}.`);
     }
     if(selectedItem&&!item.locked){
        measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});
        measures.push({field:'itemHeight',length:displayH,vertical:true,along:dy+displayH/2,sides:[dx+displayW+300,dx-300]});
     }
-    const art=furnitureSymbol(kind,w,h,item.id);
+    const art=earlier?earlierCounterSymbol(w,h):furnitureSymbol(kind,w,h,item.id);
     const transform=`translate(${x+w/2} ${y+h/2}) rotate(${rotation})`;
     const symbol=`<g class="furniture-art" transform="translate(${-w/2} ${-h/2})">${art}</g>`;
-    // Counter surfaces sit below the fixed sink and cooktop illustrations.
-    if(kind==='counter')floors.push(`<g transform="${transform}">${symbol}</g>`);
-    lines.push(`<g class="furniture${selectedItem?' selected':''}${collision?' colliding':''}" data-id="${escapeText(item.id)}" data-furniture="${escapeText(item.id)}" transform="translate(${x+w/2} ${y+h/2}) rotate(${rotation})">
+    // Earlier counters sit below the fixed sink and cooktop illustrations.
+    if(earlier)floors.push(`<g transform="${transform}">${symbol}</g>`);
+    (liesFlat(item)?rugs:lines).push(`<g class="furniture${selectedItem?' selected':''}${collision?' colliding':''}" data-id="${escapeText(item.id)}" data-furniture="${escapeText(item.id)}" transform="translate(${x+w/2} ${y+h/2}) rotate(${rotation})">
       <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="transparent" stroke="none" pointer-events="all"/>
-      ${kind==='counter'?'':symbol}
-      <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${kind==='coffee-table'?w/2:40}" ry="${kind==='coffee-table'?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);
+      ${earlier?'':symbol}
+      <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${round?w/2:40}" ry="${round?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);
   }
   if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm · axes</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
   const badges=measures.map(m=>placeMeasure(m,occupied)).join('');
-  return {floors:floors.join(''),lines:`${lines.join('')}<g class="labels">${labels.join('')}</g>${badges}`,rows:rows.join(''),warnings:[...new Set(warnings)].join(' ')};
+  return {floors:floors.join(''),lines:`${rugs.join('')}${lines.join('')}<g class="labels">${labels.join('')}</g>${badges}`,rows:rows.join(''),warnings:[...new Set(warnings)].join(' ')};
 }

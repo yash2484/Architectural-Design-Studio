@@ -1,8 +1,7 @@
 import { Box3, type BufferGeometry, Group, type Intersection, Mesh } from "three";
 import { analyze } from "../../packages/plan/engine.ts";
-import type { Box, Opening, Plan, Point } from "../../packages/plan/model.ts";
-import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
-import { fixtureFurnitureKindById } from "../furnishings.ts";
+import type { Box, FurnitureKind, Opening, Plan, Point } from "../../packages/plan/model.ts";
+import {furnitureBounds,furnitureCollisionIds,furnitureForm,furnitureObstacleBoxes,liesFlat,overlap} from '../../packages/plan/furniture.ts';
 import { Edges } from "./edges.ts";
 import { BACKGROUND, createFinishes, createSurfaces, type Finishes, type Surfaces } from "./finishes.ts";
 import { ContactShade, floorFinish, groundShade } from "./floors.ts";
@@ -23,6 +22,12 @@ export const HEIGHTS_MM = {
   windowSill: 900,
   windowHead: 2100,
 } as const;
+
+/** How far the shading reaches around what stands on legs or one foot. Light comes in under it, so the shading is fainter. */
+const ON_LEGS:Partial<Record<FurnitureKind,number>>={'dining-table':420,'coffee-table':420,desk:420,console:220,bench:220,'side-table':180,
+  'dining-chair':180,'office-chair':220,'bar-stool':150,'floor-lamp':130,plant:200};
+/** More than the thickness of a rug's pattern above its border. */
+const RUG_MM=5;
 
 /** Every outside wall at its real height. */
 export const FULL: Heights = [HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall];
@@ -129,27 +134,30 @@ export class Building {
     }
 
     const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
+    const rugs:{bounds:Box;lift:number}[]=[];
     for(const item of plan.items){
-      const [x,y,w,d]=item.footprint,owner=own('furniture',item.id);
-      // Old projects name their fixtures by ID only. The plan view reads the kind the same way.
-      const kind=item.kind??fixtureFurnitureKindById(item.id),key=`${kind} ${w} ${d}`;
+      const {kind,rotation,footprint}=furnitureForm(item),[x,y,w,d]=footprint,owner=own('furniture',item.id),flat=liesFlat(item);
+      const key=`${kind} ${w} ${d}`,bounds=furnitureBounds(item);
       const parts=this.models.get(key)??previous?.models.get(key)??furnitureModel(kind,w,d);
       this.models.set(key,parts);
       const object=new Group();
-      object.position.set((x+w/2)/1000,elevation/1000,(y+d/2)/1000);
-      object.rotation.y=-(item.rotation??0)*Math.PI/180;
+      // Each rug lies on the ones it crosses, so their patterns never share a plane.
+      const lift=flat?Math.max(0,...rugs.filter(rug=>overlap(rug.bounds,bounds)).map(rug=>rug.lift+RUG_MM)):0;
+      if(flat)rugs.push({bounds,lift});
+      object.position.set((x+w/2)/1000,(elevation+lift)/1000,(y+d/2)/1000);
+      object.rotation.y=-rotation*Math.PI/180;
       object.userData={kind:'furniture',id:item.id};
       for(const {finish,geometry} of parts){
         const mesh=new Mesh(geometry,finishes[collisions.has(item.id)?'warning':finish]);
-        mesh.castShadow=true;mesh.receiveShadow=true;
+        mesh.castShadow=!flat&&finish!=='glass';mesh.receiveShadow=true;
         mesh.userData=object.userData;object.add(mesh);
         this.#furnitureOwners.set(mesh,owner);
       }
       this.group.add(object);
       this.bounds.expandByObject(object);
-      // A table lets light in under its top. Everything else stands on the floor with its whole front.
-      const open=kind==='dining-table'||kind==='coffee-table'||kind==='desk';
-      shade.around(furnitureBounds(item),open?420:240,open?0.22:0.4);
+      if(flat)continue;
+      const reach=kind&&ON_LEGS[kind];
+      shade.around(bounds,reach??240,reach?0.22:0.4);
     }
 
     this.revision = plan.revision;

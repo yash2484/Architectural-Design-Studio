@@ -1,7 +1,7 @@
 import { wallBands } from "./bands.ts";
 import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, onRun, overlapArea } from "./geometry.ts";
 import type { Item, Opening, Plan, Point, Room, Wall } from "./model.ts";
-import {furnitureBounds,resizeFurniture,rotateFurniture} from './furniture.ts';
+import {furnitureBounds,isFurnitureKind,resizeFurniture,rotateFurniture} from './furniture.ts';
 import { deriveTopology, type TopologySegment } from "./topology.ts";
 
 export type Edit =
@@ -32,6 +32,7 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
   if (!Number.isSafeInteger(plan.revision) || plan.revision < 0 || !Number.isSafeInteger(plan.level.elevation)) {
     throw new Error("Invalid revision or level");
   }
+  if (plan.furnished !== undefined && plan.furnished !== true) throw new Error("Invalid furnished mark");
   const ids = new Set<string>();
   for (const entity of [plan.level,...plan.walls,...plan.openings,...plan.items,...plan.rooms]) {
     const {id} = entity;
@@ -53,7 +54,7 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
         !Number.isSafeInteger(box[2])||!Number.isSafeInteger(box[3])||box[2] <= 0 || box[3] <= 0) throw new Error("Invalid footprint");
   }
   for(const item of plan.items){
-    if(item.kind!==undefined&&!['bed','dining-table','sofa','bathtub','desk','vanity','counter','island','coffee-table'].includes(item.kind))throw new Error(`Invalid furniture kind on ${item.id}`);
+    if(item.kind!==undefined&&!isFurnitureKind(item.kind))throw new Error(`Invalid furniture kind on ${item.id}`);
     if(item.rotation!==undefined&&![0,90,180,270].includes(item.rotation))throw new Error(`Invalid furniture rotation on ${item.id}`);
     const [x,y,w,h]=furnitureBounds(item);
     if(x< -1_000_000||y< -1_000_000||x+w>1_000_000||y+h>1_000_000)throw new Error(`Furniture ${item.id} exceeds the supported plan boundary`);

@@ -1,5 +1,5 @@
 import { previewProposal } from "../packages/plan/engine.ts";
-import type { Box, FurnitureKind, Opening, Plan, Wall } from "../packages/plan/model.ts";
+import type { Box, FurnitureKind, Item, Opening, Plan, Wall } from "../packages/plan/model.ts";
 import { bedrooms } from "./bedrooms.ts";
 
 // Clear interior origin at the upper left. CAD uses the lower left, Y up.
@@ -23,7 +23,8 @@ function opening(id:string,host:string,kind:Opening["kind"],position:number,size
   return {id,host,kind,offset:position+100,width:size};
 }
 
-export const willowPlan: Plan = {
+/** Willow as it was saved before the full catalog: ten items, with the other pieces drawn as fixed illustrations. */
+export const earlierWillow: Plan = {
   revision:0,
   level:{id:"ground",elevation:0},
   walls:[
@@ -59,8 +60,61 @@ export const willowPlan: Plan = {
   items:furniture.map((footprint,i)=>({id:`item-${i}`,footprint,...(fixtureKinds[i]?{kind:fixtureKinds[i]}:{})})),
 };
 
+/** An item that covers `box` in the plan. Its own width and depth swap on a sideways turn. */
+function piece(kind:FurnitureKind,[x,y,w,h]:Box,rotation:0|90|180|270=0):Omit<Item,"id"> {
+  return {kind,footprint:rotation%180 ? [x+(w-h)/2,y+(h-w)/2,h,w] : [x,y,w,h],rotation};
+}
+const around=(x:number,y:number,size:number):Box=>[x-size/2,y-size/2,size,size];
+const seats=[5610,6060,6510];
+
+/** The furnished home that new projects start with. The first ten items keep the IDs they have always had. */
+export const willowPlan: Plan = {
+  ...earlierWillow,
+  furnished:true,
+  items:[
+    ...earlierWillow.items.slice(0,4),
+    piece("sink-counter",[0,5400,600,1600],270),
+    piece("hob-counter",[0,7000,3350,600],180),
+    ...earlierWillow.items.slice(6),
+    // Bedroom 1
+    piece("rug",[260,1170,2180,1360]),
+    piece("nightstand",[90,380,420,400]),
+    piece("nightstand",[2200,380,420,400]),
+    piece("plant",around(3180,470,600)),
+    // Bedroom 2
+    piece("round-rug",around(6720,1700,1120)),
+    piece("nightstand",[bedrooms.rightBedStartMm+1650,380,420,400]),
+    piece("wardrobe",[7400,1000,600,1300],90),
+    piece("armchair",[6350,1310,740,700]),
+    piece("floor-lamp",around(7200,1130,320)),
+    piece("plant",around(7630,470,640)),
+    // Bath
+    piece("rug",[9150,1270,800,480]),
+    piece("toilet",[8100,1550,680,400],270),
+    piece("plant",around(10920,3110,480)),
+    // Entry
+    piece("rug",[1150,3940,2200,500]),
+    piece("console",[1250,3505,1100,330]),
+    piece("bench",[9700,4250,1200,340]),
+    piece("plant",around(10930,3770,460)),
+    // Kitchen and dining
+    piece("fridge",[0,4700,600,700],270),
+    ...[5230,5640].map(y=>piece("bar-stool",around(3380,y,400))),
+    piece("rug",[4400,4980,2400,2180]),
+    ...seats.map(y=>piece("dining-chair",[4455,y-210,500,420],90)),
+    ...seats.map(y=>piece("dining-chair",[6245,y-210,500,420],270)),
+    piece("plant",around(4120,7280,560)),
+    // Living
+    piece("rug",[7880,4880,3080,2380]),
+    piece("armchair",[10245,5160,770,820],270),
+    piece("side-table",around(10880,6290,430)),
+    piece("plant",around(10790,7160,720)),
+  ].map((item,i)=>({...item,id:`item-${i}`})),
+};
+
+/** The bedroom study, which draws its companion furniture itself. */
 export function willow(offset: number) {
-  const {plan,view} = previewProposal(willowPlan,[{type:"moveWall",id:"partition",delta:offset}],willowPlan.revision);
+  const {plan,view} = previewProposal(earlierWillow,[{type:"moveWall",id:"partition",delta:offset}],earlierWillow.revision);
   const walls = [...view.solids.values()].flat();
   const partition = view.solids.get("partition")?.[0];
   const door = view.cuts.get("door-1");

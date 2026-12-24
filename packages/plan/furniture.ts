@@ -1,6 +1,44 @@
-import type {Box,Item,Plan} from './model.ts';
+import type {Box,FurnitureKind,Item,Plan} from './model.ts';
 
-const overlap=(a:Box,b:Box)=>a[0]<b[0]+b[2]&&a[0]+a[2]>b[0]&&a[1]<b[1]+b[3]&&a[1]+a[3]>b[1];
+/** `flat` lies on the floor and is never in the way. `tucks` may stand under anything with `room` below its top. */
+interface Fit {readonly flat?:true;readonly tucks?:true;readonly room?:true}
+/** How each kind fits with its surroundings. The engine accepts exactly the kinds listed here. */
+const FIT:Readonly<Record<FurnitureKind,Fit>>={
+  bed:{},nightstand:{},wardrobe:{},'chest-of-drawers':{},
+  sofa:{},armchair:{},'coffee-table':{},'side-table':{},'tv-unit':{},bookshelf:{},console:{},bench:{},
+  rug:{flat:true},'round-rug':{flat:true},'floor-lamp':{},plant:{},
+  'dining-table':{room:true},'dining-chair':{tucks:true},'bar-stool':{tucks:true},
+  counter:{},'sink-counter':{},'hob-counter':{},island:{room:true},fridge:{},
+  bathtub:{},shower:{},toilet:{},vanity:{},
+  desk:{room:true},'office-chair':{tucks:true},
+};
+export const isFurnitureKind=(kind:unknown):kind is FurnitureKind=>typeof kind==='string'&&Object.hasOwn(FIT,kind);
+
+// The ten editable Willow pieces were first saved without a kind, then with both counters as plain `counter`.
+const EARLIER:Readonly<Record<string,FurnitureKind>>={'item-0':'bed','item-1':'bed','item-2':'bathtub','item-3':'vanity',
+  'item-4':'sink-counter','item-5':'hob-counter','item-6':'island','item-7':'dining-table','item-8':'sofa','item-9':'coffee-table'};
+/** An earlier Willow counter, whose sink or hob is part of the fixed illustrations. */
+export const isEarlierCounter=({id,kind}:Item)=>(id==='item-4'||id==='item-5')&&(kind===undefined||kind==='counter');
+
+/** What an item is, including items saved before every kind had a name. */
+export function furnitureKind(item:Item):FurnitureKind|undefined{
+  return item.kind===undefined||isEarlierCounter(item)?EARLIER[item.id]??item.kind:item.kind;
+}
+
+/** The kind, footprint and direction to build. Earlier counters always faced right with a sink and up with a hob. */
+export function furnitureForm(item:Item):Pick<Item,'footprint'>&{readonly kind:FurnitureKind|undefined;readonly rotation:0|90|180|270}{
+  const kind=furnitureKind(item),rotation=item.rotation??0,[x,y,w,h]=item.footprint;
+  if(!isEarlierCounter(item))return {kind,rotation,footprint:item.footprint};
+  if(kind==='hob-counter')return {kind,rotation:(rotation+180)%360 as 0|90|180|270,footprint:item.footprint};
+  return {kind,rotation:(rotation+270)%360 as 0|90|180|270,footprint:[x+(w-h)/2,y+(h-w)/2,h,w]};
+}
+
+const fit=(item:Item):Fit=>{const kind=furnitureKind(item);return kind?FIT[kind]:{};};
+export const liesFlat=(item:Item)=>fit(item).flat===true;
+/** Drawing order from the floor up: rugs, then what tucks under a top, then everything else. */
+export const furnitureLayer=(item:Item)=>{const {flat,tucks}=fit(item);return flat?0:tucks?1:2;};
+
+export const overlap=(a:Box,b:Box)=>a[0]<b[0]+b[2]&&a[0]+a[2]>b[0]&&a[1]<b[1]+b[3]&&a[1]+a[3]>b[1];
 
 /** Axis-aligned world extent of a locally oriented furniture footprint. */
 export function furnitureBounds(item:Item):Box{
@@ -17,18 +55,29 @@ export function furnitureObstacleBoxes(plan:Plan,wallBoxes:readonly Box[],cuts:R
 
 /** Report strict positive-area wall or furniture intersections. */
 export function furnitureCollisionIds(plan:Plan,wallBoxes:readonly Box[]):ReadonlySet<string>{
-  const colliding=new Set<string>();
-  for(const item of plan.items){
-    const box=furnitureBounds(item);
-    if(wallBoxes.some(other=>overlap(box,other))||plan.items.some(other=>other.id!==item.id&&overlap(box,furnitureBounds(other))))colliding.add(item.id);
-  }
-  return colliding;
+  return new Set(plan.items.filter(item=>furnitureCollides(plan,item,wallBoxes)).map(item=>item.id));
+}
+
+/** Whether an item stands in a wall. */
+export const furnitureHitsWall=(item:Item,wallBoxes:readonly Box[])=>{
+  const box=furnitureBounds(item);
+  return !liesFlat(item)&&wallBoxes.some(other=>overlap(box,other));
+};
+
+/** The other items that this one is in the way of. */
+export function furnitureClashes(plan:Plan,item:Item):Item[]{
+  const own=fit(item),box=furnitureBounds(item);
+  if(own.flat)return [];
+  return plan.items.filter(other=>{
+    if(other.id===item.id||!overlap(box,furnitureBounds(other)))return false;
+    const its=fit(other);
+    return !(its.flat||own.tucks&&its.room||own.room&&its.tucks);
+  });
 }
 
 /** Predict whether an item footprint intersects any derived wall solid or other furniture. */
 export function furnitureCollides(plan:Plan,item:Item,wallBoxes:readonly Box[]):boolean{
-  const box=furnitureBounds(item);
-  return wallBoxes.some(other=>overlap(box,other))||plan.items.some(other=>other.id!==item.id&&overlap(box,furnitureBounds(other)));
+  return furnitureHitsWall(item,wallBoxes)||furnitureClashes(plan,item).length>0;
 }
 
 /** Store local dimensions and orientation separately; rotating never accumulates rounding drift. */

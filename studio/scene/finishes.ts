@@ -19,6 +19,8 @@ const PALETTE = {
   steel: { color: 0xc0c4c3, roughness: 0.35, metalness: 0.15 },
   graphite: { color: 0x33393b, roughness: 0.55 },
   leaf: { color: 0x7f966f, roughness: 0.85 },
+  /** A lampshade with its light on. */
+  shade: { color: 0xfff3dd, roughness: 0.95, emissive: 0xffd9a3, emissiveIntensity: 0.32 },
   warning: { color: 0xa22e18, roughness: 0.82 },
 } as const;
 
