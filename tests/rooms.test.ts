@@ -6,6 +6,7 @@ import { doorGeometry } from "../packages/plan/door.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
 import type { Box, Opening, Plan, Wall } from "../packages/plan/model.ts";
 import { type Building, BuildingModel, FULL, HEIGHTS_MM, type Piece } from "../studio/scene/building.ts";
+import { Cutaway } from "../studio/scene/cutaway.ts";
 import { Edges } from "../studio/scene/edges.ts";
 import { createSurfaces } from "../studio/scene/finishes.ts";
 import { floorFinish } from "../studio/scene/floors.ts";
@@ -371,5 +372,38 @@ describe("lowered outside walls", () => {
     model.lower([500, 500, 500, 500]);
     assert.deepEqual([down(model, 2, 0)?.y, down(model, 6, 0)?.y, down(model, 6, -3)?.y], [500, 2700, 500]);
     model.dispose();
+  });
+
+  test("walls follow the viewer in one smooth move and hold still near the switching angle", () => {
+    const cutaway = new Cutaway(2700, 500), from = (degrees: number, tilt = 0.6) => {
+      const angle = degrees * Math.PI / 180;
+      return { x: Math.sin(angle) * tilt, z: Math.cos(angle) * tilt };
+    };
+    assert.equal(cutaway.look(from(0), 0, true), true);
+    assert.deepEqual([cutaway.heights, cutaway.moving], [[2700, 2700, 500, 2700], false]);
+    assert.equal(cutaway.look(from(0), 16), false, "nothing changes while the view holds");
+    // Once around in small steps: each side goes down once and comes up once.
+    const turns = [0, 0, 0, 0], last = [0, 0, 0, 0];
+    let before = cutaway.heights, now = 1000;
+    const later = (ms: number) => { now += ms; return now; };
+    for (let degrees = 0; degrees <= 360; degrees += 1) {
+      cutaway.look(from(degrees), later(16));
+      cutaway.heights.forEach((height, side) => {
+        const way = Math.sign(height - (before[side] as number));
+        assert.ok(Math.abs(height - (before[side] as number)) <= 201, "no jump");
+        if (way && way !== last[side]) { turns[side] = (turns[side] as number) + 1; last[side] = way; }
+      });
+      before = cutaway.heights;
+    }
+    assert.deepEqual(turns, [2, 2, 2, 2]);
+    while (cutaway.moving) cutaway.look(from(360), later(16));
+    assert.deepEqual(cutaway.heights, [2700, 2700, 500, 2700]);
+    // Shaking around either threshold moves a wall at most once.
+    let moves = 0;
+    for (let i = 0; i < 40; i++) if (cutaway.look({ x: 0.24 + (i % 2 ? 0.03 : -0.03), z: 0.6 }, later(500), true)) moves++;
+    assert.equal(moves, 1);
+    // Straight above, every wall stands.
+    cutaway.look({ x: 0, z: 0 }, now, true);
+    assert.deepEqual(cutaway.heights, FULL);
   });
 });
