@@ -3,6 +3,9 @@ import {test} from 'node:test';
 import {willowPlan as plan} from '../fixtures/willow.ts';
 import {analyze,applyEdit,previewProposal} from '../packages/plan/engine.ts';
 import {doorGeometry,intersectsSwing} from '../packages/plan/door.ts';
+import type {Opening,Plan,Wall} from '../packages/plan/model.ts';
+import {draw} from '../studio/plan/drawing.ts';
+import {preview} from '../studio/study-plan.ts';
 
 const flip={type:'setDoorSwing',id:'door-1',hinge:'max',swing:'positive'} as const;
 
@@ -39,4 +42,47 @@ test('legacy entry opens to the right and its swept quarter circle excludes the 
   assert.ok(!intersectsSwing(g,[800,4350,50,50]));
   assert.ok(!intersectsSwing(g,[-100,3550,100,800]));
   assert.ok(!intersectsSwing(g,[900,3550,50,50]));
+});
+
+const warnings=(example:Plan)=>{const view=analyze(example);return draw(example,view,view,'').warnings;};
+const meetsWall='Door swing meets wall. Try changing the hinge or swing direction.';
+const run=(id:string,horizontal:boolean,at:number,from:number,to:number,thickness=100):Wall=>horizontal
+  ?{id,start:{x:from,y:at},end:{x:to,y:at},thickness}:{id,start:{x:at,y:from},end:{x:at,y:to},thickness};
+const swings=[true,false].flatMap(horizontal=>(['min','max'] as const).flatMap(hinge=>(['negative','positive'] as const).map(swing=>({horizontal,hinge,swing}))));
+
+test('a door swing reports the wall at a window but not an open threshold, for every hinge, swing and host direction',()=>{
+  for(const {horizontal,hinge,swing} of swings){
+    const door:Opening={id:'door',host:'host',kind:'door',offset:2000,width:900,hinge,swing};
+    // The far wall is parallel to the host. At 100 mm thick its face just touches the open leaf, at 101 mm it is 0.5 mm inside.
+    // A far door opens away from the host, so only the swing under test can report.
+    const check=(kind:Opening['kind'],distance:number,thickness:number)=>warnings({...plan,rooms:[],items:[],
+      walls:[run('host',horizontal,0,0,5000),run('far',horizontal,swing==='positive'?distance:-distance,0,5000,thickness)],
+      openings:[door,{id:'far-cut',host:'far',kind,offset:1500,width:1900,...(kind==='door'?{swing}:{})}]});
+    const label=`${horizontal?'horizontal':'vertical'} ${hinge} ${swing}`;
+    assert.ok(!check('window',1000,100).includes('Door swing'),`${label} touching`);
+    assert.ok(check('window',1000,101).includes(meetsWall),`${label} 0.5 mm inside`);
+    assert.ok(check('window',600,100).includes(meetsWall),`${label} across the window`);
+    for(const kind of ['door','passage'] as const)assert.ok(!check(kind,600,100).includes(meetsWall),`${label} ${kind}`);
+  }
+});
+
+test('a door ignores windows beside it in its host wall and in the walls it only touches',()=>{
+  for(const {horizontal,hinge,swing} of swings){
+    // The side walls meet the host exactly at both jambs, so the open leaf lies along a window.
+    const across=run('host',horizontal,0,0,5000);
+    const side=(id:string,at:number)=>run(id,!horizontal,at,-3000,3000);
+    const example={...plan,rooms:[],items:[],walls:[across,side('low',1950),side('high',2950)],openings:[
+      {id:'door',host:'host',kind:'door',offset:2000,width:900,hinge,swing},
+      {id:'left',host:'host',kind:'window',offset:900,width:900},{id:'right',host:'host',kind:'window',offset:3100,width:900},
+      ...['low','high'].flatMap(host=>[100,3100].map(offset=>({id:`${host}-${offset}`,host,kind:'window' as const,offset,width:2700}))),
+    ]} satisfies Plan;
+    assert.ok(!warnings(example).includes('Door swing'),`${horizontal?'horizontal':'vertical'} ${hinge} ${swing}`);
+  }
+});
+
+test('the Willow and office plans have no door swing warnings as they stand',()=>{
+  for(const example of [plan,preview(false,0).plan,preview(true,0).plan]){
+    assert.ok(example.openings.some(o=>o.kind==='door'));
+    assert.ok(!warnings(example).includes('Door swing'));
+  }
 });

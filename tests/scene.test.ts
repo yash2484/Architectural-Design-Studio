@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Box3, Mesh, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
+import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
 import type { Box, Opening, Plan } from "../packages/plan/model.ts";
@@ -69,6 +69,29 @@ function expectHits(model: BuildingModel, rays: ReturnType<typeof across>, expec
   }
 }
 
+interface Face { readonly index: number; readonly axis: number; readonly sign: number; readonly box: Box3 }
+
+/** Axis-aligned triangles of a mesh in world space, as flat boxes with the side they face. */
+function faces(mesh: Mesh): Face[] {
+  const geometry = mesh.geometry as BufferGeometry, index = geometry.getIndex(), position = geometry.getAttribute("position");
+  assert.ok(index && position);
+  mesh.updateMatrixWorld(true);
+  return Array.from({ length: index.count / 3 }, (_, triangle) => {
+    const [a, b, c] = [0, 1, 2].map(corner =>
+      new Vector3().fromBufferAttribute(position, index.getX(triangle * 3 + corner)).applyMatrix4(mesh.matrixWorld)) as [Vector3, Vector3, Vector3];
+    const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize().toArray();
+    const axis = normal.findIndex(value => Math.abs(value) > 0.999);
+    return { index: triangle, axis, sign: Math.sign(normal[axis] ?? 0), box: new Box3().setFromPoints([a, b, c]) };
+  });
+}
+
+/** Faces fight for depth when they look the same way in one plane and overlap by a positive area. */
+function coincide(a: Face, b: Face) {
+  if (a.axis < 0 || a.axis !== b.axis || a.sign !== b.sign) return false;
+  const low = a.box.min.clone().max(b.box.min).toArray(), high = a.box.max.clone().min(b.box.max).toArray();
+  return low.every((value, i) => i === a.axis ? Math.abs(high[i] as number - value) < EPSILON : high[i] as number - value > EPSILON);
+}
+
 describe("scene meshes from the Willow plan", () => {
   const view = analyze(willowPlan);
   const model = load(willowPlan);
@@ -95,6 +118,54 @@ describe("scene meshes from the Willow plan", () => {
       assert.notEqual(material('item-0'),material('item-1'));
       assert.equal(material('item-8'),material('item-0'));
     }finally{scene.dispose();}
+  });
+
+  test("furniture faces that coincide with the building win the depth test without moving", () => {
+    for (const { label, footprint, expected } of [
+      { label: "halfway into the south sill", footprint: [8190, 7000, 2180, 900], expected: ["sill:y"] },
+      { label: "0.5 mm into the sill", footprint: [8190, 6700.5, 2180, 900], expected: ["sill:y"] },
+      { label: "flush with the outer sill face", footprint: [8190, 6900, 2180, 900], expected: ["sill:y", "sill:z"] },
+      { label: "flush with the outer wall face", footprint: [-200, 1000, 900, 900], expected: ["wall:x"] },
+      { label: "touching the sill", footprint: [8190, 6700, 2180, 900], expected: [] },
+      { label: "on the open floor", footprint: [2000, 6000, 800, 800], expected: [] },
+    ] as const) {
+      const moved = load({ ...willowPlan, items: [{ id: "seat", footprint }] });
+      try {
+        const building = moved.building;
+        assert.ok(building);
+        const seat = building.group.children.find(child => child.userData.id === "seat");
+        assert.ok(seat instanceof Mesh);
+        const shared = new Set<string>();
+        for (const mesh of building.group.children) {
+          if (!(mesh instanceof Mesh) || mesh === seat) continue;
+          for (const face of faces(mesh)) {
+            if (!faces(seat).some(other => coincide(face, other))) continue;
+            const piece = building.pick({ object: mesh, faceIndex: face.index });
+            shared.add(`${piece?.kind}:${"xyz"[face.axis]}`);
+            const front = seat.material, back = mesh.material;
+            assert.ok(front instanceof MeshStandardMaterial && back instanceof MeshStandardMaterial);
+            assert.ok(front.polygonOffset && front.polygonOffsetFactor < 0 && front.polygonOffsetUnits < 0, `${label}: furniture is drawn in front`);
+            assert.ok(!back.polygonOffset, `${label}: the building keeps its depth`);
+          }
+        }
+        assert.deepEqual([...shared].sort(), expected, label);
+        const box = new Box3().setFromObject(seat), [x, y, w, h] = footprint;
+        [x, 0, y, x + w, 900, y + h].forEach((value, i) => {
+          assert.ok(Math.abs([...box.min.toArray(), ...box.max.toArray()][i] as number - mm(value)) < EPSILON, `${label}: bounds`);
+        });
+      } finally { moved.dispose(); }
+    }
+  });
+
+  test("overlapping furniture shares one material, so its coincident tops look the same", () => {
+    const moved = load(applyEdit(willowPlan, { type: "moveItem", id: "item-9", x: 8930, y: 6000 }, 0));
+    try {
+      const mesh = (id: string) => moved.building?.group.children.find(child => child.userData.id === id);
+      const sofa = mesh("item-8"), table = mesh("item-9");
+      assert.ok(sofa instanceof Mesh && table instanceof Mesh);
+      assert.ok(faces(sofa).some(face => faces(table).some(other => coincide(face, other))));
+      assert.equal(sofa.material, table.material);
+    } finally { moved.dispose(); }
   });
 
   test("a quarter-turn uses rotated world extents in 3D",()=>{
