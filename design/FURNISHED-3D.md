@@ -15,7 +15,7 @@ Realistic still images stay in the later exterior and lighting phase.
 | Step | Result | Accepted when |
 | --- | --- | --- |
 | 1. Rooms and first furniture | Floor finishes by room, window glass and frames, door leaves with frames and handles, softer light, and models for the nine existing kinds | Yash approves screenshots of the Willow home before step 2 |
-| 2. Full catalog | 31 objects for sleeping, living, dining, kitchen, bath, laundry and work, grouped and searchable. Nightstands, chairs, stools and plants become real objects in new Willow projects | Every object places in one click, rotates, collides and matches its plan outline |
+| 2. Full catalog | 34 objects for sleeping, living, dining, kitchen, bath, laundry and work, grouped and searchable. Nightstands, chairs, stools and plants become real objects in new Willow projects | Every object places in one click, rotates, collides and matches its plan outline |
 | 3. Finishes | Floor and wall finishes chosen per room and colours per object, saved in the plan with undo. The choices are listed below | Old projects open unchanged. A finish survives reload, backup and undo |
 | 4. Eye level | Stand in a room, walk with keys or by clicking the floor, press Escape to return to orbit | Every Willow door and passage can be walked through. Walls, closed gaps and furniture cannot |
 | 5. Independent verification | A reviewer who wrote none of it checks each step on the real page | PASS recorded in PROGRESS.md |
