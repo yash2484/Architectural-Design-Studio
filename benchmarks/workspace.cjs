@@ -8,6 +8,7 @@ async function run(browser,width,height,editing){
   const p=await context.newPage(),errors=[];
   p.setDefaultTimeout(5000);
   p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',m=>{if(m.text().includes('INVALID_'))errors.push(m.text());});
   const at=id=>p.locator(`#${id}`);
   const click=id=>at(id).click();
   const select=id=>at('element').selectOption(id);
@@ -55,6 +56,7 @@ async function run(browser,width,height,editing){
     await loss.evaluate(ext=>ext.loseContext());
     await p.locator('[data-scene-state="lost"]').waitFor({state:'attached'});
     const blocked=await at('model').isDisabled();
+    await at('offset').fill('2400');await apply();await click('undo');await saved();
     await loss.evaluate(ext=>ext.restoreContext());
     await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
     assert.ok(await at('model').isEnabled());await click('model');await canvas.waitFor();

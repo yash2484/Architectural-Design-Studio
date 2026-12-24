@@ -1,6 +1,7 @@
 import type {analyze} from '../../packages/plan/engine.ts';
 import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
+import {floorFinish} from '../../packages/plan/finishes.ts';
 import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
 import {fixtureFurnitureKindById,furnitureSymbol} from '../furnishings.ts';
 import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
@@ -91,7 +92,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
         measures.push({field:'clearDepth',length:size.height,vertical:true,along:y,sides:[size.minX+300,size.minX+size.width-300]});
       }
     }
-    const fill=room?.id===selected?'#d9e8ff':room?.id==='bath'?'url(#art-tile)':'url(#art-oak)';
+    const fill=room?.id===selected?'#d9e8ff':floorFinish(room)==='tile'?'url(#art-tile)':'url(#art-oak)';
     floors.push(`<polygon data-face="${i}" points="${points(outline)}" fill="${fill}"/>`);
     const labelHalf=Math.max(480,name.length*60);
     occupied.push([anchor.x-labelHalf,anchor.y-300,labelHalf*2,diff?740:540]);

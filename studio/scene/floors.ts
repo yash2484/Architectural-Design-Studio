@@ -1,13 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute } from "three";
-import type { Box, Point, Room } from "../../packages/plan/model.ts";
-import type { FloorFinish } from "./finishes.ts";
-
-const WET = /\b(bath(room)?s?|en[- ]?suite|shower|wet ?room|wc|w\.c|toilet|lavatory|powder|laundry|utility|washroom|restroom)\b/i;
-
-/** The floor of a room, or of an enclosure without a name. The plan stores no finishes yet, so wet rooms go by name. */
-export function floorFinish(room: Pick<Room, "name"> | undefined): FloorFinish {
-  return room && WET.test(room.name) ? "tile" : "boards";
-}
+import type { Box, Point } from "../../packages/plan/model.ts";
 
 /** Height of the shading above the floor. Models start 1.25 mm up. */
 const LIFT = 0.6;
@@ -98,10 +90,13 @@ class Shading {
       }
       return;
     }
-    for (const facet of FACETS) {
-      const kept = clip(clip(clip(clip(facet.map(i => corners[i] as Corner), 0, left, 1), 0, left + width, -1), 1, top, 1), 1, top + depth, -1);
-      if (kept.length > 2) this.polygon(owner, kept);
-    }
+    for (const facet of FACETS) this.within(owner, facet.map(i => corners[i] as Corner), [left, top, width, depth]);
+  }
+
+  /** The part of a convex polygon inside a box. */
+  within(owner: number, corners: readonly Corner[], [x, y, w, d]: Box) {
+    const kept = clip(clip(clip(clip(corners, 0, x, 1), 0, x + w, -1), 1, y, 1), 1, y + d, -1);
+    if (kept.length > 2) this.polygon(owner, kept);
   }
 
   /** `colour` gives the red, green, blue and opacity of a shade. */
@@ -119,11 +114,12 @@ class Shading {
 /** Soft shading on the floor where something stands on it. It stays within each room, so none shows behind a wall. */
 export class ContactShade {
   readonly #shading: Shading;
-  readonly #rooms: readonly { readonly owner: number; readonly parts: readonly Box[] }[];
+  /** Every room as rectangles, by its owner. */
+  readonly #rooms: ReadonlyMap<number, readonly Box[]>;
 
   constructor(rooms: readonly { readonly owner: number; readonly outline: readonly Point[] }[], elevationMm: number) {
     this.#shading = new Shading(elevationMm + LIFT);
-    this.#rooms = rooms.map(({ owner, outline }) => ({ owner, parts: rectangles(outline) }));
+    this.#rooms = new Map(rooms.map(({ owner, outline }) => [owner, rectangles(outline)]));
   }
 
   /** Floor of each triangle. */
@@ -132,17 +128,17 @@ export class ContactShade {
   /** Shades a box and fades out over `reach` around it. */
   around(box: Box, reach: number, shade: number) {
     const [x, y, w, d] = box;
-    for (const { owner, parts } of this.#rooms) for (const part of parts) {
+    for (const [owner, parts] of this.#rooms) for (const part of parts) {
       const [px, py, pw, pd] = part;
       if (px < x + w + reach && px + pw > x - reach && py < y + d + reach && py + pd > y - reach) this.#shading.halo(owner, box, reach, shade, part);
     }
   }
 
-  /** Shades the foot of a wall. `ends` tells which ends fade out, because an opening follows. */
+  /** Shades the foot of a wall, no further than the room reaches. `ends` tells which ends fade out, because an opening follows. */
   foot(owner: number, horizontal: boolean, at: number, into: 1 | -1, lo: number, hi: number, ends: readonly [boolean, boolean], reach: number, shade: number) {
     const put = (along: number, away: number, level: number): Corner =>
       horizontal ? [along, at + into * away, level] : [at + into * away, along, level];
-    const fade = Math.min(reach, (hi - lo) / 2), stops: [along: number, level: number][] = [
+    const parts = this.#rooms.get(owner) ?? [], fade = Math.min(reach, (hi - lo) / 2), stops: [along: number, level: number][] = [
       [lo, ends[0] ? 0 : 1], ...(ends[0] ? [[lo + fade, 1] as [number, number]] : []),
       ...(ends[1] ? [[hi - fade, 1] as [number, number]] : []), [hi, ends[1] ? 0 : 1]];
     for (let i = 1; i < stops.length; i++) {
@@ -150,7 +146,8 @@ export class ContactShade {
       if (b <= a) continue;
       for (const [near, far, from, to] of [[0, 0.35, 1, 0.42], [0.35, 1, 0.42, 0]] as const) {
         const strip = [put(a, near * reach, shade * ka * from), put(b, near * reach, shade * kb * from), put(b, far * reach, shade * kb * to), put(a, far * reach, shade * ka * to)];
-        this.#shading.polygon(owner, horizontal === into > 0 ? strip : strip.reverse());
+        if (horizontal !== into > 0) strip.reverse();
+        for (const part of parts) this.#shading.within(owner, strip, part);
       }
     }
   }
