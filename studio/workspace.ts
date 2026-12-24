@@ -7,6 +7,7 @@ import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
 import type {FurnitureKind,Opening,Plan,Point} from '../packages/plan/model.ts';
 import {furnitureArtDefinitions,furnitureCatalog,willowCompanions} from './furnishings.ts';
+import {randomId} from './id.ts';
 import {clearSize,draw,extent,type View} from './plan/drawing.ts';
 import {caption,explain,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
@@ -39,7 +40,7 @@ const chosenWall=()=>doc.plan.walls.find(w=>w.id===selected);
 const chosenOpening=()=>doc.plan.openings.find(o=>o.id===selected);
 const chosenRoom=()=>doc.plan.rooms.find(r=>r.id===selected);
 const current=()=>pending?.plan??doc.plan;
-const nextId=(kind:string)=>`${kind}-${crypto.randomUUID().slice(0,8)}`;
+const nextId=(kind:string)=>`${kind}-${randomId().slice(0,8)}`;
 const hint=(s:string)=>{el('hint').textContent=s;};
 const error=(s:string)=>{el('error').textContent=s;};
 /** Unlike an error, a notice stays until its own topic is settled, whatever is selected or shown meanwhile. */
