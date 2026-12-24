@@ -43,6 +43,10 @@ export function furnitureForm(item:Item):Pick<Item,'footprint'>&{readonly kind:F
   return {kind,rotation:(rotation+270)%360 as 0|90|180|270,footprint:[x+(w-h)/2,y+(h-w)/2,h,w]};
 }
 
+/** Details that depend on the width of an item, so that the plan and the 3D view change at the same size. */
+export const TWO_PILLOWS_MM=1250;
+export const FITTED_COUNTER_MM=560;
+
 const fit=(item:Item):Fit=>{const kind=furnitureKind(item);return kind?FIT[kind]:{high:Infinity};};
 export const liesFlat=(item:Item)=>fit(item).flat===true;
 /** The heights an item takes up above the floor, in millimetres. */

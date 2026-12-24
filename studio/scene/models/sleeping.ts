@@ -1,3 +1,4 @@
+import { TWO_PILLOWS_MM } from "../../../packages/plan/furniture.ts";
 import { count, dish, ENDS, fronts, GAP, lamp } from "./common.ts";
 import type { Sculptor } from "./shapes.ts";
 
@@ -16,7 +17,7 @@ export function bed(m: Sculptor, w: number, d: number) {
   m.block("linen", { ...cover(0), ...at(fold, long) }, soft);
   m.block("sheet", { ...cover(8), ...at(fold - 10, fold + min(190, long * 0.1)) }, { ...soft, corner: 30, edge: 30 });
   m.block("sage", { ...cover(8), ...at(long * 0.7, long * 0.87) }, { ...soft, corner: 30, edge: 30 });
-  const pillows = w < 1250 ? 1 : 2, each = min(820, (w - 110) / pillows - 40), deep = min(420, fold - 60);
+  const pillows = w + 2 * GAP < TWO_PILLOWS_MM ? 1 : 2, each = min(820, (w - 110) / pillows - 40), deep = min(420, fold - 60);
   for (let i = 0; i < pillows; i++) m.block("sheet",
     { x: (i - (pillows - 1) / 2) * (each + 50), y: 535, z: back + 30 + deep / 2, w: each, h: 135, d: deep },
     { corner: 95, edge: 50, under: 40, crown: 45, round: 3, bevel: 3 });

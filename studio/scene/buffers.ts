@@ -19,7 +19,11 @@ export class Floats {
     return at;
   }
 
-  one(a: number) { this.#values[this.#next(1)] = a; }
+  one(a: number) {
+    // Making room may replace the array, so the place comes first.
+    const at = this.#next(1);
+    this.#values[at] = a;
+  }
 
   two(a: number, b: number) {
     const at = this.#next(2);

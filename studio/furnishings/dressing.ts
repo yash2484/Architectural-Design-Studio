@@ -32,11 +32,12 @@ export function dressSymbol(item: Item, art: string): string {
     if (kind === "bed" || kind === "sofa" || kind === "armchair") for (const fill of UPHOLSTERY) swaps.set(fill, TWILL[fabric]);
     else swaps.set(WEAVE[present.fabric], WEAVE[fabric]);
   }
-  if (wood && present.wood && wood !== present.wood) {
+  // The ring of a bar stool is only an outline in its symbol, so a chosen wood is always drawn.
+  if (wood && kind === "bar-stool") before = finish(`<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${WOOD[wood]}"/>`);
+  else if (wood && present.wood && wood !== present.wood) {
     const fill = WOOD[wood], pale = CASES[kind ?? ""];
     if (pale) swaps.set(pale, fill);
     else if (present.worktop) after = fronts(item, w, h, fill);
-    else if (kind === "bar-stool") before = finish(`<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${fill}"/>`);
     else swaps.set(GRAIN, fill).set(upright(GRAIN), upright(fill));
   }
   if (worktop && present.worktop && worktop !== present.worktop) swaps.set(WORKTOP[present.worktop], WORKTOP[worktop]);

@@ -367,9 +367,9 @@ export function bench(w: number, h: number): string {
 export const worktop = (w: number, h: number) => part(rect(0, 0, w, h), "url(#art-stone)", 14) + fine(path(d`M0 ${h - 34}H${w}`), 9);
 
 export function sinkCounter(w: number, h: number): string {
-  const x = w * 0.465, sw = Math.min(540, w * 0.6), sh = Math.min(410, h * 0.68), left = x - sw / 2, gap = Math.min(60, left / 8);
+  const x = w * 0.465, sw = Math.min(540, w * 0.6), sh = Math.min(410, h * 0.68), left = x - sw / 2, gap = Math.min(60, left / 8), rim = Math.min(38, sh / 4);
   const drainer = left > 330 ? Array.from({ length: 5 }, (_, i) => d`M${left - gap - 70 - i * 55} ${h / 2 - sh * 0.4}v${sh * 0.8}`).join("") : "";
-  return worktop(w, h) + part(rect(left, (h - sh) / 2, sw, sh, 60), PAPER, 14) + part(rect(left + 38, (h - sh) / 2 + 38, sw - 76, sh - 76, 44), C.water, 10) +
+  return worktop(w, h) + part(rect(left, (h - sh) / 2, sw, sh, 60), PAPER, 14) + part(rect(left + rim, (h - sh) / 2 + rim, sw - 2 * rim, sh - 2 * rim, 44), C.water, 10) +
     ink(circle(x, h / 2, 28) + circle(x, h / 2, 10), 10) + part(circle(x, 46, 26), PAPER, 10) + ink(path(d`M${x} 46V${h * 0.32}`), 15) + (drainer ? fine(path(drainer), 9) : "");
 }
 

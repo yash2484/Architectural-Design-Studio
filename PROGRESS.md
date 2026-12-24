@@ -1,5 +1,19 @@
 # Project progress
 
+## 2026-12-25 — Furnished 3D: look approved, last review findings fixed
+
+**Yash approved the look and the 3D preview speed.** The speed stays over its 50 ms p95 limit, as measured below. This is an exception for this merge, not a PASS. The next step in 3D has to bring it down.
+
+**CodeRabbit reviewed `722750f` and found five minor faults. All five were real and are fixed.** Each has a test that failed before.
+
+- A list of numbers lost one value each time it grew, so a point of shading could turn fully clear.
+- A bed between 1250 and 1252 mm wide had two pillows in the plan and one in 3D.
+- A sink or hob counter below 560 mm showed its sink or hob in the plan only. Both views leave it out now.
+- A sink counter less than 112 mm deep drew a shape with a negative size.
+- A bar stool in walnut kept a pale ring in the plan. The ring shows once someone chooses walnut. A stool without a choice looks as before, and one existing test names this exception.
+
+**Local PASS.** Lint, types, build, 314 unit tests and all browser journeys.
+
 ## 2026-12-24 — Furnished 3D: independent review of rooms, panel and finishes
 
 **Independent PASS at `15faea9`, no blocking finding.** A reviewer who wrote none of the code checked lowered walls, joints, the panel, finish data, finishes on screen, looks, resources and recovery. Their own checker ran 480 generated plans in 3,832 lowered states. No outside wall stayed up and no inside wall came down. The same checker finds 204 faults in 40 plans at `5e4f9c4`, so the fault of the last review is fixed. Old projects differ in 0 pixels. Textures stayed flat over 180 finish changes and 40 view switches. All project checks and journeys passed. Orbit measured 16.8 ms p95 and plan feedback 25.5 ms. Evidence and scripts: `furnished-3d-review-3` in the local temp folder.

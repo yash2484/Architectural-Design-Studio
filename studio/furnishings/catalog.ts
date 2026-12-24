@@ -1,3 +1,4 @@
+import { FITTED_COUNTER_MM, TWO_PILLOWS_MM } from "../../packages/plan/furniture.ts";
 import type { FurnitureKind } from "../../packages/plan/model.ts";
 import {
   armchair, at, bathtub, bed, bench, bookshelf, CLAY, chair, coffeeTable, console, desk, diningTable, drawers, fridge, hobCounter, islandSymbol, lamp,
@@ -12,8 +13,7 @@ const turned = (art: (w: number, h: number) => string, back: "left" | "right") =
 
 /** The plan symbol of each kind, from the upper left corner of its own footprint. `variant` only changes how covers lie. */
 const SYMBOLS: Readonly<Record<FurnitureKind, (w: number, h: number, variant: boolean) => string>> = {
-  // One pillow below the width where the model has one.
-  bed: (w, h, variant) => w < 1250 ? scaled(bed([0, 0, 900, 2000], variant, 1), 900, 2000)(w, h) : scaled(bed([0, 0, 1600, 2000], variant), 1600, 2000)(w, h),
+  bed: (w, h, variant) => w < TWO_PILLOWS_MM ? scaled(bed([0, 0, 900, 2000], variant, 1), 900, 2000)(w, h) : scaled(bed([0, 0, 1600, 2000], variant), 1600, 2000)(w, h),
   nightstand: scaled(nightstand(0, 0), 420, 400),
   wardrobe: turned((w, h) => wardrobe([0, 0, w, h]), "right"),
   "chest-of-drawers": drawers,
@@ -37,8 +37,9 @@ const SYMBOLS: Readonly<Record<FurnitureKind, (w: number, h: number, variant: bo
   "dining-chair": scaled(at(210, 224, chair(0, 0, 0, OAT)), 420, 500),
   "bar-stool": scaled(stool(205, 205), 410, 410),
   counter: worktop,
-  "sink-counter": sinkCounter,
-  "hob-counter": hobCounter,
+  // A counter too narrow for its sink or hob is a plain one, as in 3D.
+  "sink-counter": (w, h) => (w < FITTED_COUNTER_MM ? worktop : sinkCounter)(w, h),
+  "hob-counter": (w, h) => (w < FITTED_COUNTER_MM ? worktop : hobCounter)(w, h),
   island: scaled(islandSymbol(1700, 750), 1700, 750),
   fridge,
   "wall-cabinet": wallCabinet,

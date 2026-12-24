@@ -149,12 +149,15 @@ describe("finishes in the drawing", () => {
   test("symbols take each chosen colour, and an untouched item keeps its exact markup", () => {
     // Seen from above these look the same: the top is oak and the white is on the fronts.
     const alike = new Set(["chest-of-drawers", "tv-unit", "desk"].map(kind => `${kind} wood oak`));
+    // The symbol only outlines the ring of a bar stool, so its usual walnut shows once someone chooses it.
+    const drawnWhenChosen = "bar-stool wood walnut";
     for (const kind of FURNITURE_KINDS) for (const use of ITEM_USES) {
       const seen = new Set<string>(), one: Item = { id: "a", kind, footprint: [0, 0, 1200, 900] };
       for (const name of itemFinishNames(kind, use)) {
         const markup = symbol({ ...one, [use]: name });
         assert.deepEqual(missing(markup), [], `${kind} ${name}`);
-        assert.equal(markup === symbol(one), name === presentFinishes(kind)[use] || alike.has(`${kind} ${use} ${name}`), `${kind} ${use} ${name}`);
+        const choice = `${kind} ${use} ${name}`;
+        assert.equal(markup === symbol(one), choice !== drawnWhenChosen && (name === presentFinishes(kind)[use] || alike.has(choice)), choice);
         seen.add(markup);
       }
       assert.ok(seen.size >= itemFinishNames(kind, use).length - 1, `${kind} ${use}`);
