@@ -8,6 +8,7 @@ The first view shows a furnished plan at a scale that leaves room for measuremen
 - Reserve cobalt `#2056d9` for the selected wall, control focus and active controls. A broken graphite line marks the last applied position, or the original position before the first Apply. Positive and negative changes carry explicit signs alongside green and clay. A measured overlap gets an outline, a label over the bed and a warning in Properties.
 - Furnished and Linework share one coordinate system. The original vector symbols in `furnishings.ts` layer paper, finishes and outlines. Keep hatches and textiles quieter than wall and opening details. Use fixture dimensions for the measured beds and desks. Other decorative pieces are illustration only.
 - Use Segoe UI with system fallbacks and tabular figures. Interface labels stay at screen size. In the drawing, perimeter measurements sit outside the wall cut and area changes sit below the affected room names.
+- A notice about saving, opening or 3D sits above Properties in clay on `#fff1e9`, with its recovery buttons. It never covers or resizes the drawing. It stays until its own problem is settled, while an error about the current selection clears with the selection.
 
 ## Review boundary
 

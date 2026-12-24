@@ -1,4 +1,5 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
+// An optional second argument runs one part: recovery, 1280 or 1440. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
@@ -142,8 +143,11 @@ async function recovery(browser){
 }
 (async()=>{const browser=await chromium.launch({executablePath:chromium.executablePath()});
   try{
-    await recovery(browser);
+    const part=process.argv[3];
+    assert.ok(!part||['recovery','1280','1440'].includes(part),`unknown part ${part}`);
+    if(!part||part==='recovery'){await recovery(browser);await require('./recovery.cjs')(browser,url);}
     for(const [width,height] of [[1280,800],[1440,900]]){
+      if(part&&part!==String(width))continue;
       await run(browser,width,height,true);
       await run(browser,width,height,false);
     }

@@ -23,6 +23,7 @@
     <div id="scene" hidden></div>
     <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button></div>
   </section>
+  <div id="notices" role="alert" aria-atomic="false"></div>
   <aside><div class="heading">Properties <small>Ground floor</small></div>
     <div class="block"><select id="element" aria-label="Select element"></select><div id="fields"></div>
       <div id="error" role="alert"></div><div id="warnings" role="status"></div>
@@ -34,5 +35,5 @@
   </aside>
 </main>
 <footer><span id="hint" role="status"></span><span>Concept plan · mm</span></footer>
-<dialog id="dialog"><form method="dialog"><h1 id="title">Project files</h1><label id="nameLabel">Name<input maxlength="60" id="name" required></label><div id="transfer"><button type="button" id="download">Download project</button><label>Import alternatives and history as copies<input type="file" id="upload" accept=".json"></label></div><p id="problem" role="alert"></p><button type="submit" id="confirm" value="ok">Create</button><button type="submit" formnovalidate value="cancel">Close</button></form></dialog>
+<dialog id="dialog"><form method="dialog"><h1 id="title">Project files</h1><label id="nameLabel">Name<input maxlength="60" id="name" required></label><div id="transfer"><button type="button" id="download">Download project</button><label>Import alternatives and history as copies<input type="file" id="upload" accept=".json"></label><div id="kept"></div></div><p id="problem" role="alert"></p><button type="submit" id="confirm" value="ok">Create</button><button type="submit" formnovalidate value="cancel">Close</button></form></dialog>
 </body></html>
