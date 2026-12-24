@@ -146,14 +146,50 @@ module.exports=async(browser,url,only='')=>{
       await b.p.evaluate(()=>new Promise(resolve=>{indexedDB.deleteDatabase('plan-studio-local').onsuccess=resolve;}));
       await a.edit(50);await a.saved();assert.equal((await a.p.evaluate(read,'workspace')).plan.revision,2);
     },
+    async 'a project saved after site data was cleared is not overwritten'(context,errors){
+      const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
+      const b=await tab(context,errors);await b.p.goto(new URL('/index.html',url).href);
+      await b.p.evaluate(()=>new Promise(resolve=>{indexedDB.deleteDatabase('plan-studio-local').onsuccess=resolve;}));
+      // A new project reaches the same revision number as the one the first tab saved.
+      await b.open();await b.edit(-100);await b.saved();const theirs=await b.p.evaluate(read);
+      assert.equal(theirs.workspace.plan.revision,1);
+      await a.edit(50);await a.notice(/Another tab saved this project first/).waitFor();
+      assert.deepEqual(await b.p.evaluate(read),theirs);
+      // Losing the connection alone is not a conflict.
+      await b.p.evaluate(()=>new Promise(resolve=>{const open=indexedDB.open('plan-studio-local',2);open.onupgradeneeded=()=>open.transaction.abort();open.onerror=resolve;}));
+      await b.edit(-50);await b.saved();
+    },
+    async 'a project saved after another tab set one aside is not overwritten'(context,errors){
+      const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
+      await a.p.evaluate(corrupt);
+      const b=await tab(context,errors);await b.open();
+      // Repeated presses set the project aside once and never report a conflict.
+      await b.action('Set it aside and save here').evaluate(button=>{for(let ms=0;ms<40;ms+=2)setTimeout(()=>{if(button.isConnected)button.click();},ms);});
+      await b.saved();await b.p.waitForTimeout(100);assert.equal(await b.at('notices').textContent(),'');
+      await b.edit(-100);await b.saved();const theirs=await b.p.evaluate(read);
+      assert.equal(theirs.workspace.plan.revision,1);assert.equal(Object.keys(theirs).length,2);
+      await a.edit(50);await a.notice(/Another tab saved this project first/).waitFor();
+      assert.deepEqual(await b.p.evaluate(read),theirs);
+    },
+    async 'a project saved by an earlier version opens and keeps saving'(context,errors){
+      const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
+      await a.p.evaluate(()=>new Promise(resolve=>{
+        const open=indexedDB.open('plan-studio-local');
+        open.onsuccess=()=>{const db=open.result,tx=db.transaction('projects','readwrite'),store=tx.objectStore('projects'),get=store.get('workspace');
+          get.onsuccess=()=>{const {saved,...old}=get.result;if(!saved)throw new Error('no mark');store.put(old,'workspace');};
+          tx.oncomplete=()=>{db.close();resolve();};};
+      }));
+      await a.open();assert.ok(await a.at('undo').isEnabled());await a.edit(50);await a.saved();
+      assert.equal(await a.at('notices').textContent(),'');
+    },
     async '3D can be tried again after its code fails to download'(context,errors){
       const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
       await a.p.route(scenePath,route=>route.abort());
       await a.at('model').click();await a.notice(/3D view could not be loaded/).waitFor();
       await a.at('element').selectOption('north-1');assert.ok(await a.action('Reload to try again').isVisible());
       assert.ok(await a.at('drawing').isVisible());
-      await a.p.unroute(scenePath);await a.action('Reload to try again').click();
-      await a.p.waitForEvent('load');await a.p.locator('body:not([inert]) #element option').first().waitFor({state:'attached'});
+      await a.p.unroute(scenePath);await Promise.all([a.p.waitForEvent('load'),a.action('Reload to try again').click()]);
+      await a.p.locator('body:not([inert]) #element option').first().waitFor({state:'attached'});
       assert.ok(await a.at('undo').isEnabled(),'the saved edit survives');
       await a.at('model').click();await a.p.locator('#scene canvas').waitFor();
       assert.equal(await a.at('notices').textContent(),'');

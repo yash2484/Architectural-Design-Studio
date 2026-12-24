@@ -33,6 +33,14 @@ test('an oversized backup leaves out the oldest undo steps across alternatives a
   assert.equal(importCopy(begin('Other',willowPlan),JSON.parse(copy.text)).branches.length,3);
 });
 
+test('a cursor that loses a digit counts toward the limit',()=>{
+  const doc=edited(begin('Home',willowPlan),10),[branch]=doc.branches;
+  assert.ok(branch&&branch.cursor===10);
+  const trimmed={...doc,branches:[{...branch,steps:branch.steps.slice(1),cursor:9}]},text=JSON.stringify(trimmed);
+  assert.deepEqual(backup(doc,bytes(text)),{text,undo:1,redo:0,fits:true});
+  assert.equal(backup(doc,bytes(text)-1).undo,2);
+});
+
 test('redo steps go only after every undo step, and the current plans are always handed over',()=>{
   let doc=edited(begin('Home',willowPlan),6);
   for(let i=0;i<3;i++)doc=travel(doc,-1);
