@@ -143,7 +143,7 @@ export const book = (cx: number, cy: number, w: number, h: number, rot: number, 
 // Bedrooms ------------------------------------------------------------------------------------
 
 export function bed([x, y, w, h]: Box, tossed: boolean, pillows: 1 | 2 = 2): string {
-  const pw = w / 2 - 135;
+  const pw = w / 2 - 135, k = Math.min(1, w / 1600);
   const row = (inset: number, height: number, round: number) => pillows === 1
     ? rect(w / 2 - 310 + inset, 165 + inset, 620 - 2 * inset, height, round)
     : rect(95 + inset, 165 + inset, pw - 2 * inset, height, round) + rect(w / 2 + 40 + inset, 165 + inset, pw - 2 * inset, height, round);
@@ -159,7 +159,7 @@ export function bed([x, y, w, h]: Box, tossed: boolean, pillows: 1 | 2 = 2): str
     fine(row(40, 320, 70), 9) +
     part(path(top + d`V${h - 40}Q${w} ${h} ${w - 40} ${h}H40Q0 ${h} 0 ${h - 40}Z`), "url(#art-linen)", 14) +
     part(path(top + d`V872C${w - 450} 894 420 866 0 880Z`), "#f8f5ef", 12) +
-    fine(path(d`M170 1090c150 46 290 50 430 16M${w - 180} 1200c-150 56-280 72-430 38M280 ${h - 230}c230-34 430-22 640 22`)) +
+    fine(path(d`M170 1090c150 46 290 50 430 16M${w - 180} 1200c-150 56-280 72-430 38M${280 * k} ${h - 230}c${230 * k}-34 ${430 * k}-22 ${640 * k} 22`)) +
     part(throwShape, tossed ? CLAY : SAGE, 13) + fine(path(throwLines), 9, "34 26") +
     at(w / 2, 620, part(rect(-200, -125, 400, 250, 70), tossed ? SAGE : CLAY, 12) +
       fine(rect(-165, -92, 330, 184, 52), 8), tossed ? 6 : -5) +
