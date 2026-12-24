@@ -1,23 +1,14 @@
-import {
-  Box3,
-  BufferGeometry,
-  Float32BufferAttribute,
-  Group,
-  type Intersection,
-  type Material,
-  Mesh,
-  MeshStandardMaterial,
-  ShapeUtils,
-  Vector2,
-  Vector3,
-} from "three";
+import { Box3, type BufferGeometry, Group, type Intersection, Mesh } from "three";
 import { analyze } from "../../packages/plan/engine.ts";
 import type { Box, Opening, Plan, Point } from "../../packages/plan/model.ts";
-import {doorGeometry} from '../../packages/plan/door.ts';
-import {furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
+import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
 import { fixtureFurnitureKindById } from "../furnishings.ts";
-import { createFinishes, type Finishes } from "./finishes.ts";
+import { Edges } from "./edges.ts";
+import { BACKGROUND, createFinishes, createSurfaces, type Finishes, type Surfaces } from "./finishes.ts";
+import { ContactShade, floorFinish, groundShade } from "./floors.ts";
 import { furnitureModel, type Part } from "./models/index.ts";
+import { casing, furnishOpening, type OpeningPart, SKIRTING } from "./openings.ts";
+import { type Heights, slice, Solids } from "./solids.ts";
 
 /**
  * Fixed vertical profile in millimetres above finished floor. The plan records no heights yet,
@@ -33,95 +24,14 @@ export const HEIGHTS_MM = {
   windowHead: 2100,
 } as const;
 
+/** Every outside wall at its real height. */
+export const FULL: Heights = [HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall];
+
 /** What a triangle of the building belongs to in the plan. */
 export interface Piece {
-  readonly kind: "wall" | "sill" | "lintel" | "threshold" | "floor" | "door" | "furniture";
+  readonly kind: "wall" | "skirting" | "lintel" | "threshold" | "floor" | "furniture" | OpeningPart;
   /** Wall, opening or room ID. An unnamed enclosure is `face:<index>` for this revision only. */
   readonly id: string;
-}
-
-type Surface = "plaster" | "cut" | "floor";
-const SURFACES: readonly Surface[] = ["plaster", "cut", "floor"];
-
-/** Daylight model palette. Cut wall tops reuse the plan's graphite so both views read alike. */
-function createMaterials(): Record<Surface, MeshStandardMaterial> {
-  return {
-    plaster: new MeshStandardMaterial({ color: 0xf3efe7, roughness: 0.92, metalness: 0 }),
-    cut: new MeshStandardMaterial({ color: 0x282d30, roughness: 0.85, metalness: 0 }),
-    floor: new MeshStandardMaterial({ color: 0xd8c09b, roughness: 0.78, metalness: 0 }),
-  };
-}
-
-/** Scene units are metres, Y up. Plan X maps to X and plan Y, which points down the drawing, to Z. */
-export function toScene(point: Point, heightAboveFloorMm: number, elevationMm: number): Vector3 {
-  return new Vector3(point.x / 1000, (elevationMm + heightAboveFloorMm) / 1000, point.y / 1000);
-}
-
-class Bucket {
-  readonly positions: number[] = [];
-  readonly normals: number[] = [];
-  readonly indices: number[] = [];
-  /** Piece index of each triangle, in index order. */
-  readonly owners: number[] = [];
-
-  /** Emits a planar polygon facing `normal`, flipping the winding when needed. */
-  polygon(owner: number, normal: Vector3, corners: readonly Vector3[], triangles: readonly (readonly number[])[]) {
-    const base = this.positions.length / 3;
-    for (const c of corners) {
-      this.positions.push(c.x, c.y, c.z);
-      this.normals.push(normal.x, normal.y, normal.z);
-    }
-    const ab = new Vector3(), ac = new Vector3();
-    for (const t of triangles) {
-      const [i, j, k] = t as [number, number, number];
-      const a = corners[i] as Vector3, b = corners[j] as Vector3, c = corners[k] as Vector3;
-      const facing = ab.subVectors(b, a).cross(ac.subVectors(c, a)).dot(normal);
-      if (facing >= 0) this.indices.push(base + i, base + j, base + k);
-      else this.indices.push(base + i, base + k, base + j);
-      this.owners.push(owner);
-    }
-  }
-
-  quad(owner: number, normal: Vector3, a: Vector3, b: Vector3, c: Vector3, d: Vector3) {
-    this.polygon(owner, normal, [a, b, c, d], QUAD);
-  }
-
-  geometry(): BufferGeometry | undefined {
-    if (this.indices.length === 0) return undefined;
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute("normal", new Float32BufferAttribute(this.normals, 3));
-    geometry.setIndex(this.indices);
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-    return geometry;
-  }
-}
-
-const QUAD = [[0, 1, 2], [0, 2, 3]] as const;
-const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
-const EAST = new Vector3(1, 0, 0), WEST = new Vector3(-1, 0, 0);
-const SOUTH = new Vector3(0, 0, 1), NORTH = new Vector3(0, 0, -1);
-
-interface Faces { readonly top?: Surface; readonly sides: Surface; readonly bottom?: Surface }
-
-/** An axis-aligned prism over a plan box, between two heights above finished floor. */
-function prism(
-  buckets: Record<Surface, Bucket>, owner: number, box: Box, fromMm: number, toMm: number,
-  elevationMm: number, faces: Faces,
-) {
-  if (!(toMm > fromMm) || !(box[2] > 0) || !(box[3] > 0)) return;
-  const [x, y, w, d] = box;
-  const x0 = x / 1000, x1 = (x + w) / 1000, z0 = y / 1000, z1 = (y + d) / 1000;
-  const y0 = (elevationMm + fromMm) / 1000, y1 = (elevationMm + toMm) / 1000;
-  const v = (px: number, py: number, pz: number) => new Vector3(px, py, pz);
-  const sides = buckets[faces.sides];
-  sides.quad(owner, EAST, v(x1, y0, z1), v(x1, y0, z0), v(x1, y1, z0), v(x1, y1, z1));
-  sides.quad(owner, WEST, v(x0, y0, z0), v(x0, y0, z1), v(x0, y1, z1), v(x0, y1, z0));
-  sides.quad(owner, SOUTH, v(x0, y0, z1), v(x1, y0, z1), v(x1, y1, z1), v(x0, y1, z1));
-  sides.quad(owner, NORTH, v(x1, y0, z0), v(x0, y0, z0), v(x0, y1, z0), v(x1, y1, z0));
-  if (faces.top) buckets[faces.top].quad(owner, UP, v(x0, y1, z0), v(x0, y1, z1), v(x1, y1, z1), v(x1, y1, z0));
-  if (faces.bottom) buckets[faces.bottom].quad(owner, DOWN, v(x0, y0, z0), v(x1, y0, z0), v(x1, y0, z1), v(x0, y0, z1));
 }
 
 /** Clear vertical span of an opening above finished floor. */
@@ -134,63 +44,93 @@ export function openingSpan(kind: Opening["kind"]): { readonly sill: number; rea
 export class Building {
   readonly group = new Group();
   readonly revision: number;
+  /** The whole building at full height, however low its walls are drawn. */
   readonly bounds = new Box3();
   readonly pieces: readonly Piece[];
+  readonly #elevation: number;
+  readonly #sliced: { readonly geometry: BufferGeometry; readonly bucket: { readonly positions: number[]; readonly cuts: Parameters<typeof slice>[2] }; readonly tones: boolean }[] = [];
   readonly #owners = new Map<Mesh, readonly number[]>();
   readonly #furnitureOwners=new Map<Mesh,number>();
   readonly #ownedGeometry=new Set<BufferGeometry>();
   /** Item geometry by kind and size. */
   readonly models=new Map<string,readonly Part[]>();
 
-  constructor(plan: Plan, materials: Record<Surface, Material>, finishes: Finishes, previous?: Building) {
+  constructor(plan: Plan, surfaces: Surfaces, finishes: Finishes, heights: Heights = FULL, previous?: Building) {
     // The engine is the only validator. An invalid plan throws here, before any mesh exists.
     const view = analyze(plan);
-    const elevation = plan.level.elevation;
-    const pieces: Piece[] = [];
-    const buckets = { plaster: new Bucket(), cut: new Bucket(), floor: new Bucket() };
+    const { elevation } = plan.level;
+    this.#elevation = elevation;
+    const pieces: Piece[] = [], own = (kind: Piece["kind"], id: string) => pieces.push({ kind, id }) - 1;
+    const solids = new Solids(elevation), edges = new Edges(view.faces);
     const top = HEIGHTS_MM.wall, base = -HEIGHTS_MM.slab;
+    const horizontal = new Map(plan.walls.map(wall => [wall.id, wall.start.y === wall.end.y]));
+
+    // Finished floors from the derived enclosures. Walls and thresholds close the slab edge.
+    const rooms = view.faces.map((face, index) => {
+      const finish = floorFinish(face.room), owner = own("floor", face.room?.id ?? `face:${index}`);
+      solids.floor(owner, finish, face.outline);
+      return { owner, outline: face.outline as readonly Point[], finish };
+    });
+    const shade = new ContactShade(rooms, elevation);
+
+    /** Skirting and shading along the foot of a wall. `jambs` holds the wall left for casing at an end where a door or passage starts. */
+    const foot = (id: string, box: Box, along: boolean, jambs: readonly [number | undefined, number | undefined]) => {
+      const [start, end] = along ? [box[0], box[0] + box[2]] : [box[1], box[1] + box[3]], { height, depth } = SKIRTING;
+      for (const into of [-1, 1] as const) for (const { lo, hi, edge } of edges.along(box, along, into)) {
+        const at = along ? (into > 0 ? box[1] + box[3] : box[1]) : (into > 0 ? box[0] + box[2] : box[0]);
+        // Where two walls meet, the one along X runs through and the other stops against it.
+        const corner = (turn: number) => along ? (turn < 0 ? depth : 0) : (turn > 0 ? -depth : 0);
+        const jamb = [
+          lo === start && jambs[0] !== undefined ? casing(jambs[0], edge.hi - lo) : undefined,
+          hi === end && jambs[1] !== undefined ? casing(jambs[1], hi - edge.lo) : undefined] as const;
+        const from = lo + (jamb[0] ?? (lo === edge.lo ? -corner(edge.corners[0]) : 0)), to = hi - (jamb[1] ?? (hi === edge.hi ? -corner(edge.corners[1]) : 0));
+        const near = into > 0 ? at : at - depth;
+        solids.box(own("skirting", id), along ? [from, near, to - from, depth] : [near, from, depth, to - from], 0, height, { sides: "trim", top: "trim" });
+        shade.foot((rooms[edge.face] as { owner: number }).owner, along, at, into, lo, hi, [jamb[0] !== undefined, jamb[1] !== undefined], 380, 0.2);
+      }
+    };
 
     // Wall solids come from the same bands the plan view draws, already split at every jamb.
+    const hosted = new Map<string, Opening[]>();
+    for (const opening of plan.openings) hosted.set(opening.host, [...hosted.get(opening.host) ?? [], opening]);
+    const beside = new Map<string, [number, number]>();
     for (const [id, boxes] of view.solids) {
+      const along = horizontal.get(id) as boolean, spans = (hosted.get(id) ?? []).map(({ id: opening, kind }) => {
+        const [x, y, w, d] = view.cuts.get(opening) as Box;
+        beside.set(opening, [0, 0]);
+        return { opening, solid: kind !== "window", lo: along ? x : y, hi: along ? x + w : y + d };
+      });
       for (const box of boxes) {
-        const owner = pieces.push({ kind: "wall", id }) - 1;
-        prism(buckets, owner, box, base, top, elevation, { top: "cut", sides: "plaster" });
+        const owner = own("wall", id), [start, end] = along ? [box[0], box[0] + box[2]] : [box[1], box[1] + box[3]];
+        for (const part of edges.outside(box, along)) solids.box(owner, part.box, base, top, { top: "cut", sides: "plaster" }, part.side);
+        const before = spans.find(span => span.hi === start), after = spans.find(span => span.lo === end);
+        // Two openings share the wall between them, so neither casing passes its middle.
+        const room = before && after ? (end - start) / 2 : end - start;
+        if (before) (beside.get(before.opening) as [number, number])[1] = room;
+        if (after) (beside.get(after.opening) as [number, number])[0] = room;
+        foot(id, box, along, [before?.solid ? room : undefined, after?.solid ? room : undefined]);
       }
     }
     // Each opening span keeps a solid strip below its sill and above its head.
-    const horizontal=new Set(plan.walls.filter(w=>w.start.y===w.end.y).map(w=>w.id));
     for (const opening of plan.openings) {
-      const cut = view.cuts.get(opening.id);
-      if (!cut) throw new Error(`Opening ${opening.id} has no cut in its host wall`);
-      const { sill, head } = openingSpan(opening.kind);
-      if(opening.kind==='door'){
-        const {leaf}=doorGeometry(opening,cut,horizontal.has(opening.host));
-        const owner=pieces.push({kind:'door',id:opening.id})-1;
-        prism(buckets,owner,leaf,8,head-5,elevation,{top:'floor',sides:'floor',bottom:'floor'});
-      }
-      if (sill > 0) {
-        const owner = pieces.push({ kind: "sill", id: opening.id }) - 1;
-        prism(buckets, owner, cut, base, sill, elevation, { top: "plaster", sides: "plaster" });
+      const cut = view.cuts.get(opening.id), along = horizontal.get(opening.host);
+      if (!cut || along === undefined) throw new Error(`Opening ${opening.id} has no cut in its host wall`);
+      const span = openingSpan(opening.kind), side = edges.outside(cut, along)[0]?.side;
+      if (span.sill > 0) {
+        solids.box(own("sill", opening.id), cut, base, span.sill - 30, { sides: "plaster", top: "trim" }, side);
+        foot(opening.host, cut, along, [undefined, undefined]);
       } else {
-        const owner = pieces.push({ kind: "threshold", id: opening.id }) - 1;
-        prism(buckets, owner, cut, base, 0, elevation, { top: "floor", sides: "plaster" });
+        const floors = [-1, 1].flatMap(into => edges.along(cut, along, into as 1 | -1).map(({ edge }) => rooms[edge.face]?.finish));
+        const finish = floors.every(floor => floor === floors[0]) ? floors[0] ?? "boards" : "boards";
+        solids.box(own("threshold", opening.id), cut, base, 0, { top: finish, sides: "plaster" });
       }
-      if (head < top) {
-        const owner = pieces.push({ kind: "lintel", id: opening.id }) - 1;
-        prism(buckets, owner, cut, head, top, elevation, { top: "cut", sides: "plaster", bottom: "plaster" });
-      }
+      solids.box(own("lintel", opening.id), cut, span.head, top, { top: "cut", sides: "plaster", bottom: "plaster" }, side);
+      furnishOpening(solids, opening, cut, along, span, edges, beside.get(opening.id) ?? [0, 0], side, part => own(part, opening.id));
     }
-    // Finished floors from the derived enclosures. Walls and thresholds close the slab edge.
-    view.faces.forEach((face, index) => {
-      const owner = pieces.push({ kind: "floor", id: face.room?.id ?? `face:${index}` }) - 1;
-      const contour = face.outline.map(p => new Vector2(p.x, p.y));
-      const triangles = ShapeUtils.triangulateShape(contour, []);
-      const corners = face.outline.map(p => toScene(p, 0, elevation));
-      buckets.floor.polygon(owner, UP, corners, triangles);
-    });
+
     const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
     for(const item of plan.items){
-      const [x,y,w,d]=item.footprint,owner=pieces.push({kind:'furniture',id:item.id})-1;
+      const [x,y,w,d]=item.footprint,owner=own('furniture',item.id);
       // Old projects name their fixtures by ID only. The plan view reads the kind the same way.
       const kind=item.kind??fixtureFurnitureKindById(item.id),key=`${kind} ${w} ${d}`;
       const parts=this.models.get(key)??previous?.models.get(key)??furnitureModel(kind,w,d);
@@ -207,28 +147,47 @@ export class Building {
       }
       this.group.add(object);
       this.bounds.expandByObject(object);
+      // A table lets light in under its top. Everything else stands on the floor with its whole front.
+      const open=kind==='dining-table'||kind==='coffee-table'||kind==='desk';
+      shade.around(furnitureBounds(item),open?420:240,open?0.22:0.4);
     }
 
     this.revision = plan.revision;
     this.pieces = pieces;
     this.group.name = `building@${plan.revision}`;
     this.group.userData = { revision: plan.revision, level: plan.level.id };
-    for (const surface of SURFACES) {
-      const bucket = buckets[surface];
-      const geometry = bucket.geometry();
-      if (!geometry) continue;
-      const mesh = new Mesh(geometry, materials[surface]);
+    const add = (surface: keyof Surfaces, geometry: BufferGeometry, owners: readonly number[]) => {
+      const mesh = new Mesh(geometry, surfaces[surface]);
       mesh.name = surface;
-      mesh.castShadow = surface !== "floor";
-      mesh.receiveShadow = true;
+      mesh.castShadow = surface === "plaster" || surface === "cut" || surface === "trim" || surface === "joinery" || surface === "door";
+      mesh.receiveShadow = surface !== "contact" && surface !== "ground";
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       this.group.add(mesh);
-      this.#owners.set(mesh, bucket.owners);
+      this.#owners.set(mesh, owners);
       this.#ownedGeometry.add(geometry);
+      return mesh;
+    };
+    for (const [surface, bucket] of solids.buckets) {
+      const geometry = bucket.geometry();
+      if (!geometry) continue;
+      add(surface, geometry, bucket.owners);
+      if (bucket.cuts.length) this.#sliced.push({ geometry, bucket, tones: surface === "plaster" });
       if (geometry.boundingBox) this.bounds.union(geometry.boundingBox);
     }
+    const contact = shade.geometry();
+    if (contact) add("contact", contact, shade.owners);
+    const wall = Math.max(0, ...plan.walls.map(({ thickness }) => thickness));
+    const ground = groundShade(view.faces.map(face => face.outline), wall, elevation + base + 1, BACKGROUND);
+    // The ground belongs to nothing in the plan, so a ray passes its shade.
+    if (ground) add("ground", ground, []).raycast = () => {};
+    if (heights.some(height => height < top)) this.lower(heights);
     this.group.updateMatrixWorld(true);
+  }
+
+  /** Redraws the outside walls at new heights. Nothing else about the building changes. */
+  lower(heights: Heights) {
+    for (const { geometry, bucket, tones } of this.#sliced) slice(geometry, bucket.positions, bucket.cuts, heights, this.#elevation, tones);
   }
 
   /** Maps a raycast hit on this building back to the plan entity it belongs to. */
@@ -247,6 +206,7 @@ export class Building {
   dispose(next?: Building) {
     for(const geometry of this.#ownedGeometry)geometry.dispose();
     this.#ownedGeometry.clear();
+    this.#sliced.length = 0;
     for(const [key,parts] of this.models)if(next?.models.get(key)!==parts)for(const {geometry} of parts)geometry.dispose();
     this.models.clear();
     this.group.removeFromParent();
@@ -262,12 +222,13 @@ export class Building {
  */
 export class BuildingModel {
   readonly root = new Group();
-  readonly #materials = createMaterials();
+  readonly #surfaces = createSurfaces();
   // An item can stand a quarter millimetre in front of a wall it overlaps, less than the depth buffer resolves from afar.
   // The offset keeps the item, and its warning, in front. A slope factor would pull edge-on legs and doors through thin tops.
   readonly #finishes = createFinishes({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
   #plan: Plan | undefined;
   #building: Building | undefined;
+  #heights = FULL;
 
   constructor() {
     this.root.name = "plan";
@@ -280,13 +241,19 @@ export class BuildingModel {
   /** Returns whether the meshes changed. */
   update(plan: Plan): boolean {
     if (plan === this.#plan) return false;
-    const next = new Building(plan, this.#materials, this.#finishes, this.#building);
+    const next = new Building(plan, this.#surfaces, this.#finishes, this.#heights, this.#building);
     const previous = this.#building;
     this.root.add(next.group);
     this.#building = next;
     this.#plan = plan;
     previous?.dispose(next);
     return true;
+  }
+
+  /** Draws the outside walls on each side up to a height, to look into the rooms. Later revisions keep it. */
+  lower(heights: Heights) {
+    this.#heights = heights;
+    this.#building?.lower(heights);
   }
 
   pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
@@ -297,6 +264,6 @@ export class BuildingModel {
     this.#building?.dispose();
     this.#building = undefined;
     this.#plan = undefined;
-    for (const material of [...Object.values(this.#materials), ...Object.values(this.#finishes)]) material.dispose();
+    for (const material of [...Object.values(this.#surfaces), ...Object.values(this.#finishes)]) material.dispose();
   }
 }

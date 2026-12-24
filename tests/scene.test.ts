@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Box3, Group, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
+import { Box3, Group, Material, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
 import type { Box, Opening, Plan } from "../packages/plan/model.ts";
@@ -14,6 +14,11 @@ function load(plan: Plan) {
   const model = new BuildingModel();
   model.update(plan);
   return model;
+}
+
+/** Everything a ray meets, in order. A window has to be free of wall behind its glass, not only in front of it. */
+function through(model: BuildingModel, { origin, direction, far }: { origin: Vector3; direction: Vector3; far: number }) {
+  return new Raycaster(origin, direction, 0, far).intersectObject(model.root, true).map(hit => model.pick(hit));
 }
 
 /** First thing a ray meets, mapped back to the plan, within `far` metres. */
@@ -90,6 +95,7 @@ function faces(mesh: Mesh): Face[] {
 /** Faces fight for depth when they look the same way, overlap by a positive area and lie within `gap` of one plane. */
 function coincide(a: Face, b: Face, gap = EPSILON) {
   if (a.axis < 0 || a.axis !== b.axis || a.sign !== b.sign) return false;
+  if (Math.abs(a.box.min.getComponent(a.axis) - b.box.min.getComponent(b.axis)) >= gap) return false;
   const low = a.box.min.clone().max(b.box.min).toArray(), high = a.box.max.clone().min(b.box.max).toArray();
   return low.every((value, i) => i === a.axis ? Math.abs(high[i] as number - value) < gap : high[i] as number - value > EPSILON);
 }
@@ -114,8 +120,9 @@ describe("scene meshes from the Willow plan", () => {
     assert.deepEqual(bounds.min.toArray().map(v => Math.round(v * 1000)), [-200, -HEIGHTS_MM.slab, -200]);
     assert.deepEqual(bounds.max.toArray().map(v => Math.round(v * 1000)), [11400, HEIGHTS_MM.wall, 7800]);
     assert.equal(model.building?.revision, willowPlan.revision);
-    // Wall bands batch by surface, while each editable furniture object keeps its own identity.
-    assert.deepEqual(model.root.children[0]?.children.slice(-3).map(m => m.name), ["plaster", "cut", "floor"]);
+    // The building batches by surface, while each editable furniture object keeps its own identity.
+    const surfaces = model.root.children[0]?.children.filter(child => child instanceof Mesh).map(mesh => mesh.name);
+    assert.deepEqual(surfaces?.toSorted(), ["boards", "contact", "cut", "door", "glazing", "ground", "handle", "joinery", "plaster", "tile", "trim"]);
     assert.equal(model.root.children[0]?.children.filter(m=>m.userData.kind==='furniture').length,willowPlan.items.length);
   });
 
@@ -152,7 +159,7 @@ describe("scene meshes from the Willow plan", () => {
           assert.ok(material.polygonOffset && material.polygonOffsetFactor <= 0 && material.polygonOffsetUnits < 0, `${name}: furniture is drawn in front`);
         for (const mesh of building.group.children) {
           if (!(mesh instanceof Mesh)) continue;
-          assert.ok(mesh.material instanceof MeshStandardMaterial && !mesh.material.polygonOffset, `${name}: the building keeps its depth`);
+          assert.ok(mesh.material instanceof Material && !mesh.material.polygonOffset, `${name}: the building keeps its depth`);
           for (const face of faces(mesh)) {
             const piece = building.pick({ object: mesh, faceIndex: face.index });
             assert.ok(!seatFaces.some(other => coincide(face, other, 0.0002)), `${name}: shares a plane with ${piece?.kind}:${"xyz"[face.axis]}`);
@@ -208,12 +215,19 @@ describe("scene meshes from the Willow plan", () => {
       const along = middle(willowPlan, cut, opening);
       const { sill } = openingSpan(opening.kind);
       const clear = opening.kind === "window" ? [sill + 20, 1500, HEIGHTS_MM.windowHead - 20] : [20, 1000, 2080];
-      for (const height of clear) {
-        expectHits(model, across(willowPlan, cut, opening, along, height), undefined, `${opening.id} at ${height}`);
-      }
+      // Doors and passages are empty. A window holds its own glass and frame, and no wall.
+      const expectOpen = (rays: ReturnType<typeof across>, label: string) => {
+        if (opening.kind !== "window") return expectHits(model, rays, undefined, label);
+        for (const ray of rays) {
+          const met = through(model, ray);
+          assert.ok(met.length > 0, `${label}: glazed`);
+          assert.ok(met.every(piece => piece?.id === opening.id && (piece.kind === "glass" || piece.kind === "frame")), `${label}: ${JSON.stringify(met)}`);
+        }
+      };
+      for (const height of clear) expectOpen(across(willowPlan, cut, opening, along, height), `${opening.id} at ${height}`);
       // Near each jamb, still inside the clear span.
       for (const edge of [along - opening.width / 2 + 20, along + opening.width / 2 - 20]) {
-        expectHits(model, across(willowPlan, cut, opening, edge, opening.kind === "window" ? 1500 : 1000), undefined, `${opening.id} jamb`);
+        expectOpen(across(willowPlan, cut, opening, edge, opening.kind === "window" ? 1500 : 1000), `${opening.id} jamb`);
       }
     }
   });
@@ -224,11 +238,11 @@ describe("scene meshes from the Willow plan", () => {
       assert.ok(cut);
       const along = middle(willowPlan, cut, opening);
       const { sill, head } = openingSpan(opening.kind);
-      for (const height of [head + 20, (head + HEIGHTS_MM.wall) / 2, HEIGHTS_MM.wall - 20]) {
+      for (const height of [head + 60, (head + HEIGHTS_MM.wall) / 2, HEIGHTS_MM.wall - 20]) {
         expectHits(model, across(willowPlan, cut, opening, along, height), { kind: "lintel", id: opening.id }, `${opening.id} lintel ${height}`);
       }
       if (opening.kind === "window") {
-        for (const height of [20, sill / 2, sill - 20]) {
+        for (const height of [100, sill / 2, sill - 20]) {
           expectHits(model, across(willowPlan, cut, opening, along, height), { kind: "sill", id: opening.id }, `${opening.id} sill ${height}`);
         }
       }
@@ -242,7 +256,8 @@ describe("scene meshes from the Willow plan", () => {
       const along = middle(willowPlan, cut, opening);
       const wall = hostOf(willowPlan, opening);
       const horizontal = wall.start.y === wall.end.y;
-      for (const beside of [along - opening.width / 2 - 30, along + opening.width / 2 + 30]) {
+      // Casing covers the first 55 mm beside a door or passage.
+      for (const beside of [along - opening.width / 2 - 80, along + opening.width / 2 + 80]) {
         const point = horizontal ? { x: beside, y: cut[1] + cut[3] / 2 } : { x: cut[0] + cut[2] / 2, y: beside };
         const owner = [...view.solids].find(([, boxes]) =>
           boxes.some(([x, y, w, d]) => point.x > x && point.x < x + w && point.y > y && point.y < y + d))?.[0];
@@ -264,8 +279,13 @@ describe("scene meshes from the Willow plan", () => {
       assert.equal(down?.id, opening.id);
       assert.ok(Math.abs((down?.point.y ?? NaN) - mm(sill)) < EPSILON);
       const up = probe(model, center(from), new Vector3(0, 1, 0));
-      assert.deepEqual([up?.kind, up?.id], ["lintel", opening.id]);
-      assert.ok(Math.abs((up?.point.y ?? NaN) - mm(head)) < EPSILON);
+      // Doors and passages are lined 15 mm thick, right up against the lintel.
+      const lined = opening.kind === "window" ? 0 : 15;
+      assert.deepEqual([up?.kind, up?.id], [lined ? "frame" : "lintel", opening.id]);
+      assert.ok(Math.abs((up?.point.y ?? NaN) - mm(head - lined)) < EPSILON);
+      const lintel = probe(model, center(head - 5), new Vector3(0, 1, 0));
+      assert.deepEqual([lintel?.kind, lintel?.id], ["lintel", opening.id]);
+      assert.ok(Math.abs((lintel?.point.y ?? NaN) - mm(head)) < EPSILON);
       const above = probe(model, center(HEIGHTS_MM.wall + 1000), new Vector3(0, -1, 0));
       assert.deepEqual([above?.kind, above?.id], ["lintel", opening.id]);
       assert.ok(Math.abs((above?.point.y ?? NaN) - mm(HEIGHTS_MM.wall)) < EPSILON);
@@ -312,7 +332,7 @@ describe("scene updates follow plan edits", () => {
 
   test("deleting and recreating a window closes and reopens its sightline", () => {
     const model = load(willowPlan);
-    expectHits(model, northWindow(willowPlan, 1500), undefined, "before delete");
+    expectHits(model, northWindow(willowPlan, 1500), { kind: "glass", id: "north-3" }, "before delete");
     const closed = applyEdit(willowPlan, { type: "deleteOpening", id: "north-3" }, 0);
     assert.equal(model.update(closed), true);
     assert.equal(model.building?.revision, 1);
@@ -321,7 +341,7 @@ describe("scene updates follow plan edits", () => {
     assert.ok(original);
     const reopened = applyEdit(closed, { type: "createOpening", opening: original }, 1);
     model.update(reopened);
-    expectHits(model, northWindow(reopened, 1500), undefined, "after recreate");
+    expectHits(model, northWindow(reopened, 1500), { kind: "glass", id: "north-3" }, "after recreate");
     expectHits(model, northWindow(reopened, 450), { kind: "sill", id: "north-3" }, "recreated sill");
   });
 
@@ -344,7 +364,7 @@ describe("scene updates follow plan edits", () => {
     assert.throws(() => model.update(broken), /Missing host for stray/);
     assert.equal(model.building, before);
     assert.equal(model.root.children.length, 1);
-    expectHits(model, northWindow(willowPlan, 1500), undefined, "after rejected update");
+    expectHits(model, northWindow(willowPlan, 1500), { kind: "glass", id: "north-3" }, "after rejected update");
   });
 
   test("replacing a revision disposes what it no longer draws, once, and detaches its group", () => {
@@ -364,7 +384,7 @@ describe("scene updates follow plan edits", () => {
     const walls = old.group.children.filter(child => child instanceof Mesh).map(mesh => mesh.geometry as BufferGeometry);
     const materials = [...disposed.keys()].filter(resource => "isMaterial" in resource);
     const [staleFurniture] = itemMeshes(model, "item-0"), sofa = geometry("item-8"), table = geometry("item-7");
-    assert.ok(staleFurniture && walls.length === 3 && materials.length > 3);
+    assert.ok(staleFurniture && walls.length === 11 && materials.length > 3);
 
     model.update(applyEdit(willowPlan, { type: "moveWall", id: "partition", delta: 100 }, 0));
     track();
