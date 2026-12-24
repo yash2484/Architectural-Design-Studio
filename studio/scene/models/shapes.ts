@@ -178,7 +178,7 @@ export class Sculptor {
       const s = Math.sqrt(sx * sx + sz * sz), width = Math.sqrt(p.sx * p.sx + p.sz * p.sz), up = [nx / n, ny / n, nz / n] as const;
       return [-1, 0, 1].map(k => {
         const [ex, ey, ez] = [up[0] - k * fold * sx / s, up[1], up[2] - k * fold * sz / s], e = Math.sqrt(ex * ex + ey * ey + ez * ez);
-        return { x: p.x + k * p.sx, y: p.y + Math.abs(k) * width * fold, z: p.z + k * p.sz, n: [ex / e, ey / e, ez / e] as const };
+        return { x: p.x + k * p.sx, y: p.y + Math.abs(k) * Math.min(width, 200) * fold, z: p.z + k * p.sz, n: [ex / e, ey / e, ez / e] as const };
       });
     });
     const buffer = this.#buffer(finish), { positions, normals, indices } = buffer, { swap, across, flip } = this.#facing();

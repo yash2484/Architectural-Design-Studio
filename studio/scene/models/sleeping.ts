@@ -35,7 +35,7 @@ export function nightstand(m: Sculptor, w: number, d: number) {
 }
 
 export function wardrobe(m: Sculptor, w: number, d: number) {
-  const grip = min(24, d * 0.08), face = d / 2 - grip, depth = face + d / 2, high = 2100, n = count(w, 500, 14);
+  const grip = min(24, d * 0.08), face = d / 2 - grip, depth = face + d / 2, high = 2120, n = count(w, 500, 14);
   m.block("walnut", { y: GAP, z: -d / 2 + (depth - 50) / 2, w: w - 20, h: 70, d: depth - 50 });
   m.block("oak", { y: 70, z: -d / 2 + (depth - 16) / 2, w: w - 4, h: high - 98, d: depth - 16 });
   m.block("oak", { y: high - 30, w, h: 30, d }, { corner: 6, edge: 5 });
@@ -45,7 +45,7 @@ export function wardrobe(m: Sculptor, w: number, d: number) {
 }
 
 export function chestOfDrawers(m: Sculptor, w: number, d: number) {
-  const face = d / 2 - 16, depth = face + d / 2 - 14, n = count(w, 500, 8), r = min(w, d) * 0.2;
+  const face = d / 2 - 16, depth = face + d / 2 - 14, n = count(w, 500, 8), r = min(130, min(w, d) * 0.2);
   for (const x of ENDS) for (const z of ENDS) m.post("walnut", x * (w / 2 - 50), z * (d / 2 - 56), GAP, 130, 44, 28);
   m.block("oak", { y: 120, z: -d / 2 + depth / 2, w: w - 12, h: 672, d: depth });
   m.block("oak", { y: 790, w, h: 28, d }, { corner: 14, edge: 7, round: 2 });

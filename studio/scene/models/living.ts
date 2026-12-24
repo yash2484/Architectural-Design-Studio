@@ -51,7 +51,7 @@ export function sideTable(m: Sculptor, w: number, d: number) {
 }
 
 export function tvUnit(m: Sculptor, w: number, d: number) {
-  const face = d / 2 - 14, depth = face + d / 2 - 14, n = count(w, 600, 12), wide = min(1700, w * 0.66), z = -d * 0.14, top = 460;
+  const face = d / 2 - 14, depth = face + d / 2 - 14, n = count(w, 600, 12), wide = min(1500, w * 0.66), z = -d * 0.14, top = 460;
   legs(m, w, d, min(60, d * 0.2), 130, min(46, d * 0.14), min(30, d * 0.1));
   m.block("oak", { y: 120, z: -d / 2 + depth / 2, w: w - 8, h: top - 142, d: depth });
   m.block("oak", { y: top - 26, w, h: 26, d }, { corner: 8, edge: 6 });
@@ -68,7 +68,7 @@ export function bookshelf(m: Sculptor, w: number, d: number) {
   m.block("oak", { y: 40, z: -d / 2 + 8, w: w - 10, h: high - 50, d: 12 });
   for (let k = 0; k <= rows; k++) m.block("oak", { y: 60 + step * k, z: 2, w: w - 10, h: board, d: d - 10 });
   // Uneven rows of books, thicker on a long shelf so their number stays small.
-  const room = each - board - 20, finishes = ["sage", "sheet", "clay"] as const, deep = min(230, d - 50), books = max(4, min(12, Math.floor(110 / (bays * rows))));
+  const room = each - board - 20, finishes = ["sage", "sheet", "clay"] as const, deep = min(190, d - 50), books = max(4, min(12, Math.floor(110 / (bays * rows))));
   let seed = 7;
   const next = () => { seed = (seed * 137 + 61) % 1009; return seed / 1009; };
   for (let bay = 0; bay < bays; bay++) for (let k = 0; k < rows; k++) {
@@ -76,7 +76,9 @@ export function bookshelf(m: Sculptor, w: number, d: number) {
     for (let i = 0, x = left; i < books; i++) {
       const thick = fill / books * (0.7 + 0.6 * next()), tall = (step - board) * (0.6 + 0.3 * next());
       if (x + thick > left + fill + 1) break;
-      m.block(finishes[Math.floor(next() * 3)] ?? "sage", { x: x + thick / 2, y: 60 + board + step * k - 1, z: d / 2 - 28 - deep / 2 - 20 * next(), w: thick - min(4, thick * 0.1), h: tall, d: deep - 20 });
+      // Plan positions fall on half millimetres. Books stay between them, so none lines up with a wall or window.
+      const from = Math.round(x) + 0.25, to = Math.round(x + thick - min(4, thick * 0.1)) - 0.25;
+      m.block(finishes[Math.floor(next() * 3)] ?? "sage", { x: (from + to) / 2, y: 60 + board + step * k - 1, z: d / 2 - 28 - deep / 2 - Math.round(20 * next()), w: to - from, h: tall, d: deep - 20 });
       x += thick;
     }
   }
@@ -84,20 +86,23 @@ export function bookshelf(m: Sculptor, w: number, d: number) {
 
 /** A narrow hall table with a bowl, books and a small plant. */
 export function console(m: Sculptor, w: number, d: number) {
-  const r = min(d * 0.29, w * 0.12), size = min(38, d * 0.14), wide = 2.9 * r;
+  const r = min(120, d * 0.29, w * 0.12), size = min(38, d * 0.14), wide = 2.9 * r;
   m.block("oak", { y: 752, w, h: 28, d }, { corner: 10, edge: 6 });
   m.block("oak", { y: 660, w: w - 50, h: 93, d: d - 50 });
   for (const x of spread(w / 2 - 40, 2600)) for (const z of ENDS) m.post("walnut", x, z * (d / 2 - 40), GAP, 753, size, size * 0.65);
   m.block("walnut", { y: 180, w: w - 90, h: 18, d: d - 90 }, { corner: 6 });
   dish(m, -w * 0.3, 0, 779, r, r * 0.6);
   for (const i of [0, 1]) m.block("sage", { x: w * 0.02 + i * 6, y: 779 + i * 28, w: min(240, w * 0.24) - i * 24, h: 27, d: min(170, d * 0.52) - i * 14 }, { corner: 4 });
-  pot(m, w * 0.34, 0, 779, wide * 0.44, wide * 0.44, wide * 0.4);
-  foliage(m, w * 0.34, 779 + wide * 0.34, 0, wide, wide, wide * 0.75, false);
+  pot(m, w * 0.32, 0, 779, wide * 0.44, wide * 0.44, wide * 0.4);
+  foliage(m, w * 0.32, 779 + wide * 0.34, 0, wide, wide, wide * 0.75, false);
 }
 
 export function bench(m: Sculptor, w: number, d: number) {
   const boards = count(d, 113, 5), each = d / boards, soft = min(w, d);
-  for (let i = 0; i < boards; i++) m.block("oak", { y: 418, z: (i - (boards - 1) / 2) * each, w, h: 30, d: each - (i && i < boards - 1 ? 10 : 5) + (boards === 1 ? 5 : 0) }, { corner: 6, edge: 5 });
+  for (let i = 0; i < boards; i++) {
+    const back = i * each + (i ? 5 : 0), front = (i + 1) * each - (i < boards - 1 ? 5 : 0);
+    m.block("oak", { y: 418, z: (back + front - d) / 2, w, h: 30, d: front - back }, { corner: 6, edge: 5 });
+  }
   legs(m, w, d, min(70, soft * 0.24), 420, min(48, soft * 0.16), min(34, soft * 0.12));
   for (const x of spread(w / 2 - min(70, soft * 0.24), 2600)) m.block("walnut", { x, y: 360, w: 28, h: 59, d: d - 2 * min(70, soft * 0.24) });
   m.block("sage", { x: -w * 0.24, y: 440, w: w * 0.4, h: 85, d: d * 0.76 }, { corner: soft * 0.17, edge: 34, under: 20, crown: 14, round: 3, bevel: 3 });
@@ -137,7 +142,7 @@ export function floorLamp(m: Sculptor, w: number, d: number) {
 }
 
 export function plant(m: Sculptor, w: number, d: number) {
-  const small = min(w, d), high = max(300, min(1450, small * 1.75)), size = min(420, small * 0.5), tall = min(360, small * 0.5);
+  const small = min(w, d), high = max(300, min(1200, small * 1.75)), size = min(420, small * 0.5), tall = min(360, small * 0.5);
   pot(m, 0, 0, GAP, size, size, tall);
   foliage(m, 0, tall * 0.86, 0, w, d, high - tall * 0.86, true);
 }

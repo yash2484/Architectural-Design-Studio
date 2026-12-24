@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {furniture,willowPlan as source} from '../fixtures/willow.ts';
+import {earlierWillow,furniture,willowPlan as source} from '../fixtures/willow.ts';
 import {analyze,applyEdit,previewProposal} from '../packages/plan/engine.ts';
-import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
+import {FURNITURE_KINDS,furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
+import {FURNITURE_GROUPS} from '../studio/furnishings/catalog.ts';
 import {furnitureCatalog} from '../studio/furnishings.ts';
 import {draw} from '../studio/plan/drawing.ts';
 import {begin,record,restore,travel} from '../packages/document/history.ts';
@@ -37,13 +38,17 @@ test('a window hole acts as wall for fit but doors and passages remain open',()=
 
 test('furniture catalog keeps typed kinds and measurable whole-millimetre footprints',()=>{
   const catalog=furnitureCatalog();
-  assert.deepEqual(catalog.map(item=>item.kind),['bed','dining-table','sofa','bathtub','desk']);
+  assert.equal(catalog.length,31);
+  assert.deepEqual([...new Set(catalog.map(item=>item.kind))].toSorted(),[...FURNITURE_KINDS].toSorted(),'every kind can be placed');
+  assert.deepEqual([...new Set(catalog.map(item=>item.group))],[...FURNITURE_GROUPS],'entries come in the order of the groups');
+  for(const key of ['id','name'] as const)assert.equal(new Set(catalog.map(item=>item[key])).size,catalog.length,`${key} is unique`);
+  for(const {name,words} of catalog)assert.ok(words.length>1&&words.every(word=>/^[a-z]+$/.test(word)&&!name.toLowerCase().split(' ').includes(word)),`${name}: ${words}`);
   for(const item of catalog)assert.ok(item.width>0&&item.height>0&&Number.isSafeInteger(item.width)&&Number.isSafeInteger(item.height)&&item.symbol.includes('<'));
 });
 
 test('legacy Willow fixtures identify editable furniture symbols without changing their footprints',()=>{
-  assert.deepEqual(source.items.map(item=>item.kind),['bed','bed','bathtub','vanity','counter','counter','island','dining-table','sofa','coffee-table']);
-  assert.deepEqual(source.items.map(item=>item.footprint),furniture);
+  assert.deepEqual(earlierWillow.items.map(item=>item.kind),['bed','bed','bathtub','vanity','counter','counter','island','dining-table','sofa','coffee-table']);
+  assert.deepEqual(earlierWillow.items.map(item=>item.footprint),furniture);
 });
 
 test('place, move, rotate, undo and restore preserve furniture identity and footprint',()=>{

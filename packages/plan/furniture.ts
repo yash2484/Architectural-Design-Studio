@@ -12,17 +12,18 @@ const FIT:Readonly<Record<FurnitureKind,Fit>>={
   bathtub:{},shower:{},toilet:{},vanity:{},
   desk:{room:true},'office-chair':{tucks:true},
 };
+export const FURNITURE_KINDS=Object.keys(FIT) as readonly FurnitureKind[];
 export const isFurnitureKind=(kind:unknown):kind is FurnitureKind=>typeof kind==='string'&&Object.hasOwn(FIT,kind);
 
 // The ten editable Willow pieces were first saved without a kind, then with both counters as plain `counter`.
-const EARLIER:Readonly<Record<string,FurnitureKind>>={'item-0':'bed','item-1':'bed','item-2':'bathtub','item-3':'vanity',
-  'item-4':'sink-counter','item-5':'hob-counter','item-6':'island','item-7':'dining-table','item-8':'sofa','item-9':'coffee-table'};
+const EARLIER:ReadonlyMap<string,FurnitureKind>=new Map([['item-0','bed'],['item-1','bed'],['item-2','bathtub'],['item-3','vanity'],
+  ['item-4','sink-counter'],['item-5','hob-counter'],['item-6','island'],['item-7','dining-table'],['item-8','sofa'],['item-9','coffee-table']]);
 /** An earlier Willow counter, whose sink or hob is part of the fixed illustrations. */
 export const isEarlierCounter=({id,kind}:Item)=>(id==='item-4'||id==='item-5')&&(kind===undefined||kind==='counter');
 
 /** What an item is, including items saved before every kind had a name. */
 export function furnitureKind(item:Item):FurnitureKind|undefined{
-  return item.kind===undefined||isEarlierCounter(item)?EARLIER[item.id]??item.kind:item.kind;
+  return item.kind===undefined||isEarlierCounter(item)?EARLIER.get(item.id)??item.kind:item.kind;
 }
 
 /** The kind, footprint and direction to build. Earlier counters always faced right with a sink and up with a hob. */

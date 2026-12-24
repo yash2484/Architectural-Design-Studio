@@ -15,7 +15,7 @@ export function counter(m: Sculptor, w: number, d: number, fitted?: "hob" | "sin
   const lip = min(30, d * 0.08), face = d / 2 - lip, depth = face + d / 2;
   m.block("walnut", { y: GAP, z: -d / 2 + (depth - 60) / 2, w: w - 8, h: PLINTH, d: depth - 60 });
   const hole = { x: -w * 0.035, z: 0, w: min(540, w * 0.6), d: min(410, d * 0.68), rx: 50, rz: 50, depth: 30 };
-  const sink = fitted === "sink" && w >= 700, hob = fitted === "hob" && w >= 700;
+  const sink = fitted === "sink" && w >= 560, hob = fitted === "hob" && w >= 560;
   m.block("sage", { y: PLINTH, z: -d / 2 + (depth - 18) / 2, w, h: WORKTOP - 30 - PLINTH, d: depth - 18 },
     sink ? { round: 3, hole: { ...hole, depth: 200 } } : {});
   m.block("stone", { y: WORKTOP - 30, w, h: 30, d }, { corner: 8, edge: 5, round: 3, ...(sink ? { hole } : {}) });
@@ -23,9 +23,10 @@ export function counter(m: Sculptor, w: number, d: number, fitted?: "hob" | "sin
     m.bowl("steel", { ...hole, y: WORKTOP - 8 }, 170, 8, 3);
     tap(m, hole.x, -d / 2 + min(48, d * 0.08), WORKTOP - 1, 250, min(170, d * 0.28), min(48, d * 0.08));
   }
-  const cooker = min(600, w * 0.6), cold = sink && w >= 1500;
+  // A single 600 mm unit is all oven.
+  const unit = w < 700, cooker = unit ? w : min(600, w * 0.6), cold = sink && w >= 1500;
   if (hob) {
-    const x = -w * 0.103, plate = { w: min(760, w * 0.74), d: min(504, d * 0.84) };
+    const x = unit ? 0 : -w * 0.103, plate = { w: min(760, w * 0.74), d: min(504, d * 0.84) };
     m.block("steel", { x, y: WORKTOP - 1, ...plate, h: 9 }, { corner: 28, edge: 3, round: 2 });
     for (const [side, z, r] of [[1, -1, 92], [-1, -1, 74], [1, 1, 74], [-1, 1, 92]] as const) {
       const size = 2 * min(r, plate.d * 0.2);
