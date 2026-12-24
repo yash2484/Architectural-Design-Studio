@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { willowPlan } from "../fixtures/willow.ts";
 import { activate, backup, begin, fork, importCopy, type Project, record, restore, travel } from "../packages/document/history.ts";
 import { analyze, applyEdit, applyProposal, type Edit } from "../packages/plan/engine.ts";
-import { FINISHES, floorFinish, ITEM_USES, itemFinishNames, presentFinishes, wallFinish } from "../packages/plan/finishes.ts";
+import { FINISHES, type FinishUse, floorFinish, ITEM_USES, itemFinishNames, presentFinishes, wallFinish } from "../packages/plan/finishes.ts";
 import { FURNITURE_KINDS } from "../packages/plan/furniture.ts";
 import type { Item, Plan } from "../packages/plan/model.ts";
 import { furnitureArtDefinitions } from "../studio/furnishings.ts";
@@ -55,6 +55,8 @@ describe("finishes in the plan", () => {
     refuse(() => finish(willowPlan, "hall", "walls", "constructor"), /unknown wall finish/);
     refuse(() => finish(willowPlan, "hall", "fabric", "linen"), /A room has no fabric finish/);
     refuse(() => finish(willowPlan, "item-8", "floor", "carpet"), /Furniture has no floor finish/);
+    // Another field of an item is no finish, also when its value would be valid there.
+    refuse(() => finish(willowPlan, "item-8", "kind" as FinishUse, "bed"), /Furniture has no kind finish/);
     refuse(() => finish(willowPlan, "item-8", "worktop", "oak"), /sofa has no worktop/);
     refuse(() => finish(willowPlan, "item-8", "fabric", "tweed"), /unknown fabric finish: “tweed”/);
     refuse(() => finish(willowPlan, "item-0", "wood", "sage"), /unknown wood finish/);

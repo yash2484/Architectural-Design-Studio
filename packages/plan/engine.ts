@@ -2,7 +2,7 @@ import { wallBands } from "./bands.ts";
 import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, onRun, overlapArea } from "./geometry.ts";
 import type { Item, Opening, Plan, Point, Room, Wall } from "./model.ts";
 import {furnitureBounds,isFurnitureKind,resizeFurniture,rotateFurniture} from './furniture.ts';
-import { checkItemFinishes, checkRoomFinishes, type FinishUse } from "./finishes.ts";
+import { checkItemFinishes, checkRoomFinishes, type FinishUse, ITEM_USES, type ItemUse } from "./finishes.ts";
 import { deriveTopology, type TopologySegment } from "./topology.ts";
 
 export type Edit =
@@ -232,7 +232,7 @@ function editPlan(plan:Plan, edit:Edit):Plan {
         return {...plan,rooms:plan.rooms.map(candidate=>candidate===room?{...room,[use]:name}:candidate)};
       }
       const item=furnitureItem(plan,id);
-      if(use==='floor'||use==='walls')throw new Error(`Furniture has no ${use} finish.`);
+      if(!ITEM_USES.includes(use as ItemUse))throw new Error(`Furniture has no ${use} finish.`);
       return {...plan,items:plan.items.map(candidate=>candidate===item?{...item,[use]:name}:candidate)};
     }
     case "unassignRoom": return {...plan,rooms:remove(plan.rooms,edit.id)};

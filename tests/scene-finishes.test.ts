@@ -49,6 +49,25 @@ describe("wall finishes", () => {
     }
   });
 
+  test("a step in the facade and a wall end past a corner stay white outside", () => {
+    // The facade gets thinner halfway, and the south wall runs 50 mm past the outside of the east wall.
+    const walls: Wall[] = [wall("a", 0, 0, 3000, 0, 200), wall("b", 3000, 0, 6000, 0, 100), wall("e", 6000, 0, 6000, 4000, 200), wall("s", 6150, 4000, 0, 4000, 200), wall("w", 0, 4000, 0, 0, 200)];
+    const turned = walls.map(({ start, end, ...rest }) => ({ ...rest, start: { x: start.y, y: start.x }, end: { x: end.y, y: end.x } }));
+    for (const upright of [false, true]) {
+      const plan: Plan = { revision: 0, level: { id: "l", elevation: 0 }, items: [], openings: [], walls: upright ? turned : walls, rooms: [{ id: "one", name: "One", anchor: { x: 2000, y: 2000 } }] };
+      const step = load(paint(plan, { one: "clay" })), see = (x: number, z: number, way: "back" | "on") =>
+        look(step, upright ? [z, 1200, x] : [x, 1200, z], way === "back" ? (upright ? NORTH : WEST) : (upright ? EAST : SOUTH));
+      assert.deepEqual([-95, -55].map(z => see(3500, z, "back")), ["plaster wall", "plaster wall"], `the step outside, turned: ${upright}`);
+      assert.deepEqual([55, 95].map(z => see(3500, z, "back")), ["wall-clay wall", "wall-clay wall"], `the step inside, turned: ${upright}`);
+      assert.deepEqual([6105, 6145].map(x => see(x, 3000, "on")), ["plaster wall", "plaster wall"], `the wall end, turned: ${upright}`);
+      for (const heights of [FULL, LOW] as Heights[]) {
+        step.lower(heights);
+        assert.deepEqual(fighting(triangles(built(step))), [], `${heights}, turned: ${upright}`);
+      }
+      step.dispose();
+    }
+  });
+
   test("strips above and below openings, and the sides of a window recess, follow their room", () => {
     // Above the door between bedroom 1 and the hall.
     assert.equal(look(model, [3000, 2400, 3000], SOUTH), "wall-sage lintel");

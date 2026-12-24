@@ -83,17 +83,29 @@ export class Edges {
   /**
    * Splits an upright face of a wall box that runs along an axis by the room that looks at it. Nothing does where the face is outside.
    * A part against another wall is hidden, but its colour can glint through the seam, so it follows the rooms beside it.
+   * What sticks out past that wall is outside again.
    * Between the two halves of a wall, that is the room on the other side of this half.
    */
   seen(box: Box, along: boolean, [horizontal, into]: Upright): Stretch<number | undefined>[] {
     const [x, y, w, d] = box, end = horizontal ? x + w : y + d, found: Stretch<number | undefined>[] = [];
     const exposed = this.along(box, horizontal, into).sort((a, b) => a.lo - b.lo);
-    const gap = (lo: number, hi: number, before: number | undefined, after: number | undefined) => {
+    const hidden = (lo: number, hi: number, before: number | undefined, after: number | undefined) => {
       const middle = (lo + hi) / 2;
-      if (!this.#met(box, horizontal, into, middle)) found.push({ lo, hi, finish: undefined });
-      else if (horizontal === along && this.#halved(box, along, into)) found.push({ lo, hi, finish: before ?? after ?? this.along(box, horizontal, -into as 1 | -1)[0]?.edge.face });
-      else if (before === undefined && after === undefined) found.push(...this.across(box, !horizontal, into > 0 ? -1 : 0, middle));
+      if (horizontal === along && this.#halved(box, along, into)) found.push({ lo, hi, finish: before ?? after ?? this.along(box, horizontal, -into as 1 | -1)[0]?.edge.face });
+      else if (before === undefined && after === undefined) found.push(...this.across(box, !horizontal, into > 0 ? -1 : 0, middle)
+        .filter(part => part.hi > lo && part.lo < hi).map(part => ({ ...part, lo: Math.max(part.lo, lo), hi: Math.min(part.hi, hi) })));
       else found.push({ lo, hi: middle, finish: before ?? after }, { lo: middle, hi, finish: after ?? before });
+    };
+    const gap = (lo: number, hi: number, before: number | undefined, after: number | undefined) => {
+      let from = lo;
+      for (const [start, stop] of this.#met(box, horizontal, into)) {
+        const first = Math.max(from, start), last = Math.min(hi, stop);
+        if (last <= first) continue;
+        if (first > from) found.push({ lo: from, hi: first, finish: undefined });
+        hidden(first, last, before, after);
+        from = last;
+      }
+      if (from < hi) found.push({ lo: from, hi, finish: undefined });
     };
     let at = horizontal ? x : y;
     exposed.forEach(({ lo, hi, edge }, i) => {
@@ -140,10 +152,15 @@ export class Edges {
     return this.#touching(box, along, into).some(other => this.#level.has(other) === along);
   }
 
-  /** Whether another wall stands against the side `into` of a wall box at a point along it. */
-  #met(box: Box, horizontal: boolean, into: 1 | -1, along: number): boolean {
-    return this.#touching(box, horizontal, into).some(([u, v, across, down]) =>
-      horizontal ? u < along && u + across > along : v < along && v + down > along);
+  /** The stretches of the side `into` of a wall box that other walls stand against, in order and without overlaps. */
+  #met(box: Box, horizontal: boolean, into: 1 | -1): [lo: number, hi: number][] {
+    const met: [number, number][] = [];
+    for (const [u, v, across, down] of this.#touching(box, horizontal, into).sort((a, b) => horizontal ? a[0] - b[0] : a[1] - b[1])) {
+      const [lo, hi] = horizontal ? [u, u + across] : [v, v + down], last = met.at(-1);
+      if (last && lo <= last[1]) last[1] = Math.max(last[1], hi);
+      else met.push([lo, hi]);
+    }
+    return met;
   }
 
   /**
