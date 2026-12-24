@@ -15,6 +15,7 @@ export const C = {
   clayT: "#dbbca7", carpet: "#efeee9", carpetT: "#e2e0d8", pot: "#eadacb", water: "#e8eeec",
   shade: "#f8f4ea", metal: "#e8e7e2", screen: "#5b605f",
 } as const;
+const CHARCOAL = "#a2a8aa", CHARCOAL_T = "#8d9496", BLUE = "#d0dce7", BLUE_T = "#b3c5d6";
 const LEAVES = ["#b8c6af", "#a7b89f", "#c8d3bf"] as const;
 export const SAGE = "url(#art-weave-sage)";
 export const CLAY = "url(#art-weave-clay)";
@@ -70,28 +71,44 @@ export function defs(): string {
   const boards = joints.map(([a, b], i) => d`M0 ${i * 180}H2400M${a} ${i * 180}v180M${b} ${i * 180}v180`);
   const figure = joints.map((_, i) =>
     d`M40 ${i * 180 + 58}c400-12 800 10 1160 0s720-10 1160 6M90 ${i * 180 + 124}c500 12 900-10 1400 2`);
+  const floorboards = (id: string, wood: string, grain: string, seam: string) => pat(id, 2400, 900, rect(0, 0, 2400, 900, 0, { fill: wood }) +
+    lines(figure.join(""), grain, 6) + lines(boards.join(""), seam, 7));
+  const tiles = (id: string, light: string, cool: string, grout: string) => pat(id, 600, 600, rect(0, 0, 600, 600, 0, { fill: light }) + rect(300, 0, 300, 300, 0, { fill: cool }) +
+    rect(0, 300, 300, 300, 0, { fill: cool }) + lines("M0 0H600M0 300H600M0 0V600M300 0V600", grout, 8));
+  const grain = (id: string, wood: string, line: string) => pat(id, 760, 150, rect(0, 0, 760, 150, 0, { fill: wood }) +
+    lines("M0 22c190-9 390 9 760 0M0 62c250 11 510-11 760 0M0 99c210-7 530 9 760 0M0 132c300 8 460-8 760 0", line, 6));
+  const veined = (id: string, stone: string, vein: string) => pat(id, 1400, 1400, rect(0, 0, 1400, 1400, 0, { fill: stone }) + lines(
+    "M-100 300C300 180 600 520 1000 380S1400 260 1500 330M200 1500C380 1100 700 1000 1100 900S1300 760 1500 700M600-100C700 200 900 300 1500 520", vein, 7));
+  const twill = (id: string, cloth: string, thread: string) => pat(id, 44, 44, rect(0, 0, 44, 44, 0, { fill: cloth }) + lines("M-4 22H48", thread, 6),
+    { patternTransform: "rotate(38)" });
+  const standing = (id: string) => `<pattern id="art-grain-v${id}" href="#art-grain${id}" patternTransform="rotate(90)"/>`;
+  // Short loops of yarn at many angles, without the joints of the office carpet tiles.
+  const pile = Array.from({ length: 150 }, (_, i) => {
+    const a = rnd(i + 200) * Math.PI, x = rnd(i + 400) * 760 + 20, y = rnd(i + 600) * 760 + 20;
+    return d`M${x} ${y}l${Math.cos(a) * 26} ${Math.sin(a) * 26}`;
+  });
   let tufts = "";
   for (let k = 21; k < 500; k += 42) tufts += `M10 ${k}H490M510 ${500 + k}H990M${500 + k} 10V490M${k} 510V990`;
   return `<defs>${[
-    pat("oak", 2400, 900, rect(0, 0, 2400, 900, 0, { fill: C.oak }) + lines(figure.join(""), C.figure, 6) +
-      lines(boards.join(""), C.seam, 7)),
-    pat("tile", 600, 600, rect(0, 0, 600, 600, 0, { fill: C.tile }) + rect(300, 0, 300, 300, 0, { fill: C.tile2 }) +
-      rect(0, 300, 300, 300, 0, { fill: C.tile2 }) + lines("M0 0H600M0 300H600M0 0V600M300 0V600", C.grout, 8)),
+    floorboards("oak", C.oak, C.figure, C.seam), floorboards("walnut-boards", "#ccb39d", "#c1a58c", "#a4866d"),
+    tiles("tile", C.tile, C.tile2, C.grout), tiles("dark-tile", "#a5adae", "#9da5a7", "#c3c9c8"),
+    pat("floor-stone", 2800, 2800, rect(0, 0, 2800, 2800, 0, { fill: "#dfdbd1" }) + lines(
+      "M-100 500C500 300 900 900 1500 700S2300 300 2900 500M300 2900C500 2300 1100 2100 1500 1700S2300 1500 2900 1300M-100 1700C300 1600 500 1300 900 1250M1700 2900C1800 2600 2200 2500 2400 2100", "#cdc8bb", 11) +
+      lines("M1500 700C1700 1000 1600 1300 1500 1700M900 1250C1100 1200 1200 1000 1180 780M2300 1500C2450 1800 2380 1900 2400 2100", "#d3cec2", 7)),
+    pat("floor-carpet", 800, 800, rect(0, 0, 800, 800, 0, { fill: "#ddd2c9" }) + lines(pile.filter((_, i) => i % 2).join(""), "#cfc1b6", 10) +
+      lines(pile.filter((_, i) => i % 2 === 0).join(""), "#e8dfd8", 10)),
     pat("carpet", 1000, 1000, rect(0, 0, 1000, 1000, 0, { fill: C.carpet }) + lines(tufts, C.carpetT, 9) +
       lines("M0 0H1000M0 500H1000M0 0V1000M500 0V1000", C.seam, 6)),
-    pat("grain", 760, 150, rect(0, 0, 760, 150, 0, { fill: C.wood }) +
-      lines("M0 22c190-9 390 9 760 0M0 62c250 11 510-11 760 0M0 99c210-7 530 9 760 0M0 132c300 8 460-8 760 0",
-        C.woodGrain, 6)),
-    '<pattern id="art-grain-v" href="#art-grain" patternTransform="rotate(90)"/>',
-    pat("stone", 1400, 1400, rect(0, 0, 1400, 1400, 0, { fill: C.stone }) + lines(
-      "M-100 300C300 180 600 520 1000 380S1400 260 1500 330M200 1500C380 1100 700 1000 1100 900S1300 760 1500 700M600-100C700 200 900 300 1500 520",
-      C.vein, 7)),
-    pat("linen", 44, 44, rect(0, 0, 44, 44, 0, { fill: C.linen }) + lines("M-4 22H48", C.linenT, 6),
-      { patternTransform: "rotate(38)" }),
+    grain("grain", C.wood, C.woodGrain), grain("grain-walnut", "#c7a78c", "#b39073"), grain("grain-white", "#fbfaf7", "#e9e6df"), grain("grain-black", "#8b8f90", "#777c7e"),
+    ...["", "-walnut", "-white", "-black"].map(standing),
+    veined("stone", C.stone, C.vein), veined("dark-stone", "#a3abac", "#bac1c1"),
+    twill("linen", C.linen, C.linenT), twill("twill-sage", C.sage, C.sageT), twill("twill-clay", C.clay, C.clayT),
+    twill("twill-charcoal", CHARCOAL, CHARCOAL_T), twill("twill-blue", BLUE, BLUE_T),
     pat("keys", 36, 34, rect(0, 0, 36, 34, 0, { fill: "#f6f5f1" }) + rect(3, 3, 30, 28, 6, { fill: "#e2e0da" })),
     pat("boucle", 64, 64, rect(0, 0, 64, 64, 0, { fill: "#efe9df" }) + circle(16, 16, 9, { fill: "#e0d7c8" }) +
       circle(48, 48, 9, { fill: "#e0d7c8" }) + circle(48, 16, 6, { fill: "#e7e0d3" }) + circle(16, 48, 6, { fill: "#e7e0d3" })),
     weave("weave-sage", C.sage, C.sageT), weave("weave-clay", C.clay, C.clayT), weave("weave-linen", C.linen, C.linenT),
+    weave("weave-charcoal", CHARCOAL, CHARCOAL_T), weave("weave-blue", BLUE, BLUE_T),
   ].join("")}</defs>`;
 }
 
