@@ -1,7 +1,7 @@
 import { type BufferGeometry, Color, ShapeUtils, Vector2 } from "three";
 import type { Box, Point } from "../../packages/plan/model.ts";
 import { Floats, trianglesOf } from "./buffers.ts";
-import type { Surface } from "./finishes.ts";
+import { isFloor, isPaint, type Surface } from "./finishes.ts";
 import { TONE_M } from "./textures.ts";
 
 /** Outside directions of the building: north (-Z), east (+X), south (+Z) and west (-X). */
@@ -11,7 +11,11 @@ export const SIDES: readonly { readonly side: Side; readonly x: number; readonly
 /** How much of the walls on each side is drawn, in millimetres above finished floor. */
 export type Heights = readonly [north: number, east: number, south: number, west: number];
 
-export interface Faces { readonly sides: Surface; readonly top?: Surface; readonly bottom?: Surface }
+/** Part of one upright face, from `lo` to `hi` along it in plan millimetres. */
+export interface Stretch<T = Surface> { readonly lo: number; readonly hi: number; readonly finish: T }
+/** An upright face of a box: whether it runs along X, and which way it looks along the other axis. */
+export type Upright = readonly [horizontal: boolean, into: 1 | -1];
+export interface Faces { readonly sides?: Surface; readonly top?: Surface; readonly bottom?: Surface }
 
 /**
  * The upright faces of a box, then its top and bottom. A corner tells for each axis whether it lies at the
@@ -27,11 +31,14 @@ const UPRIGHT: readonly Face[] = [
 const TOP: readonly Face[] = [{ normal: [0, 1, 0], corners: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]] }];
 const BOTTOM: readonly Face[] = [{ normal: [0, -1, 0], corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] }];
 
+/** The upright faces of a box in the order they are drawn. */
+export const UPRIGHTS: readonly Upright[] = UPRIGHT.map(({ normal: [x, , z] }) => [z !== 0, (x || z) as 1 | -1]);
+
 /** Vertex colours of glass at its foot and head, with how much of the view behind it hides. */
 const pane = (color: number, opacity: number): readonly number[] => [...new Color(color).toArray(), opacity];
 const GLASS = { low: pane(0xa9bdc4, 0.62), high: pane(0xd3e2e8, 0.5) };
 
-interface Cut { readonly start: number; readonly end: number; readonly side: Side; readonly from: number }
+interface Cut { readonly start: number; readonly end: number; readonly side: Side; readonly from: number; readonly upright: boolean }
 
 /** Triangles of one surface, each with the piece it belongs to. */
 class Bucket {
@@ -46,9 +53,10 @@ class Bucket {
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
     this.#positions.three(x, y, z);
     this.#normals.three(nx, ny, nz);
-    // Floor patterns are laid out from the plan origin, so they stay put when a wall moves. Walls only change with height.
-    if (this.#surface === "plaster") this.#uvs.two(0, (y - this.#floor) / TONE_M);
-    else if (this.#surface === "boards" || this.#surface === "tile") this.#uvs.two(x, z);
+    // Patterns are laid out from the plan origin and the floor, so they stay put when a wall moves. Paint only changes with height.
+    if (this.#layout === "paint") this.#uvs.two(0, (y - this.#floor) / TONE_M);
+    else if (this.#layout === "floor" || (this.#layout === "tile" && ny)) this.#uvs.two(x, z);
+    else if (this.#layout === "tile") this.#uvs.two(nx ? z : x, y - this.#floor);
   }
 
   /** Vertices so far. */
@@ -56,11 +64,23 @@ class Bucket {
   /** Vertex positions at full height. */
   get positions(): Float32Array { return this.#positions.values; }
 
+  /** Metres of wall that one step of V covers, on walls whose texture follows the height. */
+  get rise(): number | undefined { return this.#layout === "paint" ? TONE_M : this.#layout === "tile" ? 1 : undefined; }
+
+  /** Marks everything since `start` as part of an outside wall. */
+  cut(start: number, side: Side, from: number, upright: boolean) {
+    const last = this.cuts.at(-1);
+    if (last && last.end === start && last.side === side && last.from === from && last.upright === upright) this.cuts[this.cuts.length - 1] = { ...last, end: this.count };
+    else if (this.count > start) this.cuts.push({ start, end: this.count, side, from, upright });
+  }
+
   readonly #surface: Surface;
+  readonly #layout: "paint" | "tile" | "floor" | undefined;
   readonly #floor: number;
 
   constructor(surface: Surface, floor: number) {
     this.#surface = surface;
+    this.#layout = isPaint(surface) ? "paint" : surface === "wall-tile" ? "tile" : isFloor(surface) ? "floor" : undefined;
     this.#floor = floor;
   }
 
@@ -113,8 +133,21 @@ export class Solids {
       if (!surface) continue;
       const bucket = this.#bucket(surface), start = bucket.count;
       bucket.box(owner, shown, x0, y0, z0, x1, y1, z1);
-      if (side !== undefined) bucket.cuts.push({ start, end: bucket.count, side, from: y0 });
+      if (side !== undefined) bucket.cut(start, side, y0, shown === UPRIGHT);
     }
+  }
+
+  /** The upright faces of a wall, each in stretches with their own surface, in the order of `UPRIGHTS`. */
+  wall(owner: number, [x, y, w, d]: Box, from: number, to: number, faces: readonly (readonly Stretch[])[], side?: Side) {
+    const y0 = (this.#elevation + from) / 1000, y1 = (this.#elevation + to) / 1000;
+    UPRIGHTS.forEach(([horizontal], i) => {
+      for (const { lo, hi, finish } of faces[i] ?? []) {
+        const bucket = this.#bucket(finish), start = bucket.count;
+        const [x0, x1, z0, z1] = horizontal ? [lo, hi, y, y + d] : [x, x + w, lo, hi];
+        bucket.box(owner, [UPRIGHT[i] as Face], x0 / 1000, y0, z0 / 1000, x1 / 1000, y1, z1 / 1000);
+        if (side !== undefined) bucket.cut(start, side, y0, true);
+      }
+    });
   }
 
   /** A closed plan outline at finished floor, facing up. */
@@ -133,12 +166,12 @@ export class Solids {
 /**
  * Slices each outside wall, and everything in it, off at the height of its side. It moves the vertices
  * themselves, so a ray meets exactly what is drawn. `source` holds the positions at full height, and
- * `tones` tells that the texture follows the height.
+ * `rise` is how much wall one step of V covers, where the texture follows the height.
  */
-export function slice(geometry: BufferGeometry, source: ArrayLike<number>, cuts: readonly Cut[], heights: Heights, elevationMm: number, tones: boolean) {
+export function slice(geometry: BufferGeometry, source: ArrayLike<number>, cuts: readonly Cut[], heights: Heights, elevationMm: number, rise: number | undefined) {
   const position = geometry.getAttribute("position"), out = position.array as Float32Array;
-  const uv = tones ? geometry.getAttribute("uv") : undefined, floor = elevationMm / 1000;
-  for (const { start, end, side, from } of cuts) {
+  const uv = rise ? geometry.getAttribute("uv") : undefined, floor = elevationMm / 1000;
+  for (const { start, end, side, from, upright } of cuts) {
     const top = (elevationMm + heights[side]) / 1000;
     for (let i = start * 3; i < end * 3; i += 3) {
       // A piece that starts above the slice shrinks to a point, which draws nothing and meets no ray.
@@ -146,7 +179,7 @@ export function slice(geometry: BufferGeometry, source: ArrayLike<number>, cuts:
       out[i] = source[at] as number;
       out[i + 1] = Math.min(source[at + 1] as number, top);
       out[i + 2] = source[at + 2] as number;
-      uv?.setY(i / 3, (out[i + 1] as number - floor) / TONE_M);
+      if (upright && rise) uv?.setY(i / 3, (out[i + 1] as number - floor) / rise);
     }
   }
   position.needsUpdate = true;

@@ -34,15 +34,28 @@ class Joiner {
   }
 }
 
+/** Where the frame and the glass stand in the wall, from the outer face `out` to the inner one. */
+function frameOf([out, inside]: readonly [number, number]) {
+  const thick = Math.abs(inside - out), inward = Math.sign(inside - out), near = out + inward * thick * 0.15, far = near + inward * min(60, thick * 0.3);
+  return { near, far, pane: (near + far) / 2 };
+}
+/** The two faces of a window from outside in. Between two rooms the order does not matter. */
+const facing = ([x, y, w, d]: Box, horizontal: boolean, edges: Edges): readonly [number, number] => {
+  const [lo, hi] = horizontal ? [y, y + d] : [x, x + w];
+  return edges.along([x, y, w, d], horizontal, -1).length && !edges.along([x, y, w, d], horizontal, 1).length ? [hi, lo] : [lo, hi];
+};
+/** Where the glass of a window parts the recess on one side of its wall from the one on the other. */
+export const paneLine = (cut: Box, horizontal: boolean, edges: Edges) => frameOf(facing(cut, horizontal, edges)).pane;
+
 function windowParts(j: Joiner, [lo, hi]: readonly [number, number], [out, inside]: readonly [number, number], { sill, head }: Span, rooms: readonly number[]) {
-  const width = hi - lo, thick = Math.abs(inside - out), inward = Math.sign(inside - out);
+  const width = hi - lo, inward = Math.sign(inside - out);
   // The board ends flush with the outer face and stands a little into each room it faces.
   j.bar("sill", lo, hi, out - (rooms.includes(out) ? inward * BOARD : 0), inside + (rooms.includes(inside) ? inward * BOARD : 0), sill - BOARD, sill);
-  const frame = min(FRAME, width * 0.2), near = out + inward * thick * 0.15, far = near + inward * min(60, thick * 0.3);
+  const frame = min(FRAME, width * 0.2), { near, far, pane } = frameOf([out, inside]);
   j.bar("frame", lo, hi, near, far, sill, sill + frame);
   j.bar("frame", lo, hi, near, far, head - frame, head);
   for (const [a, b] of [[lo, lo + frame], [hi - frame, hi]] as const) j.bar("frame", a, b, near, far, sill + frame, head - frame);
-  const clear = width - 2 * frame, lights = max(1, Math.round(width / LIGHT)), pitch = (clear + MULLION) / lights, pane = (near + far) / 2;
+  const clear = width - 2 * frame, lights = max(1, Math.round(width / LIGHT)), pitch = (clear + MULLION) / lights;
   for (let i = 0; i < lights; i++) {
     const start = lo + frame + i * pitch;
     j.bar("glass", start, start + pitch - MULLION, pane - 4, pane + 4, sill + frame, head - frame);
@@ -115,7 +128,7 @@ export function furnishOpening(
   const sides = [...low.slice(0, 1).map(({ edge }) => [across[0], edge] as const), ...high.slice(0, 1).map(({ edge }) => [across[1], edge] as const)];
   const j = new Joiner(horizontal, put);
   if (opening.kind === "window") {
-    windowParts(j, along, low.length && !high.length ? [across[1], across[0]] : across, span, sides.map(([face]) => face));
+    windowParts(j, along, facing(cut, horizontal, edges), span, sides.map(([face]) => face));
     return;
   }
   surround(j, along, across, span.head, sides, beside);

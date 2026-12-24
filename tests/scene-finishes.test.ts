@@ -1,0 +1,287 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { type BufferGeometry, Group, type Material, Mesh, Raycaster, Vector3 } from "three";
+import { willowPlan } from "../fixtures/willow.ts";
+import { analyze, applyEdit, type Edit } from "../packages/plan/engine.ts";
+import { FINISHES, type FinishUse, ITEM_USES, itemFinishNames, presentFinishes, type WallFinish } from "../packages/plan/finishes.ts";
+import { FURNITURE_KINDS } from "../packages/plan/furniture.ts";
+import type { Item, Plan } from "../packages/plan/model.ts";
+import { FULL } from "../studio/scene/building.ts";
+import { wallSurface } from "../studio/scene/finishes.ts";
+import type { Heights } from "../studio/scene/solids.ts";
+import { WALL_TILE_MM } from "../studio/scene/textures.ts";
+import { built, fighting, load, meshes, pair, triangles, wall } from "./building.ts";
+
+const edit = (plan: Plan, change: Edit) => applyEdit(plan, change, plan.revision);
+const finish = (plan: Plan, id: string, use: FinishUse, name: string) => edit(plan, { type: "setFinish", id, use, name });
+const paint = (plan: Plan, walls: Record<string, WallFinish>) => Object.entries(walls).reduce((next, [id, name]) => finish(next, id, "walls", name), plan);
+
+type Model = ReturnType<typeof load>;
+/** The surface a ray meets first, and what it belongs to. Millimetres, with the height second. */
+function look(model: Model, from: readonly [number, number, number], to: readonly [number, number, number]) {
+  const origin = new Vector3(...from).divideScalar(1000), way = new Vector3(...to).normalize();
+  const [hit] = new Raycaster(origin, way).intersectObject(model.root, true);
+  return hit ? `${hit.object.name} ${model.pick(hit)?.kind}` : "nothing";
+}
+const [NORTH, SOUTH, EAST, WEST, UP] = [[0, 0, -1], [0, 0, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0]] as const;
+/** Willow without furniture, so nothing stands in front of a wall. */
+const bare: Plan = { ...willowPlan, items: [] };
+const LOW: Heights = [500, 500, 500, 500];
+
+describe("wall finishes", () => {
+  const home = paint(bare, { "bedroom-1": "sage", "bedroom-2": "clay", bath: "tile" }), model = load(home);
+
+  test("each side of a wall takes the finish of the room that looks at it", () => {
+    assert.equal(look(model, [3000, 1200, 2000], EAST), "wall-sage wall");
+    assert.equal(look(model, [4500, 1200, 2000], WEST), "wall-clay wall");
+    assert.equal(look(model, [7000, 1200, 2000], EAST), "wall-clay wall");
+    assert.equal(look(model, [9000, 1200, 2500], WEST), "wall-tile wall");
+    // The hall has no finish, so its side of the same walls stays white, like every outside face.
+    assert.equal(look(model, [1000, 1200, 4000], NORTH), "plaster wall");
+    assert.equal(look(model, [1000, 1200, -900], SOUTH), "plaster wall");
+    assert.equal(look(model, [-900, 1200, 1000], EAST), "plaster wall");
+  });
+
+  test("a wall that runs along several rooms changes exactly where another wall meets it", () => {
+    for (const [x, surface] of [[10, "wall-sage"], [3790, "wall-sage"], [3910, "wall-clay"], [7990, "wall-clay"], [8110, "wall-tile"], [11190, "wall-tile"]] as const) {
+      assert.equal(look(model, [x, 2400, 3000], SOUTH), `${surface} wall`, `hall-top at ${x}`);
+      if (x < 700 || x > 10300) assert.equal(look(model, [x, 2400, 600], NORTH), `${surface} wall`, `north at ${x}`);
+    }
+  });
+
+  test("strips above and below openings, and the sides of a window recess, follow their room", () => {
+    // Above the door between bedroom 1 and the hall.
+    assert.equal(look(model, [3000, 2400, 3000], SOUTH), "wall-sage lintel");
+    assert.equal(look(model, [3000, 2400, 4000], NORTH), "plaster lintel");
+    // North-1 spans 700 to 2700. Its frame stands in the outer part of the wall.
+    assert.equal(look(model, [1700, 400, 1000], NORTH), "wall-sage sill");
+    assert.equal(look(model, [1700, 400, -900], SOUTH), "plaster sill");
+    assert.equal(look(model, [1700, 1500, -20], WEST), "wall-sage wall");
+    assert.equal(look(model, [1700, 1500, -20], EAST), "wall-sage wall");
+    assert.equal(look(model, [1700, 1500, -20], UP), "wall-sage lintel");
+    assert.equal(look(model, [1700, 1500, -195], WEST), "plaster wall");
+    assert.equal(look(model, [1700, 1500, -195], UP), "plaster lintel");
+  });
+
+  test("a window between two rooms shows each its own side", () => {
+    for (const horizontal of [true, false]) {
+      const base = pair(horizontal, { kind: "window", offset: 1500, width: 900 }, 200);
+      const plan = paint({ ...base, rooms: [{ id: "a", name: "A", anchor: { x: 1000, y: 1000 } }, { id: "b", name: "B", anchor: horizontal ? { x: 1000, y: 5000 } : { x: 5000, y: 1000 } }] }, { a: "grey", b: "warm-white" });
+      const both = load(plan), at = (across: number): [number, number, number] => horizontal ? [1950, 1500, across] : [across, 1500, 1950];
+      const along = horizontal ? WEST : NORTH;
+      assert.deepEqual([look(both, at(2905), along), look(both, at(3095), along)], ["wall-grey wall", "wall-warm-white wall"], String(horizontal));
+      assert.deepEqual([look(both, at(2905), UP), look(both, at(3095), UP)], ["wall-grey lintel", "wall-warm-white lintel"], String(horizontal));
+      both.dispose();
+    }
+  });
+
+  test("the end of a wall inside a room and both sides of it belong to that room", () => {
+    const plan = finish({ ...bare, walls: [...bare.walls, wall("stub", 6000, 4650, 6000, 6000)] } as Plan, "living", "walls", "clay"), stub = load(plan);
+    assert.equal(look(stub, [6000, 1200, 7000], NORTH), "wall-clay wall");
+    assert.equal(look(stub, [5000, 1200, 5500], EAST), "wall-clay wall");
+    assert.equal(look(stub, [7000, 1200, 5500], WEST), "wall-clay wall");
+    stub.dispose();
+  });
+
+  test("tops, skirting, frames, doors and thresholds keep their finish", () => {
+    const names = (m: Model, kind: string) => [...new Set(triangles(built(m)).filter(t => t.piece.kind === kind).map(t => t.surface))].toSorted();
+    const plain = load(bare);
+    for (const kind of ["skirting", "frame", "door", "handle", "threshold", "glass"]) assert.deepEqual(names(model, kind), names(plain, kind), kind);
+    assert.ok(names(model, "wall").includes("cut"));
+    plain.dispose();
+  });
+
+  test("an unnamed space stays white and has its boards", () => {
+    const { bath: _, ...rest } = Object.fromEntries(bare.rooms.map(r => [r.id, r])), plan = load({ ...home, rooms: Object.values(rest) });
+    assert.equal(look(plan, [9000, 1200, 2500], WEST), "plaster wall");
+    plan.dispose();
+  });
+
+  test("lowered walls keep their finish, cut where they were, and share no plane", () => {
+    const every = Object.keys(FINISHES.walls) as WallFinish[];
+    for (let turn = 0; turn < 2; turn++) {
+      const mixed = load(paint(bare, Object.fromEntries(bare.rooms.map(({ id }, i) => [id, every[(i + turn) % every.length] as WallFinish]))));
+      for (const heights of [FULL, LOW, [2700, 1700, 1000, 500]] as Heights[]) {
+        mixed.lower(heights);
+        assert.deepEqual(fighting(triangles(built(mixed))), [], String(heights));
+      }
+      mixed.dispose();
+    }
+    model.lower(LOW);
+    assert.equal(look(model, [500, 400, 1000], WEST), "wall-sage wall");
+    assert.equal(look(model, [500, 600, 1000], WEST), "nothing");
+    model.lower(FULL);
+  });
+});
+
+describe("bathroom tile on walls", () => {
+  /** Every tiled vertex with its UV in metres: along the wall, and up from the floor. */
+  const check = (model: Model) => {
+    const mesh = meshes(built(model)).find(({ name }) => name === "wall-tile");
+    assert.ok(mesh);
+    const [position, normal, uv] = ["position", "normal", "uv"].map(name => mesh.geometry.getAttribute(name));
+    assert.ok(position && normal && uv);
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      const expected = normal.getY(i) ? [x, z] : normal.getX(i) ? [z, y] : [x, y];
+      assert.ok(Math.abs(uv.getX(i) - (expected[0] as number)) < 1e-6 && Math.abs(uv.getY(i) - (expected[1] as number)) < 1e-6, `${i}: ${uv.getX(i)} ${uv.getY(i)} at ${expected}`);
+    }
+  };
+
+  test("is laid out in real millimetres from the plan origin, also when walls move or come down", () => {
+    const plan = paint(bare, { bath: "tile" }), model = load(plan);
+    check(model);
+    model.update(edit(plan, { type: "moveWall", id: "bath-wall", delta: 130 }));
+    check(model);
+    for (const heights of [LOW, FULL, [2700, 830, 2700, 2700]] as Heights[]) {
+      model.lower(heights);
+      check(model);
+    }
+    // A row of tiles ends where a lowered wall does, so none is cut.
+    assert.equal(500 % WALL_TILE_MM.height, 0);
+    model.dispose();
+  });
+});
+
+describe("furniture finishes in 3D", () => {
+  const parts = (model: Model, id: string) => {
+    const object = model.building?.group.children.find(child => child.userData.id === id);
+    assert.ok(object instanceof Group);
+    return object.children as Mesh<BufferGeometry, Material>[];
+  };
+  const names = (model: Model, id: string) => parts(model, id).map(mesh => mesh.material.name);
+  const alone = (item: Item): Plan => ({ ...willowPlan, walls: [], openings: [], rooms: [], items: [item] });
+
+  test("each choice recolours the parts of its use, and the present name changes nothing", () => {
+    for (const kind of FURNITURE_KINDS) {
+      const item: Item = { id: "a", kind, footprint: [0, 0, 1600, 900] }, model = load(alone(item)), before = names(model, "a"), present = presentFinishes(kind);
+      for (const use of ITEM_USES) {
+        const looks = new Set<string>();
+        for (const name of itemFinishNames(kind, use)) {
+          model.update(alone({ ...item, [use]: name }));
+          const after = names(model, "a");
+          assert.equal(after.join() === before.join(), name === present[use], `${kind} ${use} ${name}`);
+          looks.add(after.join());
+        }
+        assert.equal(looks.size, itemFinishNames(kind, use).length, `${kind} ${use}`);
+      }
+      model.dispose();
+    }
+  });
+
+  test("cushions and throws never disappear into the fabric around them", () => {
+    for (const [kind, fabric] of [["bed", "sage"], ["armchair", "clay"], ["round-rug", "clay"]] as const) {
+      const model = load(alone({ id: "a", kind, footprint: [0, 0, 1600, 1600], fabric })), found = names(model, "a");
+      assert.ok(found.includes(fabric) && found.includes("linen"), `${kind}: ${found}`);
+      model.dispose();
+    }
+  });
+
+  test("an overlapping object stays red whatever its finish, and shows the finish once it is clear", () => {
+    const plan = finish(finish(willowPlan, "item-8", "fabric", "blue"), "item-8", "fabric", "charcoal");
+    const model = load(edit(plan, { type: "moveItem", id: "item-8", x: 8190, y: 7000 }));
+    assert.deepEqual([...new Set(names(model, "item-8"))], ["warning"]);
+    model.update(edit(edit(plan, { type: "moveItem", id: "item-8", x: 8190, y: 7000 }), { type: "setFinish", id: "item-8", use: "fabric", name: "clay" }));
+    assert.deepEqual([...new Set(names(model, "item-8"))], ["warning"]);
+    model.update(plan);
+    assert.ok(names(model, "item-8").includes("charcoal"));
+    model.dispose();
+  });
+});
+
+describe("updates", () => {
+  const furniture = (model: Model) => new Map(built(model).group.children.filter(child => child instanceof Group).map(child => [child.userData.id as string, child]));
+  const geometry = (model: Model, name: string) => meshes(built(model)).find(mesh => mesh.name === name)?.geometry;
+
+  test("changing a colour builds no furniture and only the walls and floors that carry finishes", () => {
+    const model = load(willowPlan), objects = furniture(model), [trim, walls] = [geometry(model, "trim"), geometry(model, "plaster")];
+    const recoloured = finish(willowPlan, "item-8", "fabric", "blue");
+    model.update(recoloured);
+    assert.deepEqual([geometry(model, "trim"), geometry(model, "plaster")], [trim, walls]);
+    assert.deepEqual([...furniture(model).values()], [...objects.values()]);
+    model.update(finish(recoloured, "living", "walls", "sage"));
+    assert.equal(geometry(model, "trim"), trim);
+    assert.ok(geometry(model, "wall-sage"));
+    assert.deepEqual([...furniture(model).values()], [...objects.values()]);
+    assert.equal(built(model).revision, 2);
+    model.dispose();
+  });
+
+  test("moving one object or a wall keeps every other object", () => {
+    const model = load(willowPlan), objects = furniture(model), moved = edit(willowPlan, { type: "moveItem", id: "item-9", x: 8900, y: 5150 });
+    model.update(moved);
+    const changed = () => [...furniture(model)].filter(([id, object]) => objects.get(id) !== object).map(([id]) => id);
+    assert.deepEqual(changed(), ["item-9"]);
+    model.update(edit(moved, { type: "moveWall", id: "partition", delta: 20 }));
+    assert.deepEqual(changed(), ["item-9"]);
+    for (const { id } of willowPlan.items) for (const mesh of furniture(model).get(id)?.children ?? []) {
+      assert.ok(mesh instanceof Mesh);
+      assert.deepEqual(model.pick({ object: mesh, faceIndex: 0 }), { kind: "furniture", id });
+    }
+    model.dispose();
+  });
+
+  test("a change by any route ends in the same scene as building it afresh", () => {
+    const describeScene = (model: Model) => built(model).group.children.flatMap(child => child instanceof Mesh
+      ? [`${child.name} ${child.geometry.getIndex()?.count} ${child.castShadow} ${Array.from(child.geometry.getAttribute("position").array).join()}`]
+      : child.children.map(part => `${child.userData.id} ${(part as Mesh<BufferGeometry, Material>).material.name} ${(part as Mesh).castShadow} ${part.layers.mask} ${child.position.toArray()} ${child.rotation.y}`)).toSorted();
+    const model = load(willowPlan);
+    model.lower([2700, 500, 500, 2700]);
+    let plan = willowPlan;
+    const steps: Edit[] = [
+      { type: "setFinish", id: "bath", use: "walls", name: "tile" }, { type: "setFinish", id: "item-6", use: "wood", name: "black" }, { type: "moveWall", id: "partition", delta: -40 },
+      { type: "renameRoom", id: "hall", name: "Laundry" }, { type: "setFinish", id: "living", use: "floor", name: "carpet" }, { type: "moveItem", id: "item-8", x: 8190, y: 7000 },
+      { type: "setFinish", id: "item-8", use: "fabric", name: "sage" }, { type: "rotateItem", id: "item-10" }, { type: "deleteItem", id: "item-2" }, { type: "setFinish", id: "bath", use: "walls", name: "white" },
+    ];
+    for (const step of steps) {
+      plan = edit(plan, step);
+      model.update(plan);
+      const fresh = load(plan);
+      fresh.lower([2700, 500, 500, 2700]);
+      assert.deepEqual(describeScene(model), describeScene(fresh), JSON.stringify(step));
+      fresh.dispose();
+    }
+    model.dispose();
+  });
+
+  test("fifty finish changes leave nothing behind, and disposal frees every resource once", () => {
+    const model = load(willowPlan), alive = new Set<unknown>(), seen = new Set<unknown>(), twice: unknown[] = [];
+    const track = () => model.root.traverse(object => {
+      if (!(object instanceof Mesh)) return;
+      const material = object.material as Material & { map?: { addEventListener(type: "dispose", done: () => void): void } | null };
+      for (const resource of [object.geometry as BufferGeometry, material, material.map]) {
+        if (!resource || seen.has(resource)) continue;
+        seen.add(resource); alive.add(resource);
+        (resource as BufferGeometry).addEventListener("dispose", () => { if (!alive.delete(resource)) twice.push(resource); });
+      }
+    });
+    const floors = Object.keys(FINISHES.floor), walls = Object.keys(FINISHES.walls), fabrics = Object.keys(FINISHES.fabric);
+    let plan = willowPlan;
+    const counts: number[] = [];
+    for (let i = 0; i < 50; i++) {
+      const [id, use, names] = ([["living", "floor", floors], ["bath", "walls", walls], ["item-8", "fabric", fabrics]] as const)[i % 3] as readonly [string, FinishUse, string[]];
+      plan = finish(plan, id, use, names[Math.floor(i / 3) % names.length] as string);
+      model.update(plan);
+      track();
+      counts.push(alive.size);
+    }
+    // Every finish exists once. After each was seen, the total only follows how many meshes the plan needs.
+    assert.ok(Math.max(...counts.slice(30)) <= Math.max(...counts.slice(18, 30)) + 2, counts.join());
+    model.dispose();
+    assert.equal(alive.size, 0);
+    assert.deepEqual(twice, []);
+  });
+
+  test("a refused plan leaves the scene as it was", () => {
+    const model = load(willowPlan), before = built(model), count = before.group.children.length;
+    assert.throws(() => model.update({ ...willowPlan, rooms: willowPlan.rooms.map(room => ({ ...room, floor: "lava" as never })) }), /unknown floor finish/);
+    assert.equal(model.building, before);
+    assert.equal(before.group.children.length, count);
+    model.dispose();
+  });
+
+  test("wall surfaces have their own names", () => {
+    assert.deepEqual((Object.keys(FINISHES.walls) as WallFinish[]).map(wallSurface), ["plaster", "wall-warm-white", "wall-sage", "wall-clay", "wall-grey", "wall-tile"]);
+    assert.equal(analyze(willowPlan).faces.length, 5);
+  });
+});

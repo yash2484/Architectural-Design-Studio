@@ -282,8 +282,9 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
     scene.traverse(object => {
       if (!(object instanceof Mesh)) return;
       object.geometry.dispose();
-      for (const material of [object.material].flat()) material.dispose();
     });
+    // A finish that was shown before has uploads too.
+    for (const material of model.materials) material.dispose();
     sun.shadow.dispose();
     sun.shadow.map = sun.shadow.mapPass = null;
     if (frame) win.cancelAnimationFrame(frame);

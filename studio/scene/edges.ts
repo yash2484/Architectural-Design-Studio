@@ -1,5 +1,5 @@
 import type { Box, Point } from "../../packages/plan/model.ts";
-import type { Side } from "./solids.ts";
+import type { Side, Stretch, Upright } from "./solids.ts";
 
 /** One straight side of a room, seen from the walls around it. */
 export interface Edge {
@@ -55,6 +55,19 @@ export class Edges {
     const [at, lo, hi] = horizontal ? [into > 0 ? y + d : y, x, x + w] : [into > 0 ? x + w : x, y, y + d];
     return (this.#lines.get(`${horizontal} ${at}`) ?? []).filter(edge => edge.into === into && edge.hi > lo && edge.lo < hi)
       .map(edge => ({ lo: Math.max(lo, edge.lo), hi: Math.min(hi, edge.hi), edge }));
+  }
+
+  /** Splits an upright face of a wall box by the room that looks at it. Nothing does where the face is outside or against another wall. */
+  seen(box: Box, [horizontal, into]: Upright): Stretch<number | undefined>[] {
+    const [x, y, w, d] = box, end = horizontal ? x + w : y + d, found: Stretch<number | undefined>[] = [];
+    let at = horizontal ? x : y;
+    for (const { lo, hi, edge } of this.along(box, horizontal, into).sort((a, b) => a.lo - b.lo)) {
+      if (lo > at) found.push({ lo: at, hi: lo, finish: undefined });
+      found.push({ lo, hi, finish: edge.face });
+      at = hi;
+    }
+    if (at < end) found.push({ lo: at, hi: end, finish: undefined });
+    return found;
   }
 
   /** Free room across a box from a line inside it, up to the walls that reach into the box on either side of that line. */
