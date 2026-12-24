@@ -1,0 +1,35 @@
+# Furnished 3D home
+
+This phase finishes unit 08 of the [delivery plan](DECISION-BRIEF.md#10-pstack-delivery-plan-and-evidence). Furniture editing in the plan is done. In 3D, furniture is still green boxes, windows are empty holes and every surface is one flat colour.
+
+**Goal:** someone who opens 3D recognises each room and each object without reading labels, and can walk from the entry to a bedroom at eye level.
+
+## Direction
+
+The 3D view keeps the plan's palette: pale oak, linen, sage and clay, with graphite only on cut wall tops. It should look like a carefully made architect's model in daylight, not a game or a photograph. Models are original, simple shapes with soft edges. Their outlines match the plan symbols, so the two views always agree on size and direction.
+
+Realistic still images stay in the later exterior and lighting phase.
+
+## Steps
+
+| Step | Result | Accepted when |
+| --- | --- | --- |
+| 1. Rooms and first furniture | Floor finishes by room, window glass and frames, door leaves with frames and handles, softer light, and models for the nine existing kinds | Yash approves screenshots of the Willow home before step 2 |
+| 2. Full catalog | At least 20 objects for sleeping, seating, dining, kitchen, bath and work, grouped and searchable. Nightstands, chairs, stools and plants become real objects in new Willow projects | Every object places in one click, rotates, collides and matches its plan outline |
+| 3. Finishes | Floor and wall finishes chosen per room and colours per object, saved in the plan with undo | Old projects open unchanged. A finish survives reload, backup and undo |
+| 4. Eye level | Stand in a room, walk with keys or by clicking the floor, press Escape to return to orbit | Every Willow door and passage can be walked through. Walls, closed gaps and furniture cannot |
+| 5. Independent verification | A reviewer who wrote none of it checks each step on the real page | PASS recorded in PROGRESS.md |
+
+## Limits that apply to every step
+
+- Orbit frame interval p95 of 33.4 ms or less on this machine's integrated graphics, and plan feedback p95 of 50 ms or less. The current scene measured 16.9 ms.
+- No sustained growth in memory or GPU objects after 20 switches between Plan and 3D.
+- The scene renders only when something changes.
+- The plan stays the only source of size and position. Model bounds stay inside the footprint. Selecting an object in 3D still leads to the same plan entity.
+- An overlapping object still shows the red warning.
+- Reduced motion is respected. No forced camera flights.
+
+## Decisions
+
+- **Models are generated in code.** The approved brief asks for simple original objects whose outlines match their meshes. Generating them from the footprint keeps resized furniture in proportion, needs no downloads or licences, and lets tests check every size. Files such as GLB can be added later for detailed pieces.
+- **Materials are shared by name.** `studio/scene/finishes.ts` lists every material once. Rooms, openings and furniture refer to names, so a colour changes in one place.
