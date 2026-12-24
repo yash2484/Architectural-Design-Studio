@@ -91,7 +91,9 @@ export function backup(doc:Project,limit=importLimit) {
     }).sort((a,b)=>a.age-b.age);
     for(const {branch,size} of older){
       if(total<=limit)break;
-      first[branch]=(first[branch]??0)+1;total-=size;left.undo++;
+      // The cursor is written as a number, so it can lose a digit too.
+      const cursor=(doc.branches[branch]?.cursor??0)-(first[branch]??0);
+      first[branch]=(first[branch]??0)+1;total-=size+String(cursor).length-String(cursor-1).length;left.undo++;
     }
     const later=doc.branches.flatMap((b,branch)=>b.steps.slice(b.cursor+1).map((_,i)=>({branch,size:sizes[branch]?.[b.cursor+1+i]??0,distance:i})))
       .sort((a,b)=>b.distance-a.distance);

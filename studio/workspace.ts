@@ -46,10 +46,12 @@ const error=(s:string)=>{el('error').textContent=s;};
 function notify(topic:'storage'|'model'|'backup',text='',actions:[label:string,run:()=>unknown][]=[]){
   const old=el('notices').querySelector(`[data-topic=${topic}]`),focused=old?.contains(document.activeElement);
   if(old?.querySelector('p')?.textContent===text)return;
-  const box=document.createElement('div'),words=document.createElement('p');
+  const box=document.createElement('div'),words=document.createElement('p');let busy=false;
   box.dataset.topic=topic;words.textContent=text;box.append(words);
   for(const [label,run] of actions){
-    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>void run();box.append(b);
+    const b=document.createElement('button');b.type='button';b.textContent=label;
+    // A disabled button would drop the keyboard focus, so a repeated press is ignored instead.
+    b.onclick=async()=>{if(busy)return;busy=true;try{await run();}finally{busy=false;}};box.append(b);
   }
   if(!text)old?.remove();else if(old)old.replaceWith(box);else el('notices').append(box);
   if(focused)(text?box.querySelector('button'):model?button('model'):svg)?.focus();
@@ -289,7 +291,7 @@ function persist(){
   const next=doc;
   if(!store||!saving)return;
   el('saved').textContent='Saving…';
-  store.save(next).then(()=>{
+  return store.save(next).then(()=>{
     stored=next;
     if(doc===next){el('saved').textContent='Saved locally';notify('storage');}
   },e=>{
@@ -313,7 +315,8 @@ function explainUnreadable(raw:unknown,lead='Your saved project could not be ope
         else explainUnreadable(raw,'The stored project could not be set aside, so it is still in place and has not been changed.');
         return;
       }
-      saving=true;persist();hint('Saving here again. The project set aside is kept under Files.');
+      saving=true;hint('Saving here again. The project set aside is kept under Files.');
+      await persist();
     }]]);
 }
 function commit(){if(pending&&!invalidFurniture){save(record(doc,pending.plan));if(!model)svg.focus();}}

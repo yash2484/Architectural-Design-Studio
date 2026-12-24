@@ -4,6 +4,8 @@ import {restore,type Project} from '../../packages/document/history.ts';
 export class SaveConflict extends Error {}
 
 const aside='set-aside ';
+/** Revisions restart with each new project, so every save also carries its own mark. Projects saved before marks have none. */
+function stamp(raw:unknown){const stored=raw as Partial<Project&{saved:string}>|null|undefined;return `${stored?.plan?.revision} ${stored?.saved}`;}
 function readable(raw:unknown){try{return restore(raw);}catch{return undefined;}}
 function result<T>(request:IDBRequest<T>){
   return new Promise<T>((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
@@ -26,7 +28,7 @@ export async function openStore(){
   const snapshot:unknown=await result((await view()).get('workspace'));
   const initial=readable(snapshot);
   const unreadable=snapshot!==undefined&&!initial?{raw:snapshot}:undefined;
-  let expected=initial?.plan.revision;
+  let expected=initial&&stamp(snapshot);
   let queue=Promise.resolve();
   /** Check the stored project and write inside one transaction. Returning false leaves everything as it was. */
   function write(change:(store:IDBObjectStore,stored:unknown)=>boolean){
@@ -42,10 +44,13 @@ export async function openStore(){
     });
     return queue;
   }
-  const save=(project:Project)=>write((store,stored)=>{
-    if(stored!==undefined&&(expected===undefined||(stored as Partial<Project>|null)?.plan?.revision!==expected))return false;
-    store.put(project,'workspace');return true;
-  }).then(()=>{expected=project.plan.revision;});
+  const save=(project:Project)=>{
+    const marked={...project,saved:crypto.randomUUID()};
+    return write((store,stored)=>{
+      if(stored!==undefined&&stamp(stored)!==expected)return false;
+      store.put(marked,'workspace');return true;
+    }).then(()=>{expected=stamp(marked);});
+  };
   /** Move the unreadable project to its own key, so saving can start again without losing it. */
   const setAside=()=>write((store,stored)=>{
     if(stored===undefined)return true;
