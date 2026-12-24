@@ -107,7 +107,7 @@ export function furnishOpening(
       owner = own(part);
       owners.set(part, owner);
     }
-    if (part === "glass") solids.glass(owner, box, from, to, side);
+    if (part === "glass") solids.box(owner, box, from, to, { sides: "glazing" }, side);
     else solids.box(owner, box, from, to, all(part === "door" || part === "handle" ? part : part === "frame" && opening.kind === "window" ? "joinery" : "trim"), side);
   };
   const [x, y, w, d] = cut, along = horizontal ? [x, x + w] as const : [y, y + d] as const, across = horizontal ? [y, y + d] as const : [x, x + w] as const;

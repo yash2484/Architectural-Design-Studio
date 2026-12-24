@@ -49,7 +49,7 @@ export class Building {
   readonly bounds = new Box3();
   readonly pieces: readonly Piece[];
   readonly #elevation: number;
-  readonly #sliced: { readonly geometry: BufferGeometry; readonly bucket: { readonly positions: number[]; readonly cuts: Parameters<typeof slice>[2] }; readonly tones: boolean }[] = [];
+  readonly #sliced: { readonly geometry: BufferGeometry; readonly bucket: { readonly positions: Float32Array; readonly cuts: Parameters<typeof slice>[2] }; readonly tones: boolean }[] = [];
   readonly #owners = new Map<Mesh, readonly number[]>();
   readonly #furnitureOwners=new Map<Mesh,number>();
   readonly #ownedGeometry=new Set<BufferGeometry>();

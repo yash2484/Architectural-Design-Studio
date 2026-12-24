@@ -1,5 +1,6 @@
-import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute } from "three";
+import { type BufferGeometry, Color } from "three";
 import type { Box, Point } from "../../packages/plan/model.ts";
+import { Floats, trianglesOf } from "./buffers.ts";
 
 /** Height of the shading above the floor. Models start 1.25 mm up. */
 const LIFT = 0.6;
@@ -54,16 +55,16 @@ const FACETS: readonly Facet[] = [[0, STEPS + 1, 2 * (STEPS + 1), 3 * (STEPS + 1
 /** Flat polygons at one height, each vertex with a shade between 0 and 1. */
 class Shading {
   readonly #height: number;
-  readonly #positions: number[] = [];
-  readonly #shades: number[] = [];
+  readonly #positions = new Floats();
+  readonly #shades = new Floats();
   readonly #indices: number[] = [];
   readonly owners: number[] = [];
 
   constructor(heightMm: number) { this.#height = heightMm / 1000; }
 
   #vertex([x, y, shade]: Corner) {
-    this.#positions.push(x / 1000, this.#height, y / 1000);
-    this.#shades.push(shade);
+    this.#positions.three(x / 1000, this.#height, y / 1000);
+    this.#shades.one(shade);
   }
 
   /** Corners run clockwise on the drawing. */
@@ -102,12 +103,9 @@ class Shading {
   /** `colour` gives the red, green, blue and opacity of a shade. */
   geometry(colour: (shade: number) => readonly [number, number, number, number]): BufferGeometry | undefined {
     if (!this.#indices.length) return undefined;
-    const geometry = new BufferGeometry(), colors = new Float32Array(this.#shades.length * 4);
-    for (let i = 0; i < this.#shades.length; i++) colors.set(colour(this.#shades[i] as number), i * 4);
-    geometry.setAttribute("position", new Float32BufferAttribute(this.#positions, 3));
-    geometry.setAttribute("color", new BufferAttribute(colors, 4));
-    geometry.setIndex(this.#indices);
-    return geometry;
+    const shades = this.#shades.values, colors = new Float32Array(shades.length * 4);
+    for (let i = 0; i < shades.length; i++) colors.set(colour(shades[i] as number), i * 4);
+    return trianglesOf(this.#positions.values, this.#indices, { color: [colors, 4] });
   }
 }
 
