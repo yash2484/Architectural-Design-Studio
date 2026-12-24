@@ -8,7 +8,7 @@ const ids = (query: string) => searchFurniture(all, query).map((entry) => entry.
 
 describe("furniture search", () => {
   test("shows everything for an empty or blank search", () => {
-    for (const query of ["", "   ", " - "]) assert.equal(ids(query).length, all.length);
+    for (const query of ["", "   "]) assert.equal(ids(query).length, all.length);
   });
   test("finds the name, the group and the other words", () => {
     assert.ok(ids("bookshelf").includes("bookshelf"));
@@ -28,9 +28,16 @@ describe("furniture search", () => {
     assert.ok(ids("chair").includes("armchair"));
     assert.deepEqual(ids("chairs"), ids("chair"));
     assert.deepEqual(ids("stools"), ["bar-stool"]);
+    assert.deepEqual(ids("benches"), ids("bench"));
+    assert.deepEqual(ids("bookshelves"), ids("bookshelf"));
+    assert.deepEqual(ids("glass"), ids("glas"));
   });
   test("finds nothing for unknown words", () => {
     assert.deepEqual(ids("piano"), []);
+    for (const symbols of ["!!!", " - ", "×"]) {
+      assert.deepEqual(ids(symbols), [], symbols);
+      assert.equal(bestMatch(searchFurniture(all, symbols), symbols), undefined);
+    }
   });
   test("prefers a name over the other words as the best match", () => {
     const best = (query: string) => bestMatch(searchFurniture(all, query), query)?.id;

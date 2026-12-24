@@ -92,6 +92,6 @@ aside.furnishing #fields{position:relative}
 aside.furnishing #fields fieldset~#lock{position:absolute;right:0;bottom:0;margin-right:0}
 aside.furnishing #warnings{max-height:118px;overflow:auto;margin-bottom:0}
 /* The next object has to wait until the preview is applied or cancelled. */
-aside.furnishing:has(#apply:enabled) #catalog button{opacity:.5}
+#catalog button[aria-disabled]{opacity:.5}
 @media(max-width:740px){aside.furnishing>#furniture-panel{flex:none}#catalog{flex:none;max-height:60vh}}
 @media(prefers-reduced-motion:reduce){#Furnish,#furniture-panel button{transition:none}}

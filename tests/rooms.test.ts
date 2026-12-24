@@ -378,12 +378,97 @@ describe("lowered outside walls", () => {
     model.dispose();
   });
 
+  /** Heights of the drawn walls along a line, every 20 mm, with all sides lowered. Openings count through what is above their sill. */
+  const profile = (plan: Plan, horizontal: boolean, at: number, from: number, to: number) => {
+    const model = load(plan);
+    model.lower([500, 500, 500, 500]);
+    const heights = Array.from({ length: Math.floor((to - from) / 20) }, (_, i) => {
+      const u = (from + 10 + i * 20) / 1000;
+      return horizontal ? down(model, u, at / 1000)?.y : down(model, at / 1000, u)?.y;
+    });
+    model.dispose();
+    return [...new Set(heights)];
+  };
+  const box = (w: number, d: number): Wall[] => [wall("n", 0, 0, w, 0, 200), wall("e", w, 0, w, d, 200), wall("s", w, d, 0, d, 200), wall("w", 0, d, 0, 0, 200)];
+  const bare = (walls: Wall[], openings: Opening[] = []): Plan => ({ revision: 0, level: { id: "l", elevation: 0 }, rooms: [], items: [], walls, openings });
+
+  test("an outside wall comes down in one piece where walls of another thickness end at its corner", () => {
+    const added = { ...willowPlan, items: [], walls: [...willowPlan.walls, wall("a", 11300, 4650, 13300, 4650), wall("b", 13300, 4650, 13300, 7700), wall("c", 13300, 7700, 11300, 7700)] };
+    for (const at of [11210, 11290, 11310, 11390]) {
+      assert.deepEqual(profile(added, false, at, 100, 4500), [500], `beside the bath and hall at ${at}`);
+      assert.deepEqual(profile(added, false, at, 4800, 7500), [2700], `between two rooms at ${at}`);
+    }
+    // An L-shape of thick walls with a thin wall in line with its inner corner.
+    const wing = bare([wall("n", 0, 0, 10000, 0, 200), wall("e", 10000, 0, 10000, 4000, 200), wall("s", 10000, 4000, 5000, 4000, 200), wall("i", 5000, 4000, 5000, 8000, 200), wall("b", 5000, 8000, 0, 8000, 200), wall("w", 0, 8000, 0, 0, 200), wall("t", 0, 4000, 5000, 4000), wall("u", 5000, 0, 5000, 4000)]);
+    for (const at of [3910, 4090]) assert.deepEqual(profile(wing, true, at, 5200, 9800), [500], `the wing at ${at}`);
+    for (const at of [4910, 5090]) assert.deepEqual(profile(wing, false, at, 4200, 7800), [500], `the other wing at ${at}`);
+  });
+
+  test("a free-standing wall outside keeps nothing up behind it", () => {
+    for (const x of [1000, 3900, 4000, 4100, 7000]) for (const thickness of [100, 300])
+      assert.deepEqual(profile(bare([...box(8000, 5000), wall("garden", x, 5000, x, 8000, thickness)]), true, 5000, 0, 8000), [500], `${x}, ${thickness}`);
+  });
+
+  test("no post stays up beside an opening at a corner or against an inside wall", () => {
+    const window = (id: string, host: string, offset: number, width: number): Opening => ({ id, host, kind: "window", offset, width });
+    const split = [...box(8000, 5000), wall("mid", 4000, 0, 4000, 5000)];
+    for (const [label, walls, openings] of [
+      ["at both outside corners", box(8000, 5000), [window("o", "n", 100, 7800)]],
+      ["near an inside wall", split, [window("o", "n", 100, 3750), window("p", "n", 4150, 900)]],
+      ["against an inside wall", split, [window("o", "n", 1000, 2950), window("p", "n", 4050, 3000)]],
+    ] as const) assert.deepEqual(profile(bare([...walls], [...openings]), true, 0, 0, 8000), [500], label);
+  });
+
+  test("in homes of aligned rooms with mixed wall thickness, exactly the walls beside the open air come down", () => {
+    let seed = 7, homes = 0, samples = 0;
+    const random = () => {
+      seed = seed * 48271 % 2147483647;
+      return seed / 2147483647;
+    };
+    const pick = <T>(of: readonly T[]) => of[Math.floor(random() * of.length)] as T;
+    for (let k = 0; k < 45; k++) {
+      const xs = [0, 2400, 5000, 8200], ys = [0, 2600, 4800, 7900], cells = xs.slice(1).map(() => ys.slice(1).map(() => random() < 0.6));
+      const built = (i: number, j: number) => cells[i]?.[j] ?? false;
+      // An empty cell with rooms on all four sides is a room as well.
+      if (cells[1] && built(0, 1) && built(2, 1) && built(1, 0) && built(1, 2)) cells[1][1] = true;
+      const walls: Wall[] = [], openings: Opening[] = [], checks: { x: number; y: number; high: number }[] = [], inside = new Set<string>();
+      for (const horizontal of [true, false]) for (let line = 0; line < 4; line++) for (let cell = 0; cell < 3; cell++) {
+        const [one, two] = horizontal ? [built(cell, line - 1), built(cell, line)] : [built(line - 1, cell), built(line, cell)];
+        if (!one && !two) continue;
+        const [at, lo, hi] = (horizontal ? [ys[line], xs[cell], xs[cell + 1]] : [xs[line], ys[cell], ys[cell + 1]]) as [number, number, number];
+        const id = `${horizontal ? "h" : "v"}${line}${cell}`, high = one && two ? 2700 : 500, node = (c: number) => horizontal ? `${c} ${line}` : `${line} ${c}`;
+        walls.push(horizontal ? wall(id, lo, at, hi, at, pick([100, 200, 300])) : wall(id, at, lo, at, hi, pick([100, 200, 300])));
+        if (high === 2700) inside.add(node(cell)).add(node(cell + 1));
+        else if (random() < 0.4) openings.push({ id: `o${id}`, host: id, kind: "window", offset: pick([150, 200, 400]), width: pick([900, 1400]) });
+        for (let u = lo + 170; u < hi - 170; u += 370) checks.push(horizontal ? { x: u, y: at, high } : { x: at, y: u, high });
+      }
+      // Around a joint without any inside wall, nothing stays up either.
+      xs.forEach((x, i) => { ys.forEach((y, j) => {
+        if (!inside.has(`${i} ${j}`)) for (const dx of [-90, 0, 90]) for (const dy of [-90, 0, 90]) checks.push({ x: x + dx, y: y + dy, high: 500 });
+      }); });
+      const plan = bare(walls, openings), model = new BuildingModel();
+      try { analyze(plan); } catch { continue; }
+      model.update(plan);
+      model.lower([500, 500, 500, 500]);
+      for (const { x, y, high } of checks) {
+        const hit = down(model, x / 1000, y / 1000);
+        if (hit?.kind === "wall" || hit?.kind === "sill" || hit?.kind === "lintel") {
+          if (hit.y !== high) assert.fail(`home ${k} at ${x}, ${y} is ${hit.y} instead of ${high}: ${JSON.stringify(cells)}`);
+          samples++;
+        }
+      }
+      homes++;
+      model.dispose();
+    }
+    assert.ok(homes > 20 && samples > 3000, `${homes} homes, ${samples} samples`);
+  });
+
   test("a wall that is outside for part of its length splits there", () => {
     // A long wall along the top of one room that runs on between two others.
     const plan: Plan = { revision: 0, level: { id: "l", elevation: 0 }, rooms: [], items: [], openings: [], walls: [
       wall("top", 0, 0, 8000, 0), wall("left", 0, 0, 0, 3000), wall("right", 8000, -3000, 8000, 3000), wall("base", 0, 3000, 8000, 3000),
       wall("mid", 4000, -3000, 4000, 3000), wall("roof", 4000, -3000, 8000, -3000)] };
-    const view = analyze(plan), edges = new Edges(view.faces, [...view.solids.values()].flat());
+    const view = analyze(plan), edges = new Edges(plan, view);
     const parts = (view.solids.get("top") ?? []).flatMap(box => edges.outside(box, true));
     assert.deepEqual([...new Set(parts.map(part => part.side))], [0, undefined]);
     const model = load(plan);

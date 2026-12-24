@@ -71,7 +71,7 @@ export class Building {
     const { elevation } = plan.level;
     this.#elevation = elevation;
     const pieces: Piece[] = [], own = (kind: Piece["kind"], id: string) => pieces.push({ kind, id }) - 1;
-    const solids = new Solids(elevation), edges = new Edges(view.faces, [...view.solids.values()].flat());
+    const solids = new Solids(elevation), edges = new Edges(plan, view);
     const top = HEIGHTS_MM.wall, base = -HEIGHTS_MM.slab;
     const horizontal = new Map(plan.walls.map(wall => [wall.id, wall.start.y === wall.end.y]));
 

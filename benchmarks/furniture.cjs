@@ -41,9 +41,12 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await p.mouse.click(...await point(6000,4000));
     assert.equal(await furniture().count(),before+1);assert.equal(await at('itemWidth').inputValue(),'690');
     assert.equal(await p.locator('#catalog [aria-current]').count(),0);
-    await p.locator('#catalog button[data-kind="office-chair"]').click();
+    // Playwright waits for an entry marked as disabled, but a person can still press it and is told why nothing happens.
+    await p.locator('#catalog button[data-kind="office-chair"]').click({force:true});
     assert.match(await at('hint').innerText(),/Apply or cancel/);assert.equal(await furniture().count(),before+1);
-    await apply();
+    assert.equal(await p.locator('#catalog [aria-disabled=true]').count(),34);
+    await click('cancel');assert.equal(await focused(),'drawing');assert.equal(await p.locator('#catalog [aria-disabled]').count(),0);
+    await p.locator('#catalog button[data-kind="office-chair"]').click();await p.mouse.click(...await point(6000,4000));await apply();
     assert.ok(await at('itemWidth').isVisible());assert.ok(await at('furniture-panel').isVisible());
 
     // With the keyboard alone, from the object just placed to the next one, and back to an unchanged plan.
@@ -55,12 +58,19 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await press('Enter');await saved();assert.equal(await focused(),'drawing');
     await press('Control+z');await saved();assert.equal(await furniture().count(),before+1);
     await press('Control+z');await saved();assert.equal(await furniture().count(),before);
+    // Undo by keyboard also works from the button that was just clicked.
+    await click('redo');await saved();assert.equal(await furniture().count(),before+1);
+    await press('Control+z');await saved();assert.equal(await furniture().count(),before);
+    await at('drawing').focus();
 
     // The list is one stop for Tab, and arrows move inside it.
     await press('f','Control+a','Delete','ArrowDown');assert.equal(await focused(),'floor-lamp');
     await press('Home');assert.equal(await focused(),'bed');
     await press('ArrowRight','ArrowDown');assert.equal(await focused(),'wardrobe');
     await press('Tab');assert.equal(await focused(),'element');await press('Shift+Tab');assert.equal(await focused(),'wardrobe');
+    // F starts a new search instead of adding to the last one.
+    await search.fill('chair');await at('drawing').focus();await press('f');await p.keyboard.type('sofa');assert.equal(await search.inputValue(),'sofa');
+    await press('Escape');
     await press('Escape');assert.equal(await focused(),'Furnish');assert.ok(!await at('furniture-panel').isVisible());
 
     // Every other way out, also after Space on a focused button.
@@ -76,6 +86,8 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     assert.ok(await at('scene').isVisible());assert.ok(await at('furniture-in-3d').isVisible());
     await p.keyboard.type('sofa');await press('Enter');
     assert.ok(await at('drawing').isVisible());assert.match(await at('hint').innerText(),/^Back in Plan/);assert.ok(!await at('furniture-in-3d').isVisible());
+    await click('model');await p.locator('#scene canvas').waitFor();await click('plan');
+    assert.match(await at('hint').innerText(),/^Click inside a room for Sofa/);await at('drawing').focus();
     await press('Escape');await click('Select');
     assert.deepEqual(await at('canvas').boundingBox(),size,'the drawing never changes size');
   }
