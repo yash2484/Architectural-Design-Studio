@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import { Box3, Group, Material, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
+import { FURNITURE_KINDS, furnitureHeights } from "../packages/plan/furniture.ts";
 import type { Box, Opening, Plan } from "../packages/plan/model.ts";
 import { BuildingModel, HEIGHTS_MM, openingSpan, type Piece } from "../studio/scene/building.ts";
 import { mountScene, SceneUnavailableError } from "../studio/scene/index.ts";
@@ -138,7 +139,7 @@ describe("scene meshes from the Willow plan", () => {
   });
 
   test("furniture faces never share a plane with the building, and win the depth test when nearly level", () => {
-    const kinds = ["bed", "sofa", "counter", "island", "bathtub", "desk", "vanity", "dining-table", "coffee-table", undefined] as const;
+    const kinds = [...FURNITURE_KINDS, undefined];
     for (const { label, footprint } of [
       { label: "halfway into the south sill", footprint: [8190, 7000, 2180, 900] },
       { label: "0.5 mm into the sill", footprint: [8190, 6700.5, 2180, 900] },
@@ -166,9 +167,9 @@ describe("scene meshes from the Willow plan", () => {
           }
         }
         // The gap that keeps the planes apart is too small to see, and always inside the footprint.
-        const box = new Box3(), [x, y, w, h] = footprint;
+        const box = new Box3(), [x, y, w, h] = footprint, [low] = furnitureHeights({ id: "seat", footprint, ...(kind ? { kind } : {}) });
         for (const mesh of seat) box.expandByObject(mesh);
-        [box.min.x - mm(x), box.min.y, box.min.z - mm(y), mm(x + w) - box.max.x, mm(y + h) - box.max.z].forEach(gap => {
+        [box.min.x - mm(x), box.min.y - mm(low), box.min.z - mm(y), mm(x + w) - box.max.x, mm(y + h) - box.max.z].forEach(gap => {
           assert.ok(gap > 0 && gap < 0.002, `${name}: bounds ${gap}`);
         });
       } finally { moved.dispose(); }
@@ -300,8 +301,10 @@ describe("scene meshes from the Willow plan", () => {
   });
 
   test("each named room has a finished floor at its anchor", () => {
+    // Rugs cover two of the anchors in the furnished home.
+    const empty = load({ ...willowPlan, items: [] });
     for (const room of willowPlan.rooms) {
-      const hit = probe(model, new Vector3(mm(room.anchor.x), 4, mm(room.anchor.y)), new Vector3(0, -1, 0));
+      const hit = probe(empty, new Vector3(mm(room.anchor.x), 4, mm(room.anchor.y)), new Vector3(0, -1, 0));
       assert.deepEqual([hit?.kind, hit?.id], ["floor", room.id]);
       assert.ok(Math.abs(hit?.point.y ?? NaN) < EPSILON);
     }

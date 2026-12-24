@@ -1,9 +1,8 @@
 import { Box3, type BufferGeometry, Group, type Intersection, Mesh } from "three";
 import { analyze } from "../../packages/plan/engine.ts";
 import { floorFinish } from "../../packages/plan/finishes.ts";
-import type { Box, Opening, Plan, Point } from "../../packages/plan/model.ts";
-import {furnitureBounds,furnitureCollisionIds,furnitureObstacleBoxes} from '../../packages/plan/furniture.ts';
-import { fixtureFurnitureKindById } from "../furnishings.ts";
+import type { Box, FurnitureKind, Opening, Plan, Point } from "../../packages/plan/model.ts";
+import {DOOR_HEAD_MM,furnitureBounds,furnitureCollisionIds,furnitureForm,furnitureHeights,furnitureObstacleBoxes,hangs,liesFlat,overlap} from '../../packages/plan/furniture.ts';
 import { Edges } from "./edges.ts";
 import { BACKGROUND, createFinishes, createSurfaces, type Finishes, type Surfaces } from "./finishes.ts";
 import { ContactShade, groundShade } from "./floors.ts";
@@ -19,11 +18,19 @@ export const HEIGHTS_MM = {
   wall: 2700,
   /** Slab depth below finished floor. Walls and thresholds reach down to the ground plane. */
   slab: 150,
-  doorHead: 2100,
+  doorHead: DOOR_HEAD_MM,
   passageHead: 2100,
   windowSill: 900,
   windowHead: 2100,
 } as const;
+
+/** How far the shading reaches around what stands on legs or one foot. Light comes in under it, so the shading is fainter. */
+const ON_LEGS:Partial<Record<FurnitureKind,number>>={'dining-table':420,'coffee-table':420,desk:420,console:220,bench:220,'side-table':180,
+  'dining-chair':180,'office-chair':220,'bar-stool':150,'floor-lamp':130,plant:200};
+/** How far from a wall something may be and still count as hanging on it. */
+const ON_WALL_MM=60;
+/** More than the thickness of a rug's pattern above its border. */
+const RUG_MM=5;
 
 /** Every outside wall at its real height. */
 export const FULL: Heights = [HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall];
@@ -52,6 +59,8 @@ export class Building {
   readonly #sliced: { readonly geometry: BufferGeometry; readonly bucket: { readonly positions: Float32Array; readonly cuts: Parameters<typeof slice>[2] }; readonly tones: boolean }[] = [];
   readonly #owners = new Map<Mesh, readonly number[]>();
   readonly #furnitureOwners=new Map<Mesh,number>();
+  /** What hangs on an outside wall, by side, and how high it reaches. */
+  readonly #hung:{readonly object:Group;readonly side:number;readonly high:number}[]=[];
   readonly #ownedGeometry=new Set<BufferGeometry>();
   /** Item geometry by kind and size. */
   readonly models=new Map<string,readonly Part[]>();
@@ -91,6 +100,8 @@ export class Building {
       }
     };
 
+    /** Everything something can hang on. Outside walls name the side they face. */
+    const backing:{box:Box;side:number|undefined}[]=[];
     // Wall solids come from the same bands the plan view draws, already split at every jamb.
     const hosted = new Map<string, Opening[]>();
     for (const opening of plan.openings) hosted.set(opening.host, [...hosted.get(opening.host) ?? [], opening]);
@@ -103,7 +114,10 @@ export class Building {
       });
       for (const box of boxes) {
         const owner = own("wall", id), [start, end] = along ? [box[0], box[0] + box[2]] : [box[1], box[1] + box[3]];
-        for (const part of edges.outside(box, along)) solids.box(owner, part.box, base, top, { top: "cut", sides: "plaster" }, part.side);
+        for (const part of edges.outside(box, along)) {
+          backing.push(part);
+          solids.box(owner, part.box, base, top, { top: "cut", sides: "plaster" }, part.side);
+        }
         const before = spans.find(span => span.hi === start), after = spans.find(span => span.lo === end);
         // Two openings share the wall between them, so neither casing passes its middle.
         const room = before && after ? (end - start) / 2 : end - start;
@@ -117,6 +131,7 @@ export class Building {
       const cut = view.cuts.get(opening.id), along = horizontal.get(opening.host);
       if (!cut || along === undefined) throw new Error(`Opening ${opening.id} has no cut in its host wall`);
       const span = openingSpan(opening.kind), side = edges.outside(cut, along)[0]?.side;
+      if (opening.kind === "window") backing.push({ box: cut, side });
       if (span.sill > 0) {
         solids.box(own("sill", opening.id), cut, base, span.sill - 30, { sides: "plaster", top: "trim" }, side);
         foot(opening.host, cut, along, [undefined, undefined]);
@@ -130,27 +145,36 @@ export class Building {
     }
 
     const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
+    const rugs:{bounds:Box;lift:number}[]=[];
     for(const item of plan.items){
-      const [x,y,w,d]=item.footprint,owner=own('furniture',item.id);
-      // Old projects name their fixtures by ID only. The plan view reads the kind the same way.
-      const kind=item.kind??fixtureFurnitureKindById(item.id),key=`${kind} ${w} ${d}`;
+      const {kind,rotation,footprint}=furnitureForm(item),[x,y,w,d]=footprint,owner=own('furniture',item.id),flat=liesFlat(item);
+      const key=`${kind} ${w} ${d}`,bounds=furnitureBounds(item);
       const parts=this.models.get(key)??previous?.models.get(key)??furnitureModel(kind,w,d);
       this.models.set(key,parts);
       const object=new Group();
-      object.position.set((x+w/2)/1000,elevation/1000,(y+d/2)/1000);
-      object.rotation.y=-(item.rotation??0)*Math.PI/180;
+      // Each rug lies on the ones it crosses, so their patterns never share a plane.
+      const lift=flat?Math.max(0,...rugs.filter(rug=>overlap(rug.bounds,bounds)).map(rug=>rug.lift+RUG_MM)):0;
+      if(flat)rugs.push({bounds,lift});
+      object.position.set((x+w/2)/1000,(elevation+lift)/1000,(y+d/2)/1000);
+      object.rotation.y=-rotation*Math.PI/180;
       object.userData={kind:'furniture',id:item.id};
       for(const {finish,geometry} of parts){
         const mesh=new Mesh(geometry,finishes[collisions.has(item.id)?'warning':finish]);
-        mesh.castShadow=true;mesh.receiveShadow=true;
+        mesh.castShadow=!flat&&finish!=='glass';mesh.receiveShadow=true;
         mesh.userData=object.userData;object.add(mesh);
         this.#furnitureOwners.set(mesh,owner);
       }
       this.group.add(object);
       this.bounds.expandByObject(object);
-      // A table lets light in under its top. Everything else stands on the floor with its whole front.
-      const open=kind==='dining-table'||kind==='coffee-table'||kind==='desk';
-      shade.around(furnitureBounds(item),open?420:240,open?0.22:0.4);
+      if(hangs(item)){
+        // Its own back comes first, so a cabinet in a corner stays while the wall beside it is lowered.
+        const [bx,by,bw,bd]=bounds,near:readonly Box[]=[[bx,by-ON_WALL_MM,bw,ON_WALL_MM],[bx+bw,by,ON_WALL_MM,bd],[bx,by+bd,bw,ON_WALL_MM],[bx-ON_WALL_MM,by,ON_WALL_MM,bd]];
+        const wall=[rotation/90,0,1,2,3].flatMap(turn=>backing.filter(({box,side})=>(side===undefined||side===turn)&&overlap(box,near[turn] as Box)))[0];
+        if(wall?.side!==undefined&&!collisions.has(item.id))this.#hung.push({object,side:wall.side,high:furnitureHeights(item)[1]});
+      }
+      if(flat||hangs(item))continue;
+      const reach=kind&&ON_LEGS[kind];
+      shade.around(bounds,reach??240,reach?0.22:0.4);
     }
 
     this.revision = plan.revision;
@@ -186,9 +210,13 @@ export class Building {
     this.group.updateMatrixWorld(true);
   }
 
-  /** Redraws the outside walls at new heights. Nothing else about the building changes. */
+  /** Redraws the outside walls at new heights. What hangs on a wall goes once the wall no longer reaches its top, so nothing floats. */
   lower(heights: Heights) {
     for (const { geometry, bucket, tones } of this.#sliced) slice(geometry, bucket.positions, bucket.cuts, heights, this.#elevation, tones);
+    // Rays ignore `visible` but respect layers, as drawing and shadows do.
+    for(const {object,side,high} of this.#hung)for(const mesh of object.children){
+      if((heights[side] as number)<high)mesh.layers.disableAll();else mesh.layers.set(0);
+    }
   }
 
   /** Maps a raycast hit on this building back to the plan entity it belongs to. */
@@ -214,6 +242,7 @@ export class Building {
     this.group.clear();
     this.#owners.clear();
     this.#furnitureOwners.clear();
+    this.#hung.length=0;
   }
 }
 

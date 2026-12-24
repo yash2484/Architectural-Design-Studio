@@ -55,16 +55,23 @@ export class Sculptor {
 
   constructor(turn = 0) { this.#base = turn; }
 
-  /** Skins the slices in order, from the underside up, then closes each end that is not `open`. */
-  loft(finish: Finish, rings: readonly Ring[], { round = 1, crown = 0, open = "", front }: { round?: number; crown?: number; open?: "" | "start" | "end"; front?: Block } = {}) {
+  #buffer(finish: Finish) {
     let buffer = this.#buffers.get(finish);
     if (!buffer) {
       buffer = { positions: [], normals: [], indices: [] };
       this.#buffers.set(finish, buffer);
     }
-    const { positions, normals, indices } = buffer, directions = arc(round), n = directions.length;
+    return buffer;
+  }
+
+  #facing() {
     const turn = (this.#base + this.turn) % 4;
-    const flip = turn === 1 || turn === 2 ? -1 : 1, swap = turn % 2 === 1, across = turn > 1 ? -1 : 1;
+    return { flip: turn === 1 || turn === 2 ? -1 : 1, swap: turn % 2 === 1, across: turn > 1 ? -1 : 1 };
+  }
+
+  /** Skins the slices in order, from the underside up, then closes each end that is not `open`. */
+  loft(finish: Finish, rings: readonly Ring[], { round = 1, crown = 0, open = "", front }: { round?: number; crown?: number; open?: "" | "start" | "end" | "both"; front?: Block } = {}) {
+    const { positions, normals, indices } = this.#buffer(finish), { swap, across, flip } = this.#facing(), directions = arc(round), n = directions.length;
     const put = (target: number[], x: number, y: number, z: number) => {
       if (swap) target.push(z * across, y, x * flip);
       else target.push(x * across, y, z * flip);
@@ -109,8 +116,8 @@ export class Sculptor {
         if (up > 0) triangle(centre, start + next, start + k); else triangle(centre, start + k, start + next);
       }
     };
-    if (open !== "start") cap(0, -1);
-    if (open !== "end") cap(-1, 1);
+    if (open === "" || open === "end") cap(0, -1);
+    if (open === "" || open === "start") cap(-1, 1);
   }
 
   /** A block with softened corners and edges. */
@@ -159,6 +166,35 @@ export class Sculptor {
     const ring = (y: number, size: number, k: number, out: number, up: number): Ring =>
       ({ x: x + splayX * k, z: z + splayZ * k, y, w: size, d: size, rx: size * corner, rz: size * corner, out, up });
     this.loft(finish, [ring(from, foot, 1, 0, -1), ring(from, foot, 1, 1, 0), ring(to, top, 0, 1, 0), ring(to, top, 0, 0, 1)], { round });
+  }
+
+  /** A thin leaf along `spine`, from stem to tip, seen from both sides. `sx` and `sz` reach from the spine to its right edge. */
+  leaf(finish: Finish, spine: readonly { readonly x: number; readonly y: number; readonly z: number; readonly sx: number; readonly sz: number }[]) {
+    const fold = 0.25, rows = spine.map((p, i) => {
+      const a = spine[Math.max(0, i - 1)] ?? p, b = spine[Math.min(spine.length - 1, i + 1)] ?? p;
+      // The tip has no width, so it borrows the direction of the row before it.
+      const { sx, sz } = p.sx || p.sz ? p : a, [tx, ty, tz] = [b.x - a.x, b.y - a.y, b.z - a.z];
+      const [nx, ny, nz] = [-ty * sz, tx * sz - tz * sx, ty * sx], n = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      const s = Math.sqrt(sx * sx + sz * sz), width = Math.sqrt(p.sx * p.sx + p.sz * p.sz), up = [nx / n, ny / n, nz / n] as const;
+      return [-1, 0, 1].map(k => {
+        const [ex, ey, ez] = [up[0] - k * fold * sx / s, up[1], up[2] - k * fold * sz / s], e = Math.sqrt(ex * ex + ey * ey + ez * ez);
+        return { x: p.x + k * p.sx, y: p.y + Math.abs(k) * Math.min(width, 200) * fold, z: p.z + k * p.sz, n: [ex / e, ey / e, ez / e] as const };
+      });
+    });
+    const buffer = this.#buffer(finish), { positions, normals, indices } = buffer, { swap, across, flip } = this.#facing();
+    for (const side of [1, -1]) {
+      const start = positions.length / 3;
+      for (const row of rows) for (const { x, y, z, n: [nx, ny, nz] } of row) {
+        if (swap) { positions.push(z * across, y, x * flip); normals.push(side * nz * across, side * ny, side * nx * flip); }
+        else { positions.push(x * across, y, z * flip); normals.push(side * nx * across, side * ny, side * nz * flip); }
+      }
+      for (let i = 1; i < rows.length; i++) for (const k of [0, 1]) {
+        const a = start + (i - 1) * 3 + k, b = a + 1, c = a + 3, e = a + 4;
+        const put = (p: number, q: number, r: number) => { if (side > 0) indices.push(p, q, r); else indices.push(p, r, q); };
+        put(a, b, c);
+        if (i < rows.length - 1) put(b, e, c);
+      }
+    }
   }
 
   /** Metres. `width` and `depth` squeeze a model that was drawn larger than its footprint. */

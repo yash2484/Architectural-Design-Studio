@@ -94,7 +94,7 @@ function paint(){
   el('warnings').textContent=drawing.warnings;
   const reference=['north','east','south','west','hall-top','hall-bottom','partition','bath-wall']
     .every(id=>doc.plan.walls.some(wall=>wall.id===id));
-  el('interior').style.display=input('art').checked&&reference?'':'none';
+  el('interior').style.display=input('art').checked&&reference&&!doc.plan.furnished?'':'none';
   svg.classList.toggle('draft',input('draft').checked);
   button('apply').disabled=!pending||invalidFurniture;
   const branch=doc.branches[doc.active];
