@@ -44,12 +44,21 @@ module.exports=async function finishes(browser,url,width,height){
     await press('Shift+Tab','ArrowDown');assert.equal(await focused(),'finish-floor stone');
     assert.deepEqual(await chosen(),{floor:'stone',walls:'sage'});
 
+    // Undo by keyboard works on a swatch, and the focus follows what is chosen, also at the first step.
+    await press('Control+z');assert.equal(await focused(),'finish-floor walnut-boards');
+    await press('Control+z','Control+z');assert.deepEqual(await chosen(),{floor:'walnut-boards',walls:'white'});
+    assert.equal(await focused(),'finish-floor walnut-boards');
+    await press('Control+z');assert.equal(await focused(),'finish-floor boards');assert.ok(await at('undo').isDisabled());
+    await press('Control+Shift+z','Control+Shift+z','Control+Shift+z','Control+Shift+z');assert.equal(await focused(),'finish-floor stone');
+
     // Every choice is one step back and one forward.
     await click('undo');assert.deepEqual(await chosen(),{floor:'walnut-boards',walls:'sage'});
     await click('undo');await click('undo');await click('undo');
     assert.deepEqual(await chosen(),{floor:'boards',walls:'white'});assert.ok(await at('undo').isDisabled());
     await click('redo');await click('redo');await click('redo');await click('redo');await saved();
     assert.deepEqual(await chosen(),{floor:'stone',walls:'sage'});assert.ok(await at('redo').isDisabled());
+    await swatch('walls','clay').click();await saved();assert.equal(await focused(),'finish-walls clay');
+    await press('Control+z');assert.deepEqual(await chosen(),{floor:'stone',walls:'sage'});
 
     // Clicking the floor that a name gave keeps it when the name changes.
     await select('bath');await choose('floor','tile');

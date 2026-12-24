@@ -42,7 +42,7 @@ export function finishGroups(subject:Subject):Group[]{
 
 /**
  * Swatches for the selected room or object. `choose` applies one at once, or returns why it cannot. Nothing means that it did.
- * The radio buttons stay in place while the same thing is selected, so keyboard focus survives each change.
+ * The radio buttons stay in place while the same thing is selected, so keyboard focus survives each change. It follows the choice through Undo.
  */
 export function mountFinishes(host:HTMLElement,choose:(id:string,use:FinishUse,name:string)=>string):FinishControls{
   let shown:Subject|undefined,key='';
@@ -64,8 +64,10 @@ export function mountFinishes(host:HTMLElement,choose:(id:string,use:FinishUse,n
     for(const {use,chosen,note} of groups){
       const group=host.querySelector<HTMLFieldSetElement>(`fieldset[data-use=${use}]`),input=radio(use,chosen);
       if(!group||!input)continue;
+      const focused=group.contains(document.activeElement);
       group.disabled=locked;
       input.checked=true;
+      if(focused&&!locked)input.focus();
       const small=group.querySelector('small');
       if(small)small.textContent=locked?'Locked':note;
     }

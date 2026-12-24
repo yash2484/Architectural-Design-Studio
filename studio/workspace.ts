@@ -359,7 +359,7 @@ function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus();}
 button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;select(selected);focusDrawing();};
 for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
   save(travel(doc,delta));
-  if(button(id).disabled||document.activeElement===document.body)focusDrawing();
+  if(document.activeElement===document.body||button(id).disabled&&document.activeElement===button(id))focusDrawing();
 };
 projects.onchange=()=>{save(activate(doc,projects.selectedIndex));fit();};
 
@@ -548,8 +548,8 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space'&&!model&&(e.target===svg||e.target===document.body||!furniture.open&&e.target===button(tool))){
     e.preventDefault();spacePan=true;svg.classList.add('space-pan');return;
   }
-  // A text field undoes its own typing.
-  if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&!(e.target instanceof HTMLInputElement&&e.target.type!=='checkbox')){
+  // A text field undoes its own typing. Checkboxes and swatches have none.
+  if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&!(e.target instanceof HTMLInputElement&&!['checkbox','radio'].includes(e.target.type))){
     e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;
   }
   if(e.key==='Escape'){
