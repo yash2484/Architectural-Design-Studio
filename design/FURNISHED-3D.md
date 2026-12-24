@@ -15,10 +15,20 @@ Realistic still images stay in the later exterior and lighting phase.
 | Step | Result | Accepted when |
 | --- | --- | --- |
 | 1. Rooms and first furniture | Floor finishes by room, window glass and frames, door leaves with frames and handles, softer light, and models for the nine existing kinds | Yash approves screenshots of the Willow home before step 2 |
-| 2. Full catalog | At least 20 objects for sleeping, seating, dining, kitchen, bath and work, grouped and searchable. Nightstands, chairs, stools and plants become real objects in new Willow projects | Every object places in one click, rotates, collides and matches its plan outline |
-| 3. Finishes | Floor and wall finishes chosen per room and colours per object, saved in the plan with undo | Old projects open unchanged. A finish survives reload, backup and undo |
+| 2. Full catalog | 31 objects for sleeping, living, dining, kitchen, bath, laundry and work, grouped and searchable. Nightstands, chairs, stools and plants become real objects in new Willow projects | Every object places in one click, rotates, collides and matches its plan outline |
+| 3. Finishes | Floor and wall finishes chosen per room and colours per object, saved in the plan with undo. The choices are listed below | Old projects open unchanged. A finish survives reload, backup and undo |
 | 4. Eye level | Stand in a room, walk with keys or by clicking the floor, press Escape to return to orbit | Every Willow door and passage can be walked through. Walls, closed gaps and furniture cannot |
 | 5. Independent verification | A reviewer who wrote none of it checks each step on the real page | PASS recorded in PROGRESS.md |
+
+## Finishes planned for step 3
+
+| Use | Available after step 1 | To add |
+| --- | --- | --- |
+| Floors | Pale oak boards, light tile | Walnut boards, stone, carpet, dark tile |
+| Walls | White | Warm white, sage, clay, soft grey, bathroom tile |
+| Fabrics | Linen, sage | Clay, charcoal, soft blue |
+| Wood | Oak, walnut | Painted white, black |
+| Worktops | Pale stone | Oak, dark stone |
 
 ## Limits that apply to every step
 
@@ -31,5 +41,7 @@ Realistic still images stay in the later exterior and lighting phase.
 
 ## Decisions
 
+- **Near walls are lowered while orbiting.** Yash chose this on 2026-12-24 over full-height walls with a steeper view. It changes only the drawing.
+- **Washing machine and cabinets.** Yash asked for these on 2026-12-24. Cabinets are a wall cabinet and a tall cabinet.
 - **Models are generated in code.** The approved brief asks for simple original objects whose outlines match their meshes. Generating them from the footprint keeps resized furniture in proportion, needs no downloads or licences, and lets tests check every size. Files such as GLB can be added later for detailed pieces.
 - **Materials are shared by name.** `studio/scene/finishes.ts` lists every material once. Rooms, openings and furniture refer to names, so a colour changes in one place.
