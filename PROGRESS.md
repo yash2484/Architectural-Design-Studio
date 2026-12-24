@@ -8,7 +8,15 @@
 
 **Speed.** With the furnished Willow, script and layout time for a wall drag in the plan fell from 28.9 to 7.9 ms at p95 (220 moves, Intel Iris Xe, 1440 × 900, other agents running), because only the changed parts of the drawing are replaced. The author measured a 3D preview at 42.1 and 48.1 ms p95 against the 50 ms limit, so that margin is thin.
 
-**Local PASS on the merged branch.** Lint, types, build, 258 unit tests and the journeys at both sizes. Independent verification is pending.
+**Panel.** "Furnish" in the tool rail opens the catalog in groups with a search. Objects are placed in Plan. Overlap warnings name objects as the element list does.
+
+**Independent review at `5e4f9c4`: FAIL.** Opus 5.6 (high) confirmed the fixes to the step 1 findings, and found one blocking fault: an outside wall stayed at full height in front of the viewer where walls of another thickness met it at one point. It is fixed in `6cc59d0`, which decides for a whole line of wall. The tests now include random homes of aligned rooms with mixed wall thickness, because the earlier random plans rarely lined walls up. The same commit fixes a garden wall that kept a wall up, short posts beside windows, and four small faults in the panel. A recheck is pending.
+
+**Reviewer evidence that still applies.** 500 random plans with 2,682 overlapping pairs gave no disagreement between plan, 3D and warning text. 5,560 random edits ended in the same drawing as a fresh page. No graphics resources grew over 20 view switches and 50 edits. Orbit measured 16.9 ms p95 and plan feedback 15.4 ms p95, both within their limits.
+
+**INCONCLUSIVE: 3D preview speed.** 14 rounds measured 44.0 to 55.4 ms p95 against the 50 ms limit, on battery with other work running. `main` measured 32.2 to 35.9 ms with its simpler scene. Repeat on mains power with a quiet machine.
+
+**Local PASS at `6cc59d0`.** Lint, types, build, 272 unit tests, 13 recovery checks and the journeys at both sizes.
 
 ## 2026-12-24 — Furnished 3D, step 1
 
