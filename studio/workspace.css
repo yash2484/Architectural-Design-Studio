@@ -78,8 +78,7 @@ body:has(#model[aria-pressed=true]) #furniture-in-3d{display:block}
 #furniture-empty p{overflow-wrap:anywhere;margin-bottom:10px}
 #furniture-all{border:1px solid var(--line)}
 #catalog{flex:1 1 0;min-height:0;overflow:auto;padding:0 10px 12px;border-top:1px solid var(--line);scroll-padding:34px 0 8px}
-#catalog h3{position:sticky;top:0;z-index:1;margin:0;padding:10px 6px 4px;background:white;font-size:13px}
-#catalog section+section h3{padding-top:16px}
+#catalog h3{position:sticky;top:0;z-index:1;margin:0;padding:12px 6px 4px;background:white;font-size:13px}
 #catalog [role=group]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 #catalog button{display:grid;grid-template-rows:70px auto;justify-items:center;align-items:center;align-content:start;gap:4px;width:100%;height:auto;padding:4px 4px 8px;text-align:center}
 #catalog button:focus-visible{outline-offset:-2px}
@@ -91,7 +90,7 @@ body:has(#model[aria-pressed=true]) #furniture-in-3d{display:block}
 aside.furnishing #selection:not(:has(#apply:enabled,#error:not(:empty))) #commit{display:none}
 aside.furnishing #fields{position:relative}
 aside.furnishing #fields fieldset~#lock{position:absolute;right:0;bottom:0;margin-right:0}
-aside.furnishing #warnings{max-height:98px;overflow:auto;margin-bottom:0}
+aside.furnishing #warnings{max-height:118px;overflow:auto;margin-bottom:0}
 /* The next object has to wait until the preview is applied or cancelled. */
 aside.furnishing:has(#apply:enabled) #catalog button{opacity:.5}
 @media(max-width:740px){aside.furnishing>#furniture-panel{flex:none}#catalog{flex:none;max-height:60vh}}
