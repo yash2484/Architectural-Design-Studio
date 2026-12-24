@@ -128,7 +128,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
       const door=doorGeometry(o,cut,!vertical);
       const {pivot,tip,closed,clockwise}=door;
       occupied.push([Math.min(tip.x,closed.x),Math.min(tip.y,closed.y),size,size]);
-      const obstruction=solids.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
+      const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
       if(obstruction)warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
       if(size<700)warnings.push(`Narrow door (${size} mm). Check passage clearance.`);
       lines.push(`<g data-id="${escapeText(o.id)}" stroke="${obstruction?'#a22e18':active?'#2056d9':'#424b51'}" fill="none">

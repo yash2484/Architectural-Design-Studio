@@ -1,4 +1,5 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
+// An optional second argument runs one part: recovery, 1280 or 1440. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
@@ -137,15 +138,21 @@ async function recovery(browser){
     await p.setViewportSize({width:1280,height:800});
     await p.goto(new URL('/index.html',url).href);await at('draft').click();await at('plan').click();
     await p.getByRole('link',{name:'Open workspace'}).waitFor();
-    assert.deepEqual(errors,[]);console.log('recovery passed',browser.version());
+    assert.deepEqual(errors,[]);console.log('view passed',browser.version());
   }finally{await context.close();}
 }
-(async()=>{const browser=await chromium.launch({executablePath:chromium.executablePath()});
-  try{
-    await recovery(browser);
-    for(const [width,height] of [[1280,800],[1440,900]]){
-      await run(browser,width,height,true);
-      await run(browser,width,height,false);
-    }
-  }finally{await browser.close();}
-})();
+// Each part has its own browser, so the parts can run at the same time. Name one to run it alone.
+const sized=(width,height)=>async browser=>{
+  await run(browser,width,height,true);
+  await run(browser,width,height,false);
+};
+const parts={
+  view:recovery,recovery:browser=>require('./recovery.cjs')(browser,url),
+  1280:sized(1280,800),1440:sized(1440,900),
+};
+const part=process.argv[3];
+assert.ok(!part||Object.hasOwn(parts,part),`unknown part ${part}`);
+void Promise.all((part?[parts[part]]:Object.values(parts)).map(async work=>{
+  const browser=await chromium.launch({executablePath:chromium.executablePath()});
+  try{await work(browser);}finally{await browser.close();}
+}));

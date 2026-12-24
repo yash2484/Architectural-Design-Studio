@@ -19,3 +19,17 @@ jobs:
           node-version: '24.22.3'
       - run: npm ci
       - run: npm run check
+
+  browser:
+    # Playwright 1.58.2 has no Chromium for Ubuntu 26.04, which ubuntu-latest now uses.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run journeys

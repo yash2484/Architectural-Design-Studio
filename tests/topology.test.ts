@@ -7,20 +7,7 @@ import {
   type TopologyErrorCode,
   topology,
 } from "../packages/plan/topology.ts";
-
-const wall = (
-  id: string,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  thickness = 200,
-): Wall => ({
-  id,
-  start: { x: x0, y: y0 },
-  end: { x: x1, y: y1 },
-  thickness,
-});
+import { lattice, roomGrid, wall } from "./grids.ts";
 
 const pt = (x: number, y: number): Point => ({ x, y });
 
@@ -361,48 +348,7 @@ test("results do not depend on wall order or drawing direction", () => {
   }
 });
 
-/**
- * 9 x 10 rooms of 3 m drawn one room edge at a time (199 walls) plus a garden wall:
- * 300 mm exterior walls, 100 mm partitions, T junctions on the envelope, X inside.
- */
-function roomGrid(): Wall[] {
-  const walls: Wall[] = [];
-  for (let r = 0; r <= 9; r++) {
-    const t = r === 0 || r === 9 ? 300 : 100;
-    for (let c = 0; c < 10; c++)
-      walls.push(wall(`h${r}.${c}`, c * 3000, r * 3000, c * 3000 + 3000, r * 3000, t));
-  }
-  for (let c = 0; c <= 10; c++) {
-    const t = c === 0 || c === 10 ? 300 : 100;
-    for (let r = 0; r < 9; r++)
-      walls.push(wall(`v${c}.${r}`, c * 3000, r * 3000, c * 3000, r * 3000 + 3000, t));
-  }
-  walls.push(wall("garden", 0, 30_000, 30_000, 30_000));
-  return walls;
-}
-
-/** 100 full-length horizontal runs crossing 100 vertical runs: 9,801 rooms. */
-function lattice(): Wall[] {
-  const walls: Wall[] = [];
-  for (let k = 0; k < 100; k++) walls.push(wall(`h${k}`, 0, k * 1000, 99_000, k * 1000, 100));
-  for (let k = 0; k < 100; k++) walls.push(wall(`v${k}`, k * 1000, 0, k * 1000, 99_000, 100));
-  return walls;
-}
-
-/** Milliseconds at p50 and p95 over 30 runs after 5 warm-up runs. */
-function timing(run: () => void): { p50: number; p95: number } {
-  for (let i = 0; i < 5; i++) run();
-  const times: number[] = [];
-  for (let i = 0; i < 30; i++) {
-    const start = performance.now();
-    run();
-    times.push(performance.now() - start);
-  }
-  times.sort((x, y) => x - y);
-  return { p50: times[14] ?? Number.NaN, p95: times[28] ?? Number.NaN };
-}
-
-test("200 walls of rooms resolve exactly within 50 ms at p95", (t) => {
+test("200 walls of rooms resolve exactly", () => {
   const walls = roomGrid();
   assert.equal(walls.length, 200);
   const result = topology(walls);
@@ -417,21 +363,15 @@ test("200 walls of rooms resolve exactly within 50 ms at p95", (t) => {
     columns * rows,
   );
   assert.equal(result.grossAreaMm2, 30_300 * 27_300);
-  const ms = timing(() => topology(walls));
-  t.diagnostic(`room grid p50 ${ms.p50.toFixed(2)} ms, p95 ${ms.p95.toFixed(2)} ms`);
-  assert.ok(ms.p95 < 50, `p95 ${ms.p95.toFixed(2)} ms`);
 });
 
-test("a 200-wall lattice of 9,801 rooms resolves exactly", (t) => {
+test("a 200-wall lattice of 9,801 rooms resolves exactly", () => {
   const walls = lattice();
   const result = topology(walls);
   assert.equal(result.faces.length, 99 * 99);
   assert.equal(result.segments.length, 2 * 100 * 99);
   assert.ok(result.faces.every((f) => f.areaMm2 === 900 * 900));
   assert.equal(result.grossAreaMm2, 99_100 * 99_100);
-  const ms = timing(() => topology(walls));
-  t.diagnostic(`lattice p50 ${ms.p50.toFixed(2)} ms, p95 ${ms.p95.toFixed(2)} ms`);
-  assert.ok(ms.p95 < 50, `p95 ${ms.p95.toFixed(2)} ms`);
 });
 
 /** A free wall far from any plan here, so no whole-grid shortcut can apply. */
@@ -448,7 +388,7 @@ function generalPath(walls: readonly Wall[]): Topology {
   };
 }
 
-test("full-span grids measure the same with an unrelated free wall present", (t) => {
+test("full-span grids measure the same with an unrelated free wall present", () => {
   const mixed = [
     wall("r0", 4500, 0, 0, 0, 300),
     wall("r1", 0, 2000, 4500, 2000, 115),
@@ -459,11 +399,6 @@ test("full-span grids measure the same with an unrelated free wall present", (t)
   ];
   assert.equal(topology(mixed).grossAreaMm2, 4775.5 * 5250);
   for (const walls of [mixed, lattice()]) assert.deepEqual(generalPath(walls), topology(walls));
-  // The general algorithm on 9,801 rooms; reported, with a bound against regressions only.
-  const walls = [...lattice(), outlier];
-  const ms = timing(() => topology(walls));
-  t.diagnostic(`general-path lattice p50 ${ms.p50.toFixed(2)} ms, p95 ${ms.p95.toFixed(2)} ms`);
-  assert.ok(ms.p95 < 500, `p95 ${ms.p95.toFixed(2)} ms`);
 });
 
 test("refuses a plan whose measuring raster would exceed the cell limit", () => {

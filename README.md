@@ -29,9 +29,9 @@ Open `/workspace.html` and duplicate Willow House to try an alternative. Select 
 
 For keyboard placement, activate a catalog button, use the arrows to choose a room and press Enter to preview. Nudge the preview with the arrows before applying. Width and depth follow the drawing axes. A quarter turn or resize keeps the centre fixed. The 3D view uses 900 mm high blocks to show fit. Willow’s nightstands, chairs, stools and kitchen details are fixed illustrations. They stay in place when you move a modeled item and do not count toward fit warnings.
 
-The browser saves each alternative and its undo/redo history at this origin. Use **Files** to download a JSON backup or import alternatives as copies. If another tab saves first, download your work before reloading.
+The browser saves each alternative and its undo/redo history at this origin. Use **Files** to download a JSON backup or import alternatives as copies. If another tab saves first, download your work before reloading. If a save fails or the stored project cannot be opened, a notice above Properties explains what happened and what you can do. A backup too large to import again leaves out the oldest undo steps and tells you.
 
-For browser checks, with Playwright and Chromium installed and `playwright` resolvable by Node, run `node benchmarks/workspace.cjs http://127.0.0.1:5199` using your dev URL. This runs the [editing checks](benchmarks/editing.cjs), [furniture journey](benchmarks/furniture.cjs) and [workspace journey](benchmarks/workspace.cjs) in isolated contexts at 1280 × 800 and 1440 × 900. Set `SHOTS` to an existing directory for screenshots. See [renderer replay](design/RENDERER-REPLAY.md) for the synthetic comparison.
+For browser checks, install Chromium once with `npx playwright install chromium`, then run `npm run build` and `npm run journeys`. CI runs the same checks on the production build. To check a running dev server instead, use `node benchmarks/workspace.cjs http://127.0.0.1:5199` with your dev URL. Both commands run the [editing checks](benchmarks/editing.cjs), [furniture journey](benchmarks/furniture.cjs), [workspace journey](benchmarks/workspace.cjs) and [recovery checks](benchmarks/recovery.cjs) in separate browsers. The first three run at 1280 × 800 and 1440 × 900. Set `SHOTS` to an existing directory for screenshots. See [renderer replay](design/RENDERER-REPLAY.md) for the synthetic comparison.
 
 ## Try the Phase 2.1 prototype
 
@@ -62,6 +62,6 @@ Switch to Studio Office from the project menu to try the same divider control wi
 
 ## Check the workspace
 
-Run `npm run check` for lint, strict type checking, tests and a production build. Use `npm test` for just the tests. The [decision brief](design/DECISION-BRIEF.md) describes how to reproduce the earlier design experiments.
+Run `npm run check` for lint, strict type checking, tests and a production build. Use `npm test` for just the tests. The speed limits run last and on their own (`npm run test:timing`), so close other heavy programs if one fails. The [decision brief](design/DECISION-BRIEF.md) describes how to reproduce the earlier design experiments.
 
 See [project scope](PROJECT.md), [product goals](PRODUCT.md), [domain terminology](CONTEXT.md) and [current progress](PROGRESS.md).

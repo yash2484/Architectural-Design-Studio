@@ -1,5 +1,25 @@
 # Project progress
 
+## 2026-12-24 — Reliability pass
+
+[PR #7](https://github.com/yash2484/Architectural-Design-Studio/pull/7) closes the follow-ups listed under the merge reviews below, before the furnished 3D phase.
+
+**What changed.** A stored project that cannot be opened is explained, kept, and can be downloaded or set aside. The browser warns before leaving with unsaved work. A failed save stays explained until a save succeeds. A failed 3D download offers a reload, because Chromium 145 remembers the failure until then. Cancel ends a held drag. A backup too large to import leaves out the oldest undo steps and says so. Door swings report the wall below a window, and furniture no longer flickers where it shares a surface with that wall. CI runs every browser check on the production build. The timing limits are unchanged and run on their own after the other tests.
+
+**First independent review at `eadefe1`: FAIL.** Opus 5.6 (high) showed that a tab could overwrite another tab's project when both had the same revision number, after site data was cleared or a project was set aside. CodeRabbit reported the first case separately. This PR introduced it by reconnecting to storage. Every save now carries a unique mark that is checked with the revision. Both cases, a repeated press on the set-aside button and a project saved before marks existed have browser checks. The review also found a race in one browser check and CodeRabbit found a one-byte error in the backup size. Both are fixed.
+
+**Recheck at `a3b2cca`: FAIL on a new defect.** A fresh Opus 5.6 session (medium) could not overwrite another tab's project in 93 random multi-tab histories with 3,827 operations, and backup sizes matched in 174,780 comparisons. It found that the new mark used `crypto.randomUUID`, which browsers provide only on https and localhost. On a plain http address saving stopped at "Saving…" with no explanation. Marks and new element IDs now use `crypto.getRandomValues`, and any error while saving shows the failed-save notice. A browser check without `randomUUID` covers both and failed before the fix. The check for repeated presses missed a removed guard in 2 of 4 full runs, so it now presses the button at the exact moment of the first save.
+
+**Reviewer evidence that still applies.** 44,241 random histories produced valid backups. 5,619 random layouts matched a sampled door swing area. Four deliberate breakages were all caught by the browser checks.
+
+**Still open, none blocking:**
+
+- A tab still running a build from before marks can overwrite a project if site data is cleared during the upgrade and the revisions match. Reloading old tabs avoids it.
+- A tab left open after site data is cleared still says "Saved locally" until its next edit. This was already the case.
+- Real storage quota failures, a physical graphics card, a real screen reader and browsers other than Chromium are untested.
+- The header is cramped at phone width.
+- Formal hardware performance remains INCONCLUSIVE.
+
 ## 2026-12-24 — Merge reviews for the workspace and furniture editing
 
 **Independent code review: PASS on both PRs.** Opus 5.6 (high) reviewed `7ace66b` for PR #5 and `9d2d478` for PR #6 in separate worktrees and reproduced no blocking defect. PR #5 held through about 50,000 randomised edits and 10,514 altered backups. PR #6 opened a backup made by the PR #5 build, and its fit checks matched an independent calculation on 21,637 placements. Sonnet 5.6 (medium) separately passed the browser journeys on both revisions.

@@ -1,5 +1,5 @@
 import {willowPlan} from '../fixtures/willow.ts';
-import {activate,begin,fork,importCopy,record,travel,type Project} from '../packages/document/history.ts';
+import {activate,backup,begin,fork,importCopy,importLimit,record,travel,type Project} from '../packages/document/history.ts';
 import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
 import {furnitureCollides,furnitureObstacleBoxes,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
@@ -7,10 +7,11 @@ import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
 import type {FurnitureKind,Opening,Plan,Point} from '../packages/plan/model.ts';
 import {furnitureArtDefinitions,furnitureCatalog,willowCompanions} from './furnishings.ts';
+import {randomId} from './id.ts';
 import {clearSize,draw,extent,type View} from './plan/drawing.ts';
 import {caption,explain,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
-import {openStore} from './projects/storage.ts';
+import {openStore,SaveConflict} from './projects/storage.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
 const button=(id:string)=>el<HTMLButtonElement>(id);
@@ -26,7 +27,9 @@ let wallPointer:MouseEvent|undefined;
 let doc=begin('Willow House',willowPlan),base=analyze(doc.plan);
 let pending:{plan:Plan;view:View}|undefined;
 let invalidFurniture=false;
-let store:Awaited<ReturnType<typeof openStore>>|undefined;
+let store:Awaited<ReturnType<typeof openStore>>|undefined,saving=false;
+// The last project known to be in storage, or the one on screen at the start.
+let stored=doc;
 let scene:ReturnType<typeof import('./scene/index.ts').mountScene>|undefined;
 let model=false,viewRequest=0;
 let sceneBranch=-1;
@@ -37,9 +40,25 @@ const chosenWall=()=>doc.plan.walls.find(w=>w.id===selected);
 const chosenOpening=()=>doc.plan.openings.find(o=>o.id===selected);
 const chosenRoom=()=>doc.plan.rooms.find(r=>r.id===selected);
 const current=()=>pending?.plan??doc.plan;
-const nextId=(kind:string)=>`${kind}-${crypto.randomUUID().slice(0,8)}`;
+const nextId=(kind:string)=>`${kind}-${randomId().slice(0,8)}`;
 const hint=(s:string)=>{el('hint').textContent=s;};
 const error=(s:string)=>{el('error').textContent=s;};
+/** Unlike an error, a notice stays until its own topic is settled, whatever is selected or shown meanwhile. */
+function notify(topic:'storage'|'model'|'backup',text='',actions:[label:string,run:()=>unknown][]=[]){
+  const old=el('notices').querySelector(`[data-topic=${topic}]`),focused=old?.contains(document.activeElement);
+  if(old?.querySelector('p')?.textContent===text)return;
+  const box=document.createElement('div'),words=document.createElement('p');let busy=false;
+  box.dataset.topic=topic;words.textContent=text;box.append(words);
+  for(const [label,run] of actions){
+    const b=document.createElement('button');b.type='button';b.textContent=label;
+    // A disabled button would drop the keyboard focus, so a repeated press is ignored instead.
+    b.onclick=async()=>{if(busy)return;busy=true;try{await run();}finally{busy=false;}};box.append(b);
+  }
+  if(!text)old?.remove();else if(old)old.replaceWith(box);else el('notices').append(box);
+  if(focused)(text?box.querySelector('button'):model?button('model'):svg)?.focus();
+}
+const reload=()=>location.reload();
+window.addEventListener('beforeunload',e=>{if(doc!==stored)e.preventDefault();});
 
 function camera(){
   const width=span/zoom,height=width*svg.clientHeight/Math.max(1,svg.clientWidth);
@@ -121,10 +140,17 @@ sceneBox.addEventListener('scene-context',e=>{
 button('model').onclick=async()=>{
   if(model)return;
   const request=++viewRequest;
+  const mountScene=await import('./scene/index.ts').then(({mountScene})=>mountScene,()=>undefined);
+  // Plan or a drawing tool was chosen while the 3D code was loading.
+  if(request!==viewRequest)return;
+  if(!mountScene){
+    // Chromium remembers a failed module download until the page reloads, so importing again cannot work.
+    notify('model','The 3D view could not be loaded. You can keep working in Plan, or reload the page to try again. Saved work is kept when you reload.',
+      [['Reload to try again',reload],['Close',()=>notify('model')]]);
+    return;
+  }
+  notify('model');
   try{
-    const {mountScene}=await import('./scene/index.ts');
-    // Plan or a drawing tool was chosen while the 3D code was loading.
-    if(request!==viewRequest)return;
     model=true;sceneBox.hidden=false;svg.style.display='none';
     if(!scene)scene=mountScene(sceneBox,current());else {
       scene.update(current());
@@ -260,13 +286,43 @@ function save(next:Project){
   doc=next;base=analyze(doc.plan);
   projects.replaceChildren(...doc.branches.map((b,i)=>new Option(b.name,String(i))));projects.selectedIndex=doc.active;
   select([...doc.plan.walls,...doc.plan.rooms,...doc.plan.openings,...doc.plan.items].some(e=>e.id===selected)?selected:'');
-  if(!store)return;
+  persist();
+}
+function persist(){
+  const next=doc;
+  if(!store||!saving)return;
   el('saved').textContent='Saving…';
-  store.save(next).then(()=>{if(doc===next)el('saved').textContent='Saved locally';},e=>{if(doc===next){el('saved').textContent='Unsaved';error(message(e));}});
+  return store.save(next).then(()=>{
+    stored=next;
+    if(doc===next){el('saved').textContent='Saved locally';notify('storage');}
+  },e=>{
+    if(doc!==next)return;
+    el('saved').textContent='Unsaved';
+    if(e instanceof SaveConflict)explainConflict();
+    else notify('storage','Your latest changes could not be saved in this browser. They are still on screen. Try again, or download a copy to keep them.',
+      [['Try again',persist],['Download a copy',downloadCopy]]);
+  });
+}
+function explainConflict(){
+  notify('storage','Another tab saved this project first, so changes in this tab are not being saved. Download a copy of this tab, then reload to open the other version.',
+    [['Download a copy',downloadCopy],['Reload',reload]]);
+}
+function explainUnreadable(raw:unknown,lead='Your saved project could not be opened. It is still stored in this browser and has not been changed.'){
+  notify('storage',`${lead} The plan shown is an example, and work done now is not being saved.`,
+    [['Download stored copy',()=>deliver(JSON.stringify(raw),'plan-studio-stored-copy.json')],['Set it aside and save here',async()=>{
+      try{await store?.setAside();}
+      catch(e){
+        if(e instanceof SaveConflict)explainConflict();
+        else explainUnreadable(raw,'The stored project could not be set aside, so it is still in place and has not been changed.');
+        return;
+      }
+      saving=true;hint('Saving here again. The project set aside is kept under Files.');
+      await persist();
+    }]]);
 }
 function commit(){if(pending&&!invalidFurniture){save(record(doc,pending.plan));if(!model)svg.focus();}}
 button('apply').onclick=commit;
-button('cancel').onclick=()=>{pending=undefined;placing=undefined;select(selected);};
+button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;placing=undefined;select(selected);};
 button('undo').onclick=()=>save(travel(doc,-1));button('redo').onclick=()=>save(travel(doc,1));
 projects.onchange=()=>{save(activate(doc,projects.selectedIndex));fit();};
 
@@ -500,6 +556,13 @@ for(const action of ['new','copy','files'])button(action).onclick=()=>{
   const files=action==='files';
   el('title').textContent=files?'Project files':action==='new'?'New blank plan':'Duplicate alternative';
   el('transfer').hidden=!files;el('nameLabel').hidden=button('confirm').hidden=files;
+  el('kept').replaceChildren();
+  if(files)store?.listAside().then(copies=>el('kept').replaceChildren(...copies.map(({key,date})=>{
+    const b=document.createElement('button');b.type='button';
+    b.textContent=`Download project set aside ${date.toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}`;
+    b.onclick=()=>store?.readAside(key).then(raw=>deliver(JSON.stringify(raw),'plan-studio-stored-copy.json')).catch(unlisted);
+    return b;
+  }))).catch(unlisted);
   input('name').value='';input('name').disabled=files;el('problem').textContent='';input('upload').value='';
   dialog.onsubmit=e=>{
     if(e.submitter!==button('confirm'))return;
@@ -511,15 +574,25 @@ for(const action of ['new','copy','files'])button(action).onclick=()=>{
   };
   dialog.showModal();
 };
-button('download').onclick=()=>{
-  const url=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:'application/json'}));
-  const link=document.createElement('a');link.href=url;link.download='plan-studio.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-};
+const unlisted=()=>{el('problem').textContent='Projects set aside in this browser could not be read. They have not been changed.';};
+function deliver(text:string,name:string){
+  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function downloadCopy(){
+  const {text,undo,redo,fits}=backup(doc);
+  deliver(text,'plan-studio.json');
+  const left=[undo&&`the oldest undo steps (${undo})`,redo&&`the furthest redo steps (${redo})`].filter(Boolean).join(' and ');
+  const note=!left&&fits?'':`${left?`The full history is too large to import again, so this copy leaves out ${left}. `:''}Every alternative and its current plan is included.${fits?'':' The file is still over 16 MB, so Import will not open it.'}`;
+  if(dialog.open)el('problem').textContent=note;
+  else notify('backup',note,[['Close',()=>notify('backup')]]);
+}
+button('download').onclick=downloadCopy;
 input('upload').onchange=async()=>{
   const file=input('upload').files?.[0];if(!file)return;
   pending=undefined;
   try{
-    if(file.size>16*1024*1024)throw new Error('File exceeds 16 MB.');
+    if(file.size>importLimit)throw new Error('File exceeds 16 MB.');
     const imported=JSON.parse(await file.text());
     if(!dialog.open||input('upload').files?.[0]!==file)return;
     save(importCopy(doc,imported));dialog.close();showPlan();fit();
@@ -527,9 +600,15 @@ input('upload').onchange=async()=>{
 };
 async function load(){
   document.body.inert=true;
-  try{store=await openStore();if(store.initial)doc=store.initial;el('saved').textContent='Local project';}
-  catch{el('saved').textContent='Session only';}
+  try{store=await openStore();}catch{store=undefined;}
   finally{document.body.inert=false;}
+  saving=!!store&&!store.unreadable;
+  if(store?.initial)doc=store.initial;
+  stored=doc;
+  el('saved').textContent=saving?'Local project':'Session only';
+  if(store?.unreadable)explainUnreadable(store.unreadable.raw);
+  else if(!store)notify('storage','Browser storage could not be opened, so a project saved here cannot be shown. The plan shown is an example, and work done now is not being saved. Download a copy before you leave, or reload to try again.',
+    [['Download a copy',downloadCopy],['Reload',reload]]);
    base=analyze(doc.plan);
    el('art-defs').innerHTML=furnitureArtDefinitions();el('interior').innerHTML=willowCompanions();
   projects.replaceChildren(...doc.branches.map((b,i)=>new Option(b.name,String(i))));projects.selectedIndex=doc.active;

@@ -185,8 +185,10 @@ export class Building {
       const corners = face.outline.map(p => toScene(p, 0, elevation));
       buckets.floor.polygon(owner, UP, corners, triangles);
     });
-    const itemGeometry=new BoxGeometry(1,1,1),itemMaterial=new MeshStandardMaterial({color:0xb7c1b0,roughness:0.82});
-    const collisionMaterial=new MeshStandardMaterial({color:0xa22e18,roughness:0.82});
+    // Items are as tall as a sill, so their faces can coincide with it. The depth offset draws the item, and its warning, in front.
+    const offset={polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1};
+    const itemGeometry=new BoxGeometry(1,1,1),itemMaterial=new MeshStandardMaterial({color:0xb7c1b0,roughness:0.82,...offset});
+    const collisionMaterial=new MeshStandardMaterial({color:0xa22e18,roughness:0.82,...offset});
     const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
     for(const item of plan.items){
       const [x,y,w,h]=furnitureBounds(item),owner=pieces.push({kind:'furniture',id:item.id})-1;
