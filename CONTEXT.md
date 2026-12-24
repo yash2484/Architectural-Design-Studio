@@ -6,3 +6,6 @@
 - **Room** has a stable identity and a purpose. Its enclosed shape is derived from the walls.
 - **Clear dimension** measures between finished faces. Outside dimensions measure the envelope. Store lengths in millimetres and convert at display boundaries.
 - **Proposal** means an uncommitted change against a specific revision. Both direct and assisted edits must respect locks, including indirect effects.
+- **Kind** names what a furniture item is, such as a sink counter. It decides the plan symbol, the 3D model and the heights the item occupies. The catalog can offer one kind in several sizes.
+- **Overlap** needs both footprints and heights to meet. A wall cabinet above a counter does not overlap it.
+- **Lowered wall** is an outside wall drawn at 500 mm while the viewer orbits in front of it. The plan does not change.

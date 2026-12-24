@@ -67,6 +67,7 @@ function labelPoint(outline:readonly Point[]):Point{
   return best;
 }
 
+/** The plan as markup. `floors` and `lines` hold one element each, so that a change replaces only what it touches. */
 export function draw(plan:Plan,view:View,base:View,selected:string) {
   const {left,top,width,height}=extent(plan.walls);
   const floors:string[]=[],labels:string[]=[],rows:string[]=[],warnings:string[]=[],measures:Measure[]=[];
@@ -178,6 +179,6 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
       <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${round?w/2:40}" ry="${round?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);
   }
   if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm · axes</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
-  const badges=measures.map(m=>placeMeasure(m,occupied)).join('');
-  return {floors:floors.join(''),lines:`${rugs.join('')}${lines.join('')}<g class="labels">${labels.join('')}</g>${badges}`,rows:rows.join(''),warnings:[...new Set(warnings)].join(' ')};
+  const badges=measures.map(m=>placeMeasure(m,occupied)).filter(Boolean);
+  return {floors,lines:[...rugs,...lines,`<g class="labels">${labels.join('')}</g>`,...badges],rows:rows.join(''),warnings:[...new Set(warnings)].join(' ')};
 }

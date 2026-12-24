@@ -10,6 +10,7 @@ import {type FurnitureCatalogEntry,furnitureArtDefinitions,furnitureName,willowC
 import {mountFurniturePanel} from './furnishings/panel.ts';
 import {randomId} from './id.ts';
 import {clearSize,draw,extent,type View} from './plan/drawing.ts';
+import {partsIn} from './plan/parts.ts';
 import {caption,explain,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
@@ -86,11 +87,12 @@ svg.onwheel=e=>{
 };
 new ResizeObserver(()=>{if(!model)camera();}).observe(svg);
 
+const showFloors=partsIn(el('floors')),showLines=partsIn(el('lines'));
 function paint(){
   const plan=current(),view=pending?.view??base;
   const drawing=draw(plan,view,base,selected);
-  el('floors').innerHTML=drawing.floors;
-  el('lines').innerHTML=drawing.lines;
+  showFloors(drawing.floors);
+  showLines(drawing.lines);
   el('areas').innerHTML=drawing.rows;
   el('warnings').textContent=drawing.warnings;
   const reference=['north','east','south','west','hall-top','hall-bottom','partition','bath-wall']

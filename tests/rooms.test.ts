@@ -94,7 +94,7 @@ describe("floor finishes", () => {
     const names = ["Bath", "Study", "Laundry", "Bedroom"];
     for (const name of names) {
       const plan = { ...willowPlan, rooms: willowPlan.rooms.map(room => room.id === "bath" ? { ...room, name } : room) };
-      const view = analyze(plan), svg = draw(plan, view, view, "").floors;
+      const view = analyze(plan), svg = draw(plan, view, view, "").floors.join("");
       const drawn = view.faces.map((_, i) => new RegExp(`data-face="${i}"[^>]*fill="url\\(#art-(tile|oak)\\)"`).exec(svg)?.[1] === "tile" ? "tile" : "boards");
       const all = triangles(built(load(plan)));
       const built3d = view.faces.map((face, i) => all.find(t => t.piece.kind === "floor" && t.piece.id === (face.room?.id ?? `face:${i}`) && !SHADES.has(t.surface))?.surface);
