@@ -8,7 +8,7 @@ export function furnitureBounds(item:Item):Box{
   return (item.rotation??0)%180===90?[x+(w-h)/2,y+(h-w)/2,h,w]:item.footprint;
 }
 
-/** A window cut is still occupied by wall for whole-item fit; doors and passages stay open. */
+/** A window cut is still occupied by wall for furniture and door swings; doors and passages stay open. */
 export function furnitureObstacleBoxes(plan:Plan,wallBoxes:readonly Box[],cuts:ReadonlyMap<string,Box>):Box[]{
   return [...wallBoxes,...plan.openings.filter(opening=>opening.kind==='window').flatMap(opening=>{
     const cut=cuts.get(opening.id);return cut?[cut]:[];
