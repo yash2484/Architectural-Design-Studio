@@ -1,9 +1,28 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d or switches3d. Without it, every part runs.
+// An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
+/** In a narrow window everything in the header is whole and apart, whatever it says about saving. */
+async function header(p,touch){
+  for(const width of [360,390,430]){
+    await p.setViewportSize({width,height:844});
+    for(const words of ['Local project','Saved locally','Session only','Unsaved','Saving…']){
+      const boxes=await p.evaluate(words=>{
+        const saved=document.querySelector('#saved'),said=saved.textContent;saved.textContent=words;
+        const boxes=[...document.querySelectorAll('header :is(select,button,small)')].map(one=>{const {left,right,top,bottom}=one.getBoundingClientRect();return {id:one.id,left,right,top,bottom,cut:one.scrollWidth>one.clientWidth+1||one.scrollHeight>one.clientHeight+1};});
+        saved.textContent=said;return boxes;
+      },words);
+      assert.equal(boxes.length,9);
+      for(const [i,a] of boxes.entries()){
+        assert.ok(a.left>=0&&a.right<=width&&a.top>=0&&!a.cut,`${a.id} is whole at ${width} px with "${words}"`);
+        if(touch&&a.id!=='saved')assert.ok(a.right-a.left>=44&&a.bottom-a.top>=44,`${a.id} is large enough to tap at ${width} px`);
+        for(const b of boxes.slice(i+1))assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,`${a.id} and ${b.id} are apart at ${width} px`);
+      }
+    }
+  }
+}
 async function run(browser,width,height,editing){
   const context=await browser.newContext({viewport:{width,height}});
   const p=await context.newPage(),errors=[];
@@ -142,6 +161,9 @@ async function recovery(browser){
     const canvas=await at('canvas').boundingBox();
     assert.ok(canvas.width>=360,`drawing is ${canvas.width}px wide in a 390px window`);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no sideways page scroll');
+    await header(p,false);
+    const phone=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    try{const q=await phone.newPage();await q.goto(url);await q.locator('#delta').waitFor();await header(q,true);}finally{await phone.close();}
 
     await p.setViewportSize({width:1280,height:800});
     await p.goto(new URL('/index.html',url).href);await at('draft').click();await at('plan').click();
@@ -209,6 +231,7 @@ const parts={
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
   willow3d:edited('willow'),banyan3d:edited('banyan'),switches3d:browser=>require('./scene.cjs')(browser,url,1280,800,'willow',['resources']),
+  walk:browser=>require('./walk.cjs')(browser,url,['moving','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady']),
 };
 const part=process.argv[3];
 assert.ok(!part||Object.hasOwn(parts,part),`unknown part ${part}`);

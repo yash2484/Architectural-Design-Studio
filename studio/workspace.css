@@ -127,3 +127,48 @@ aside.furnishing>#selection{display:flex;flex-direction:column;max-height:calc(1
 aside.furnishing>#selection>*{flex:none}
 aside.furnishing>#selection>#finishes{flex:0 1 auto;min-height:76px;overflow:auto;margin:10px -16px 0;padding:0 16px 6px}
 aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
+
+/* Walking through the home. The picture takes all the room below the header, and the bar lies over it. */
+.walking :is(nav,aside,#zoom),#walk-bar[hidden],.by-touch{display:none}
+.walking main{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.walking :is(#canvas,#notices){grid-area:1/1}
+.walking #notices{position:absolute;right:12px;bottom:12px;width:320px;max-width:calc(100% - 24px);max-height:45%;border:0;border-radius:5px}
+/* The ring follows the keyboard, also when the browser still counts the focus as set by it. */
+.walking #scene canvas:not(.keyed){outline:none}
+#walk-bar{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 8px;width:max-content;max-width:calc(100% - 24px);padding:6px 8px 7px 12px;background:white;border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 5px #18243a0d}
+.walk-label{margin:0}
+#walk-room{justify-content:start;border:1px solid #7f8791;text-overflow:ellipsis}
+#walk-end{border:1px solid var(--line)}
+.walk-keys{grid-column:1/-1;font-size:12px;text-align:center}
+#walk-note{grid-column:1/-1;width:0;min-width:100%;color:#23282f;font-size:12px;text-align:center}
+#walk-note:empty{display:none}
+@media(min-width:741px){#walk-note{display:none}}
+@media(max-width:740px){
+  body.walking{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+  #walk-bar{top:8px;max-width:calc(100% - 16px);padding:5px;grid-template-columns:minmax(0,1fr) auto}
+  .walk-label{position:absolute;clip-path:inset(50%)}
+}
+@media(max-width:740px),(max-height:500px){#walk-bar.known .walk-keys{display:none}}
+@media(pointer:coarse){
+  .by-mouse{display:none}.by-touch{display:inline}
+  #walk-bar :is(select,button),#zoom:has(#walk:not([hidden])) button{height:44px;min-width:44px}
+  /* An iPhone zooms the page for a list in smaller type. */
+  #walk-room{font-size:16px}
+}
+
+/* The header of a narrow window has two rows: the alternatives, then the view and the history. */
+@media(max-width:740px){
+  header{height:auto;min-height:90px;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px;overflow:visible}
+  header .mark{display:none}
+  header .actions{display:contents}
+  /* As wide as the row without the two buttons, so the switch always starts the second row. */
+  #project{flex:1 1 calc(100% - 220px);max-width:none;justify-content:start;text-overflow:ellipsis}
+  #saved{flex:1 1 0;min-width:0;max-width:none;font-size:12px;line-height:1.2;text-align:right}
+  header :is(#undo,#redo,#files){padding:0 5px;gap:4px}
+  .modes button{padding:0 10px}
+}
+@media(max-width:740px) and (pointer:coarse){
+  header :is(select,button),header .modes button{height:44px;min-width:44px}
+  .modes{padding:0 3px}
+  #project{font-size:16px}
+}

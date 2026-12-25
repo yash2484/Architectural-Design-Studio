@@ -251,3 +251,4 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
   }catch(error){console.error(width,home,errors,await at('error').textContent().catch(()=>''),await hint().catch(()=>''));throw error;}
   finally{await Promise.all([three,flat].map(({context})=>context.close()));}
 };
+module.exports.open=open;

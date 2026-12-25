@@ -31,6 +31,8 @@ export interface Hands {
   refresh(): void;
   /** Ends a press without telling the app. */
   release(): void;
+  /** Takes the hands and the camera controls off the picture, with the view at rest, or gives it back to them. */
+  pause(on: boolean): void;
   dispose(): void;
 }
 
@@ -149,25 +151,36 @@ export function mountHands(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
   const blur = () => canvas.classList.remove("keyed");
 
   const listeners = [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", stop], ["lostpointercapture", stop], ["pointerleave", leave]] as const;
-  for (const [name, run] of listeners) canvas.addEventListener(name, run, { capture: true });
-  canvas.addEventListener("contextmenu", menu);
-  canvas.addEventListener("keydown", key);
-  canvas.addEventListener("blur", blur);
+  const listen = (on: boolean) => {
+    const change = on ? "addEventListener" : "removeEventListener";
+    for (const [name, run] of listeners) canvas[change](name, run as EventListener, { capture: true });
+    canvas[change]("contextmenu", menu);
+    canvas[change]("keydown", key);
+    canvas[change]("blur", blur);
+  };
+  const release = () => {
+    const done = end();
+    if (done?.held && canvas.hasPointerCapture(done.pointer)) canvas.releasePointerCapture(done.pointer);
+    forget();
+  };
+  listen(true);
 
   return {
     refresh,
-    release() {
-      const done = end();
-      if (done?.held && canvas.hasPointerCapture(done.pointer)) canvas.releasePointerCapture(done.pointer);
-      forget();
+    release,
+    pause(on) {
+      if (on) {
+        release();
+        blur();
+        settle();
+      }
+      controls.enabled = !on;
+      listen(!on);
     },
     dispose() {
       end();
       forget();
-      for (const [name, run] of listeners) canvas.removeEventListener(name, run, { capture: true });
-      canvas.removeEventListener("contextmenu", menu);
-      canvas.removeEventListener("keydown", key);
-      canvas.removeEventListener("blur", blur);
+      listen(false);
     },
   };
 }
