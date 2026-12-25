@@ -2,7 +2,7 @@
 
 ## 2026-12-26 — Walk at eye level, new README and license
 
-**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. The first independent review failed it, its findings are fixed, and a second one checks that. Waiting for GitHub, that review and Yash.
+**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. Two independent reviews failed it, their findings are fixed, and a third one checks that. Waiting for GitHub, that review and Yash.
 
 **Walking.** **Walk** in the 3D view starts it, with keys, mouse or touch. The picture fills the window, and a list goes to any room at once. Walls, windows, open doors and furniture stop the walker. The plan never changes. The header no longer overlaps on phones.
 
@@ -14,7 +14,11 @@
 
 Two smaller findings are fixed as well. A pinch with two fingers turned the view. The checks did not notice when Q and E were swapped, or when a walk went on after the window had lost the keys. Tests for all three are in place.
 
-**Local PASS.** Lint, types, build, 426 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
+**Second independent review, of `3597ac3`: FAIL.** No walk started outside any more, but in 4 of 108 small homes with two rooms the start stood on the threshold and looked along the outer wall. That look slipped exactly between two parts of the wall and counted as wide open. Now it cannot, and the test over small homes checks the view as well as the place. Of 215 places in Willow and Banyan only the dining room's moved by it, by 20 cm. The reviewer's own sample now finds none.
+
+Three smaller findings are fixed with tests too. With a door or window selected, a walk could start in a third room beyond the end of its wall, as with the guest toilet's door in Banyan. A finger that came back during a pinch turned the view. No unit test noticed a pinch that counted as a tap.
+
+**Local PASS.** Lint, types, build, 428 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
 
 **GitHub, six failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. The other five came from the checks, not from the app.
 

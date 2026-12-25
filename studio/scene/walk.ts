@@ -298,7 +298,8 @@ export class Walk {
       this.#press.joined = true;
       return;
     }
-    if (event.button !== 0) return;
+    // A finger is not the primary one while another is still down.
+    if (event.button !== 0 || !event.isPrimary) return;
     const { pointerId: pointer, clientX: x, clientY: y } = event;
     this.#press = { pointer, slop: event.pointerType === "touch" ? TOUCH_SLOP_PX : SLOP_PX, startX: x, startY: y, x, y, moved: false, joined: false };
     this.#canvas.setPointerCapture(pointer);

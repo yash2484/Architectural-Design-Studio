@@ -362,7 +362,8 @@ export function walkable(plan: Plan, view: View): Walkable {
     // Only what stands around this room can hide a part of it.
     const outline = (faces[face] as View["faces"][number]).outline, xsOf = outline.map(p => p.x), ysOf = outline.map(p => p.y);
     const reach: Bounds = [Math.min(...xsOf) - 50, Math.min(...ysOf) - 50, Math.max(...xsOf) + 50, Math.max(...ysOf) + 50];
-    const nearby = (boxes: readonly Box[]) => boxes.map(box => grown(box, 0)).filter(b => b[0] < reach[2] && b[2] > reach[0] && b[1] < reach[3] && b[3] > reach[1]);
+    // A look along the face of a wall must not slip between two parts of it.
+    const nearby = (boxes: readonly Box[]) => boxes.map(box => grown(box, 1)).filter(b => b[0] < reach[2] && b[2] > reach[0] && b[1] < reach[3] && b[3] > reach[1]);
     const around = nearby(walls), screens = nearby(tall);
     let most = -Infinity, best = found && { at: found.at, towards: ahead(found.at), height: GAZE };
     if (door) best = undefined;
@@ -404,7 +405,10 @@ export function walkable(plan: Plan, view: View): Walkable {
 
   /** A place in a room from where something can be seen well: a step away from it if possible, else as near as one can get. */
   const facing = (box: Box, height: number | undefined): Stand | undefined => {
-    const centre = middle(box), face = faceAt(centre), suits = face < 0 ? (p: Point) => faceAt(p) >= 0 : within(face), area = face < 0 ? 0 : place(face)?.area ?? 0, [x, y, w, h] = box;
+    const centre = middle(box), face = faceAt(centre), area = face < 0 ? 0 : place(face)?.area ?? 0, [x, y, w, h] = box;
+    // An opening lies in a wall and belongs to the rooms on both sides of it, not to one beyond the end of that wall.
+    const sides = [{ x: centre.x, y: y - 10 }, { x: centre.x, y: y + h + 10 }, { x: x - 10, y: centre.y }, { x: x + w + 10, y: centre.y }].map(faceAt).filter(i => i >= 0);
+    const suits = face >= 0 ? within(face) : (p: Point) => sides.length ? sides.includes(faceAt(p)) : faceAt(p) >= 0;
     const good = (p: Point) => (area ? areaAt(p) === area : areaAt(p) > 0) && suits(p);
     const stand = (at: Point): Stand => apart(at, centre) < REACH ? { at, towards: ahead(at) } : { at, towards: centre, ...(height === undefined ? {} : { height }) };
     for (const off of [1100, 700]) {

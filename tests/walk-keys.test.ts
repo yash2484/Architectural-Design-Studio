@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PerspectiveCamera, Vector3 } from "three";
+import { Object3D, PerspectiveCamera, Vector3 } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze } from "../packages/plan/engine.ts";
 import { walkable } from "../packages/plan/walk.ts";
@@ -20,9 +20,9 @@ function enter() {
   const classes = new Set<string>(), canvas = Object.assign(new EventTarget(), {
     ownerDocument: Object.assign(new EventTarget(), { defaultView: win }), style: { cursor: "" }, clientHeight: 600,
     classList: { add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name), toggle: (name: string, on: boolean) => on ? classes.add(name) : classes.delete(name) },
-    getAttribute: () => null, setAttribute() {}, setPointerCapture() {}, matches: () => false,
+    getAttribute: () => null, setAttribute() {}, setPointerCapture() {}, matches: () => false, getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 600 }),
   });
-  const camera = new PerspectiveCamera(50, 1.5), walk = new Walk(canvas as unknown as HTMLCanvasElement, camera, {} as BuildingModel, { draw() {}, request() {}, reach: () => 100, still: () => false });
+  const camera = new PerspectiveCamera(50, 1.5), walk = new Walk(canvas as unknown as HTMLCanvasElement, camera, { root: new Object3D() } as BuildingModel, { draw() {}, request() {}, reach: () => 100, still: () => false });
   const { at } = floor.start("") ?? assert.fail();
   walk.start(floor, { at, towards: { x: at.x + 1000, y: at.y } }, 0, { room() {}, way() {} });
   const send = (to: EventTarget, type: string, values: object) => to.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), values));
@@ -37,7 +37,8 @@ function enter() {
       }
     },
     down: (code: string) => send(win, "keydown", { code }), up: (code: string) => send(win, "keyup", { code }), blur: () => send(win, "blur", {}),
-    finger: (type: "down" | "move" | "up", pointerId: number, clientX: number) => send(canvas, `pointer${type}`, { pointerId, clientX, clientY: 300, button: 0, pointerType: "touch" }),
+    /** The first finger on the screen is the primary one. One that comes while another is down is not. */
+    finger: (type: "down" | "move" | "up", pointerId: number, clientX: number, isPrimary = true) => send(canvas, `pointer${type}`, { pointerId, isPrimary, clientX, clientY: 500, button: 0, pointerType: "touch" }),
     /** Where someone stands, in millimetres from the start. */
     get from() { return { x: camera.position.x * 1000 - at.x, y: camera.position.z * 1000 - at.y }; },
     /** The way of the view on the plan, where east is x and south is y. */
@@ -106,10 +107,10 @@ test("one finger looks around, two do not, and the next touch looks again", () =
   walk.finger("move", 1, 200);
   const looked = way();
   assert.ok(looked < -0.1, "the picture follows the finger");
-  walk.finger("down", 2, 400);
+  walk.finger("down", 2, 400, false);
   walk.finger("move", 1, 300);
-  walk.finger("move", 2, 500);
-  walk.finger("up", 2, 500);
+  walk.finger("move", 2, 500, false);
+  walk.finger("up", 2, 500, false);
   walk.finger("move", 1, 350);
   assert.equal(way(), looked, "a second finger ends it");
   walk.finger("up", 1, 350);
@@ -118,4 +119,26 @@ test("one finger looks around, two do not, and the next touch looks again", () =
   walk.finger("move", 3, 100);
   walk.finger("up", 3, 100);
   assert.ok(Math.abs(way()) < 1e-9, "back to where it was");
+});
+
+test("a tap walks, and two fingers that go up without moving do not, also when one of them comes back", () => {
+  const tapped = enter();
+  tapped.finger("down", 1, 450);
+  tapped.finger("up", 1, 450);
+  assert.ok(!tapped.idle, "a tap on the floor walks");
+  const walk = enter(), way = () => Math.atan2(walk.view.y, walk.view.x), before = way();
+  walk.finger("down", 1, 450);
+  walk.finger("down", 2, 600, false);
+  walk.finger("up", 1, 450);
+  assert.ok(walk.idle, "two fingers do not walk");
+  walk.finger("down", 3, 450, false);
+  walk.finger("move", 3, 550, false);
+  walk.finger("up", 3, 550, false);
+  walk.finger("down", 4, 450, false);
+  walk.finger("up", 4, 450, false);
+  assert.ok(walk.idle && way() === before, "nor does the first one when it comes back while the second stays");
+  walk.finger("up", 2, 600, false);
+  walk.finger("down", 5, 450);
+  walk.finger("up", 5, 450);
+  assert.ok(!walk.idle, "the next tap walks again");
 });
