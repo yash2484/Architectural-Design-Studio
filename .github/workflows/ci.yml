@@ -33,3 +33,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run journeys
+      # Two pictures that should be the same but are not.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: pictures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

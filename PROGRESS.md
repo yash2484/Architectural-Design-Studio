@@ -12,7 +12,9 @@
 
 **Local PASS.** Lint, types, build, 421 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
 
-**GitHub, two failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. On `a67ae10` the walking check stayed in the hall. It held keys for fixed times, and GitHub draws in software, where a walk is slower than real time. The check now takes a way that does not depend on speed. Both walking checks pass here with software drawing on two processor cores, where the old one failed in the same way.
+**GitHub, three failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters.
+
+The next two came from the checks, not from the app. GitHub draws in software. On two processor cores of this laptop that takes about 1.7 s for one picture of a walk, and one second of turning left a queue that took 32 s to draw. On `a67ae10` keys held for fixed times left the walker in the hall. The check now takes a way that does not depend on speed. On `3ae71af` two pictures of the same room differed. That did not happen here, so the queue is the likely cause and not a proven one. Each frame of the checks now waits for its picture, and GitHub keeps both pictures when two that should be the same differ. Both walking checks pass here at normal speed and with software drawing on two cores.
 
 **Speed.** i7-1265U, Intel Iris Xe, 1440 × 900, headless Chromium on the graphics card.
 
@@ -30,7 +32,7 @@ One room change in an earlier run took 3.2 s. It did not come back in the 180 re
 
 **README and license.** The README shows the app first and says what works and what is planned. The instructions moved to [studio/GUIDE.md](studio/GUIDE.md). Yash chose the MIT license.
 
-**Known gaps.** Not tested on a real phone, in Safari or in Firefox. Views from the windows are plain until the outside is designed. From Banyan's kitchen one sees the home's own bare outside walls.
+**Known gaps.** Not tested on a real phone, in Safari or in Firefox. On a computer that draws without a graphics card, the picture of a walk can lag many seconds behind the keys, because the app does not wait for it. Views from the windows are plain until the outside is designed. From Banyan's kitchen one sees the home's own bare outside walls.
 
 ## 2026-12-25 — Ground, editing in 3D and a second home
 

@@ -1,6 +1,6 @@
 // Walking through the home at eye level with real keys, mouse and touch. A walk never changes the plan, and the view of the whole home comes back as it was.
 const assert=require('node:assert/strict');
-const {open}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts');
+const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts');
 const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts');
 const floor=walkable(willowPlan,analyze(willowPlan)),EAST=0,NORTH=-Math.PI/2;
 /** A walk through Willow starts at the front door, looks along the hall and a little down. */
@@ -52,7 +52,7 @@ async function moving(browser,url,errors){
   try{
     const before=await plan(),orbit=await picture();
     // Neither the smaller nor the larger picture may flash by empty or stretched.
-    await atOnce('walk');await atOnce('walk-end');assert.ok(orbit.equals(await picture()));
+    await atOnce('walk');await atOnce('walk-end');alike(orbit,await picture());
     await start();assert.equal(await hint(),'You are in Entry');await layout(p);
     assert.ok(!await ring(),'no ring after a click');assert.ok(!orbit.equals(await picture()));await canvas.focus();
     const rest=await draws();await p.waitForTimeout(500);assert.equal(await draws(),rest,'nothing draws while standing still');
@@ -67,7 +67,7 @@ async function moving(browser,url,errors){
     // The walls stop the walk in a corner, although the keys are still down.
     await p.keyboard.down('w');await still();const stuck=await draws();await p.waitForTimeout(400);
     assert.equal(await draws(),stuck,'a wall stops the walk, and pushing against it draws nothing');assert.equal(await hint(),'You are in Bedroom 1');
-    const against=await picture();await p.keyboard.up('w');await p.keyboard.up('a');assert.ok(against.equals(await picture()));
+    const against=await picture();await p.keyboard.up('w');await p.keyboard.up('a');alike(against,await picture());
     // Keys go by their place, whatever letter the layout gives them.
     const key=(type,key,code)=>p.evaluate(([type,key,code])=>document.querySelector('#scene canvas').dispatchEvent(new KeyboardEvent(type,{key,code,bubbles:true,cancelable:true})),[type,key,code]);
     await key('keydown','o','KeyS');await p.waitForTimeout(400);await key('keyup','o','KeyS');assert.ok(!against.equals(await picture()),'back from the wall');
@@ -78,26 +78,26 @@ async function moving(browser,url,errors){
 
     // The list stands someone in a room at once, with one picture and no way there.
     await go('living');assert.equal(await hint(),'You are in Living');await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-    const once=await draws();await p.waitForTimeout(400);assert.equal(await draws(),once,'no walk through the home');const chosen=await picture();await go('bedroom-2');await go('living');assert.ok(chosen.equals(await picture()),'always the same view of a room');
+    const once=await draws();await p.waitForTimeout(400);assert.equal(await draws(),once,'no walk through the home');const chosen=await picture();await go('bedroom-2');await go('living');alike(chosen,await picture(),'always the same view of a room');
 
     // Escape gives back the same picture, and nothing was saved.
     await canvas.focus();await press('Escape');assert.ok(await at('walk-bar').isHidden());assert.equal(await focus(),'walk','the focus goes back to the button');
-    await p.mouse.move(5,300);assert.ok(orbit.equals(await picture()),'the view of the home is as it was');assert.deepEqual(await plan(),before);
+    await p.mouse.move(5,300);alike(orbit,await picture(),'the view of the home is as it was');assert.deepEqual(await plan(),before);
 
     // A click on the floor walks there. The start is known, so the spot on the page is too.
     await at('walk').focus();await press('Enter');assert.ok(await ring(),'the ring shows after a start by key');await p.mouse.click(640,650);assert.ok(!await ring(),'a click takes the ring away');await press('Escape');
     await start();const box=await canvas.boundingBox(),seen=eyeAt(willowPlan,box,door.at,EAST,TILT);
     const hall=await picture(),shown=await draws();await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(400);await p.waitForFunction(count=>window.draws>count,shown);assert.ok(!hall.equals(await canvas.screenshot()),'the walk is on its way');await still();
-    const there=await picture();await p.waitForTimeout(300);assert.ok(there.equals(await picture()));assert.equal(await hint(),'You are in Entry');
+    const there=await picture();await p.waitForTimeout(300);alike(there,await picture());assert.equal(await hint(),'You are in Entry');
     // A key takes over on the way back, before the place where the way ends.
     await press('Escape');await start();
     await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(500);await press('ArrowDown');await still();assert.ok(!there.equals(await picture()),'a key ends the way');
     await press('Escape');await start();await p.mouse.click(...seen.to(4300,4200));await still();const again=await picture();
     // Another size of window. Leaving there gives the same view as a home that was only turned to that size.
-    await p.setViewportSize({width:1440,height:900});await still();await layout(p);await p.setViewportSize({width:1280,height:720});await still();assert.ok(again.equals(await picture()));
+    await p.setViewportSize({width:1440,height:900});await still();await layout(p);await p.setViewportSize({width:1280,height:720});await still();alike(again,await picture());
     await p.setViewportSize({width:1440,height:900});await click('walk-end');assert.ok(await at('walk-bar').isHidden());assert.equal(await focus(),'walk');
-    await p.mouse.move(5,300);const larger=await picture();await p.setViewportSize({width:1280,height:720});await p.mouse.move(5,300);assert.ok(orbit.equals(await picture()));
-    await p.setViewportSize({width:1440,height:900});assert.ok(larger.equals(await picture()));await p.setViewportSize({width:1280,height:720});
+    await p.mouse.move(5,300);const larger=await picture();await p.setViewportSize({width:1280,height:720});await p.mouse.move(5,300);alike(orbit,await picture());
+    await p.setViewportSize({width:1440,height:900});alike(larger,await picture());await p.setViewportSize({width:1280,height:720});
     assert.deepEqual(await plan(),before);
     // A room without a door is seen from the list only.
     await select('door-bath');await p.locator('[data-remove]').click();await push('apply');await select('');await saved();await start();
@@ -123,14 +123,14 @@ async function steady(browser,url,errors){
     // Someone who looks at the home without touching the keys finds each room in the list.
     assert.deepEqual(await at('walk-room').locator('option').allTextContents(),['Outside','Bedroom 1','Bedroom 2','Bath','Entry','Living']);
     // The view turns only so far up and down.
-    for(const way of [300,-300]){for(let i=0;i<9;i++)await drag(0,way);const most=await picture();await drag(0,way);assert.ok(most.equals(await picture()),'the view stops before it tips over');}
+    for(const way of [300,-300]){for(let i=0;i<9;i++)await drag(0,way);const most=await picture();await drag(0,way);alike(most,await picture(),'the view stops before it tips over');}
 
     // Keys that edit do nothing, and the selection waits unmarked until the walk ends.
     await go('living');const plain=await picture();await canvas.focus();await press('Escape');
     await select('item-8');await start();assert.equal(await hint(),'You are in Living','a walk starts beside the selected sofa');
-    await go('living');assert.ok(plain.equals(await picture()),'nothing marks the selection');
+    await go('living');alike(plain,await picture(),'nothing marks the selection');
     for(const key of ['r','Delete','Backspace','Control+d','Enter','f','g'])await press(key);
-    assert.ok(plain.equals(await picture()));assert.ok(await at('apply').isDisabled());assert.equal(await at('element').inputValue(),'item-8');assert.ok(await at('furniture-panel').isHidden());
+    alike(plain,await picture());assert.ok(await at('apply').isDisabled());assert.equal(await at('element').inputValue(),'item-8');assert.ok(await at('furniture-panel').isHidden());
     assert.deepEqual(await plan(),before);
     await press('Escape');assert.equal(await at('element').inputValue(),'item-8','the selection is still there');assert.match(await hint(),/^Drag the selected furniture/);
 
@@ -138,24 +138,24 @@ async function steady(browser,url,errors){
     await select('item-9');await canvas.focus();await press('r');await click('walk');assert.match(await hint(),/Apply or cancel/);assert.ok(await at('walk-bar').isHidden());
     await click('apply');await saved();await start();await go('bedroom-2');const kept=await picture();
     await click('undo');await saved();await still();assert.ok(await at('walk-bar').isVisible());assert.equal(await hint(),'You are in Bedroom 2');
-    assert.ok(kept.equals(await picture()),'undo changes another room and keeps the place');
-    await canvas.focus();await press('Control+Shift+z');await saved();assert.ok(kept.equals(await picture()));await press('Control+z');await saved();await still();
+    alike(kept,await picture(),'undo changes another room and keeps the place');
+    await canvas.focus();await press('Control+Shift+z');await saved();alike(kept,await picture());await press('Control+z');await saved();await still();
     assert.deepEqual(await plan(),before);
 
     // Another alternative, then Plan and a new plan, which end the walk. The tools are back after it.
     await press('Escape');await click('copy');await at('name').fill('Copy');await click('confirm');await saved();await show();await start();await go('bedroom-2');
-    await at('project').selectOption('0');await still();assert.ok(await at('walk-bar').isVisible());assert.ok(kept.equals(await picture()),'the other alternative from the same place');
+    await at('project').selectOption('0');await still();assert.ok(await at('walk-bar').isVisible());alike(kept,await picture(),'the other alternative from the same place');
     await click('plan');assert.ok(await at('drawing').isVisible());assert.ok(await at('walk').isHidden());assert.equal(await p.evaluate(()=>document.activeElement.id),'plan','Plan keeps the focus');
     await show();await click('Furnish');await start();await press('Escape');assert.ok(await at('furniture-panel').isHidden(),'a walk closes the furniture list');assert.ok(await p.locator('nav').isVisible());
     await start();await click('new');await p.keyboard.press('w');await at('confirm').click();await saved();assert.ok(await at('walk-bar').isHidden());assert.ok(await at('drawing').isVisible());
     await show();await click('walk');assert.match(await hint(),/^Enclose a room/,'an empty plan has nowhere to walk');assert.ok(await at('walk-bar').isHidden());
-    await at('project').selectOption('0');await still();await click('fit');await select('');await start();assert.ok(entry.equals(await picture()));await click('plan');assert.ok(await at('drawing').isVisible());assert.ok(await p.locator('aside').isVisible());
+    await at('project').selectOption('0');await still();await click('fit');await select('');await start();alike(entry,await picture());await click('plan');assert.ok(await at('drawing').isVisible());assert.ok(await p.locator('aside').isVisible());
 
     // A lost graphics context ends the walk, and the next one works.
     await show();await start();const loss=await canvas.evaluateHandle(node=>node.getContext('webgl2').getExtension('WEBGL_lose_context'));
     await loss.evaluate(ext=>ext.loseContext());await p.locator('[data-scene-state="lost"]').waitFor({state:'attached'});assert.ok(await at('drawing').isVisible());assert.ok(await at('walk-bar').isHidden());
     await loss.evaluate(ext=>ext.restoreContext());await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
-    await show();await p.mouse.move(5,300);assert.ok(orbit.equals(await picture()),'the view came back');await start();assert.ok(entry.equals(await picture()));
+    await show();await p.mouse.move(5,300);alike(orbit,await picture(),'the view came back');await start();alike(entry,await picture());
 
     // Twenty walks leave nothing behind.
     const round=async()=>{await click('walk-end');await start();await go('bedroom-1');await still();},live=()=>p.evaluate(()=>JSON.stringify(window.live));
@@ -176,13 +176,13 @@ async function touch(browser,url,errors){
     await finger('touchStart',[x,y]);await finger('touchMove',[x+30,y]);await finger('touchMove',[x,y]);await finger('touchEnd');assert.ok(await p.locator('.by-touch').isHidden(),'the hint has done its work');await layout(p,true);
     const entry=await picture();
     await finger('touchStart',[x,y]);await finger('touchMove',[x+30,y]);await finger('touchMove',[x+80,y]);await finger('touchEnd');const turned=await picture();assert.ok(!entry.equals(turned),'one finger looks around');
-    await finger('touchStart',[x+80,y]);await finger('touchMove',[x+50,y]);await finger('touchMove',[x,y]);await finger('touchEnd');assert.ok(entry.equals(await picture()),'and back, from the same place');
+    await finger('touchStart',[x+80,y]);await finger('touchMove',[x+50,y]);await finger('touchMove',[x,y]);await finger('touchEnd');alike(entry,await picture(),'and back, from the same place');
     // Two fingers tap or pinch without walking, and the next tap works.
-    await finger('touchStart',[x,y],[x+60,y]);await finger('touchEnd');assert.ok(entry.equals(await picture()),'two fingers do not walk');
+    await finger('touchStart',[x,y],[x+60,y]);await finger('touchEnd');alike(entry,await picture(),'two fingers do not walk');
     await p.touchscreen.tap(...eyeAt(willowPlan,box,door.at,EAST,TILT).to(4300,4200));assert.ok(!entry.equals(await picture()),'a tap walks');
     await at('walk-room').selectOption('bath');await still();assert.equal(await at('walk-room').inputValue(),'bath');
     assert.equal(await p.evaluate(()=>scrollY),0,'the page stays where it is');
-    await at('walk-end').tap();assert.ok(await at('walk-bar').isHidden());assert.equal(await p.evaluate(()=>scrollY),70,'the page is where it was');assert.ok(!await at('walk').evaluate(node=>node.matches(':focus-visible')));assert.ok(orbit.equals(await picture()));assert.deepEqual(await plan(),before);
+    await at('walk-end').tap();assert.ok(await at('walk-bar').isHidden());assert.equal(await p.evaluate(()=>scrollY),70,'the page is where it was');assert.ok(!await at('walk').evaluate(node=>node.matches(':focus-visible')));alike(orbit,await picture());assert.deepEqual(await plan(),before);
   }catch(error){console.error('walk, touch');throw error;}finally{await app.context.close();}
 }
 
