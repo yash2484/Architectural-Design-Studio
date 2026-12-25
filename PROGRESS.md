@@ -14,6 +14,8 @@
 
 **Local PASS.** Lint, types, build, 314 unit tests and all browser journeys.
 
+**Browser checks on GitHub.** They failed once at `6d73973`, because the 3D view was not visible within 5 seconds, and passed on a second run of the same code. The finishes and workspace journeys now wait up to 15 seconds, as the recovery journey already did. All journeys pass locally with that change.
+
 ## 2026-12-24 — Furnished 3D: independent review of rooms, panel and finishes
 
 **Independent PASS at `15faea9`, no blocking finding.** A reviewer who wrote none of the code checked lowered walls, joints, the panel, finish data, finishes on screen, looks, resources and recovery. Their own checker ran 480 generated plans in 3,832 lowered states. No outside wall stayed up and no inside wall came down. The same checker finds 204 faults in 40 plans at `5e4f9c4`, so the fault of the last review is fixed. Old projects differ in 0 pixels. Textures stayed flat over 180 finish changes and 40 view switches. All project checks and journeys passed. Orbit measured 16.8 ms p95 and plan feedback 25.5 ms. Evidence and scripts: `furnished-3d-review-3` in the local temp folder.

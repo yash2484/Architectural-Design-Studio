@@ -6,7 +6,8 @@ const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').hr
 async function run(browser,width,height,editing){
   const context=await browser.newContext({viewport:{width,height}});
   const p=await context.newPage(),errors=[];
-  p.setDefaultTimeout(5000);
+  // Up to five browsers draw in software at once on GitHub, so the first 3D view can take more than 5 seconds there.
+  p.setDefaultTimeout(15000);
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.text().includes('INVALID_'))errors.push(m.text());});
   const at=id=>p.locator(`#${id}`);
