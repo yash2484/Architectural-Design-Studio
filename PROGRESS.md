@@ -12,9 +12,11 @@
 
 **Local PASS.** Lint, types, build, 421 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
 
-**GitHub, three failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters.
+**GitHub, four failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. The other three came from the checks, not from the app.
 
-The next two came from the checks, not from the app. GitHub draws in software. On two processor cores of this laptop that takes about 1.7 s for one picture of a walk, and one second of turning left a queue that took 32 s to draw. On `a67ae10` keys held for fixed times left the walker in the hall. The check now takes a way that does not depend on speed. On `3ae71af` two pictures of the same room differed. That did not happen here, so the queue is the likely cause and not a proven one. Each frame of the checks now waits for its picture, and GitHub keeps both pictures when two that should be the same differ. Both walking checks pass here at normal speed and with software drawing on two cores.
+- On `a67ae10` keys held for fixed times left the walker in the hall, because a walk is slower than real time where software draws. The check now takes a way that does not depend on speed.
+- On `3ae71af` and `31b4fe8` two pictures of the same room differed. GitHub now keeps such pictures. They showed the same view. Only 26 pixels at the round corners of the list in the walk bar differed, by 1 of 255. The check now compares the view without what lies over it.
+- While looking for that, the drawing turned out to fall behind. On two processor cores of this laptop software takes about 1.7 s for one picture of a walk, and one second of turning left a queue of 32 s. Each frame of the checks now waits for its picture.
 
 **Speed.** i7-1265U, Intel Iris Xe, 1440 × 900, headless Chromium on the graphics card.
 
