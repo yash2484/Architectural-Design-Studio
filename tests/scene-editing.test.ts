@@ -79,6 +79,23 @@ describe("framing a home", () => {
   });
 });
 
+describe("picking what is drawn", () => {
+  test("the top of a lowered wall answers a ray, and the space above it does not", () => {
+    const { model } = load(willowPlan), eye = new Vector3(9, 20, 16);
+    const first = (x: number, y: number, z: number) => {
+      const hit = new Raycaster(eye, new Vector3(x, y, z).sub(eye).normalize()).intersectObject(model.root, true)[0];
+      return hit && model.pick(hit)?.id;
+    };
+    assert.equal(first(2, 2, 7.7), "south");
+    model.lower([2700, 500, 500, 2700]);
+    assert.equal(first(2, 0.45, 7.7), "south");
+    assert.equal(first(2, 2, 7.7), "item-5");
+    model.lower([2700, 2700, 2700, 2700]);
+    assert.equal(first(2, 2, 7.7), "south");
+    model.dispose();
+  });
+});
+
 describe("marking an element", () => {
   const size = (lines: readonly number[]) => new Box3().setFromArray([...lines]).getSize(new Vector3()).toArray().map(value => Math.round(value * 1000));
   test("furniture gets a box over its outline, in its place", () => {

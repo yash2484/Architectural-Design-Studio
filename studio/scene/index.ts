@@ -201,6 +201,8 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   const render = () => {
     frame = 0;
     if (lost || disposed) return;
+    // Coasting on after a drag is motion too.
+    controls.enableDamping = !still.matches;
     // While damping settles, update() reports a change and requests the next frame.
     controls.update();
     lowerWalls(still.matches);

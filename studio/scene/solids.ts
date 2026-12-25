@@ -203,4 +203,9 @@ export function slice({ geometry, bucket: { positions: source, cuts, rise }, bas
   }
   position.needsUpdate = true;
   if (uv) uv.needsUpdate = true;
+  // Rays and the picture skip what lies outside these bounds. The tops of all walls make a flat box that has to reach down to the lowered ones.
+  const { boundingBox: box, boundingSphere: sphere } = geometry;
+  if (!box || !cuts.length) return;
+  box.min.y = Math.min(box.min.y, ...cuts.map(({ side }) => (elevationMm + heights[side]) / 1000));
+  if (sphere) box.getBoundingSphere(sphere);
 }
