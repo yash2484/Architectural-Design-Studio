@@ -1,5 +1,5 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, recovery, 1280, 1440 or finishes. Without it, every part runs.
+// An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d or switches3d. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
@@ -201,11 +201,13 @@ const sized=(width,height)=>async browser=>{
   await run(browser,width,height,true);
   await run(browser,width,height,false);
 };
+const edited=home=>async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./scene.cjs')(browser,url,w,h,home);};
 const parts={
   view:recovery,recovery:browser=>require('./recovery.cjs')(browser,url),
   starts:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await starts(browser,w,h);},
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
+  willow3d:edited('willow'),banyan3d:edited('banyan'),switches3d:browser=>require('./scene.cjs')(browser,url,1280,800,'willow',['resources']),
 };
 const part=process.argv[3];
 assert.ok(!part||Object.hasOwn(parts,part),`unknown part ${part}`);

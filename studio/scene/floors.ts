@@ -87,6 +87,16 @@ class Shading {
 
   constructor(heightMm: number) { this.height = heightMm / 1000; }
 
+  /** Another one that starts with everything drawn so far. */
+  copy(): Shading {
+    const next = new Shading(this.height * 1000);
+    next.#positions.many(this.#positions.values);
+    next.#shades.many(this.#shades.values);
+    for (const index of this.#indices) next.#indices.push(index);
+    for (const owner of this.owners) next.owners.push(owner);
+    return next;
+  }
+
   #vertex([x, y, shade]: Corner) {
     this.#positions.three(x / 1000, this.height, y / 1000);
     this.#shades.one(shade);
@@ -159,13 +169,21 @@ class Shading {
 
 /** Soft shading on the floor where something stands on it. It stays within each room, so none shows behind a wall. */
 export class ContactShade {
-  readonly #shading: Shading;
+  #shading: Shading;
   /** Every room as rectangles, by its owner. */
   readonly #rooms: ReadonlyMap<number, readonly Box[]>;
+  /** The shading of the walls alone, once `clear` was called. */
+  #walls: Shading | undefined;
 
   constructor(rooms: readonly { readonly owner: number; readonly outline: readonly Point[] }[], elevationMm: number) {
     this.#shading = new Shading(elevationMm + LIFT);
     this.#rooms = new Map(rooms.map(({ owner, outline }) => [owner, rectangles(outline)]));
+  }
+
+  /** Leaves only the shading of the walls, to shade furniture in other places. */
+  clear() {
+    this.#walls ??= this.#shading;
+    this.#shading = this.#walls.copy();
   }
 
   /** Floor of each triangle. */

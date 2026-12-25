@@ -1,6 +1,7 @@
 import {willowPlan} from '../fixtures/willow.ts';
 import {activate,backup,begin,fork,importCopy,importLimit,record,travel,type Project} from '../packages/document/history.ts';
 import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
+import {duplicateFurniture} from '../packages/plan/copy.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
 import {furnitureCollides,furnitureObstacleBoxes,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
 import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
@@ -18,6 +19,8 @@ import {itemName} from './plan/names.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
 import {freeName,STARTS,startFrom} from './projects/starts.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
+import {type Outline,sameOutline} from './scene/framing.ts';
+import type {SceneApp} from './scene/index.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
 const button=(id:string)=>el<HTMLButtonElement>(id);
@@ -39,9 +42,15 @@ let stored=doc;
 let scene:ReturnType<typeof import('./scene/index.ts').mountScene>|undefined;
 let model=false,viewRequest=0;
 let sceneBranch=-1;
+/** The home that the 3D camera was last placed for. An empty plan has none. */
+let framed:Outline|undefined;
+/** Another alternative was opened in 3D, so Plan still has to frame it. */
+let unfitted=false;
 let zoom=1,center={x:5600,y:3800},span=13800;
 let drag:{pointer:number;origin:Point;center:Point;item:Plan['items'][number]|undefined;pan:boolean;moved:boolean}|undefined;
 let placing:FurnitureCatalogEntry|undefined;
+/** The item that the previewed copy was made from. */
+let original='';
 const chosenWall=()=>doc.plan.walls.find(w=>w.id===selected);
 const chosenOpening=()=>doc.plan.openings.find(o=>o.id===selected);
 const chosenRoom=()=>doc.plan.rooms.find(r=>r.id===selected);
@@ -73,6 +82,7 @@ function camera(){
 }
 function fit(){
   if(model){scene?.fit();return;}
+  unfitted=false;
   const b=extent(current().walls);
   center={x:b.left+b.width/2,y:b.top+b.height/2};
   span=Math.max(b.width+2400,(b.height+2400)*svg.clientWidth/Math.max(1,svg.clientHeight));
@@ -92,11 +102,13 @@ svg.onwheel=e=>{
 new ResizeObserver(()=>{if(!model)camera();}).observe(svg);
 
 const showFloors=partsIn(el('floors')),showLines=partsIn(el('lines'));
+let drawing:ReturnType<typeof draw>|undefined;
+/** Puts the drawing on the page. In 3D nobody sees it, so it waits until Plan is shown again. */
+function showDrawing(){if(!model&&drawing){showFloors(drawing.floors);showLines(drawing.lines);}}
 function paint(){
   const plan=current(),view=pending?.view??base;
-  const drawing=draw(plan,view,base,selected);
-  showFloors(drawing.floors);
-  showLines(drawing.lines);
+  drawing=draw(plan,view,base,selected);
+  showDrawing();
   el('areas').innerHTML=drawing.rows;
   el('warnings').textContent=drawing.warnings;
   // Only an earlier Willow has pieces that are drawn but are not objects.
@@ -111,8 +123,19 @@ function paint(){
   button('undo').disabled=!!pending||!branch?.cursor;
   button('redo').disabled=!!pending||!branch||branch.cursor===branch.steps.length-1;
   for(const id of ['project','new','copy','files'])el(id).toggleAttribute('disabled',!!pending);
-  if(model&&scene){try{scene.update(plan);sceneBranch=doc.active;}catch(e){showPlan();error(message(e));}}
+  if(model&&scene){try{showScene();}catch(e){showPlan();error(message(e));}}
 }
+/** Another alternative keeps the camera when its outline is about the same, so that the two can be compared. */
+function showScene(){
+  const {walls}=current(),outline=walls.length?extent(walls):undefined;
+  scene?.update(current());
+  if(sceneBranch!==doc.active?!framed||!outline||!sameOutline(framed,outline):!framed&&outline){scene?.fit();framed=outline;}
+  sceneBranch=doc.active;
+  markScene();
+}
+const movable=()=>{const item=current().items.find(({id})=>id===selected);return !!item&&!item.locked;};
+/** While an object is placed or can be moved, the arrow keys belong to it and not to the camera. */
+function markScene(){if(model)scene?.select(selected,!!placing||movable());}
 const previewItem=()=>pending?.plan.items.find(item=>item.id===selected);
 function previewItemChange(item:Plan['items'][number]){
   const original=doc.plan.items.find(candidate=>candidate.id===item.id);
@@ -134,10 +157,14 @@ function previewItemChange(item:Plan['items'][number]){
 }
 input('draft').onchange=input('art').onchange=paint;
 function showPlan(){
-  viewRequest++;model=false;sceneBox.hidden=true;svg.style.display='';
+  viewRequest++;
+  // A drag in the picture ends with its preview still open.
+  if(model){model=false;scene?.release();if(drag)dropItem();}
+  showDrawing();
+  sceneBox.hidden=true;svg.style.display='';
   for(const id of ['out','in','scale'])el(id).hidden=false;
   button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
-  camera();
+  if(unfitted)fit();else camera();
   if(placing)hintPlacing(placing);
   else hint('Select any wall or opening. Drag or use the arrow keys.');
 }
@@ -164,16 +191,24 @@ button('model').onclick=async()=>{
   notify('model');
   try{
     model=true;sceneBox.hidden=false;svg.style.display='none';
-    if(!scene)scene=mountScene(sceneBox,current());else {
-      scene.update(current());
-      if(sceneBranch!==doc.active)scene.fit();
-    }
-    sceneBranch=doc.active;
+    if(tool!=='Select')setTool('Select');
+    scene??=mountScene(sceneBox,current(),hands);
+    showScene();
     for(const id of ['out','in','scale'])el(id).hidden=true;
     button('model').setAttribute('aria-pressed','true');button('plan').setAttribute('aria-pressed','false');
-    hint('Drag to orbit · Scroll to zoom · Edit selected dimensions in Properties');
+    hintScene();
   }catch(e){if(request===viewRequest){showPlan();error(`3D unavailable. ${message(e)}`);}}
 };
+/** What the mouse and the keys do in 3D with the present selection. */
+function hintScene(){
+  const item=current().items.find(({id})=>id===selected),turn='Drag to orbit · Scroll to zoom';
+  if(placing)hintPlacing(placing);
+  else if(pending)hint(item?'Furniture preview · Drag it to position · R rotates · Enter applies · Esc cancels':'Preview · Enter applies · Esc cancels · Drag to orbit');
+  else if(item?.locked)hint(`This furniture is locked. Unlock it to move or rotate it. · ${turn}`);
+  else if(item)hint('Drag the selected furniture to move it · Drag elsewhere to orbit · R rotates · Delete removes · Esc clears');
+  else if(selected)hint(`Edit the selection in Properties · Click to select · ${turn}`);
+  else hint(`Click to select · ${turn} · Right-drag to pan`);
+}
 
 function setTool(value:Tool){
   tool=value;start=undefined;snapTarget=undefined;wallPointer=undefined;arm();el('guide').replaceChildren();
@@ -184,7 +219,13 @@ function setTool(value:Tool){
 for(const key of Object.keys(icons) as Tool[]){
   const b=document.createElement('button');b.id=key;
   b.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${key}`;
-  b.onclick=()=>{if(pending){hint('Apply or cancel the current preview first.');return;}furniture.hide();showPlan();select('');setTool(key);};
+  b.onclick=()=>{
+    if(pending){hint('Apply or cancel the current preview first.');return;}
+    furniture.hide();
+    // Only selecting works in both views.
+    if(key!=='Select'||!model)showPlan();
+    select('');if(!model)setTool(key);
+  };
   document.querySelector('nav')?.append(b);
 }
 document.querySelector('nav')?.insertAdjacentHTML('beforeend','<button type="button" id="Furnish" aria-pressed="false" aria-controls="furniture-panel"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 11h3v4h12v-4h3v7H3zM6 18v2M18 18v2"/></svg>Furnish</button>');
@@ -207,10 +248,11 @@ function propose(edits:Edit[]){
   catch(e){error(explain(doc.plan,e));}
   paint();
 }
+/** Whether a change is open, also one that cannot be shown yet. */
+const unfinished=()=>!!pending||invalidFurniture||[...el('fields').querySelectorAll('input')].some(({value,defaultValue})=>value!==defaultValue);
 /** Saves a finish at once. Returns why not when a change is still open, so that it is neither lost nor saved with it. */
 function chooseFinish(id:string,use:FinishUse,name:string):string{
-  const typed=[...el('fields').querySelectorAll('input')].some(({value,defaultValue})=>value!==defaultValue);
-  if(pending||invalidFurniture||typed)return 'Apply or cancel the change above first. The finish stays as it was.';
+  if(unfinished())return 'Apply or cancel the change above first. The finish stays as it was.';
   try{save(record(doc,applyEdit(doc.plan,{type:'setFinish',id,use,name},doc.plan.revision)));}
   catch(e){return message(e);}
   const item=doc.plan.items.find(item=>item.id===id),of=item?itemName(doc.plan,item):chosenRoom()?.name;
@@ -231,7 +273,7 @@ function inspect(){
   const size=face&&clearSize(face);
   const host=o&&doc.plan.walls.find(w=>w.id===o.host);
    const body=wall?wallFields(wall):o&&host?openingFields(o,host):room?roomFields(room.name,size):item?furnitureFields(item):'';
-   fields.innerHTML=`<fieldset ${entity.locked?'disabled':''}>${body}<button data-remove>${room?'Release name':'Delete'}</button></fieldset><button id="lock">${entity.locked?'Unlock':'Lock'}</button>`;
+   fields.innerHTML=`<fieldset ${entity.locked?'disabled':''}>${body}<button data-remove>${room?'Release name':'Delete'}</button></fieldset><button id="lock">${entity.locked?'Unlock':'Lock'}</button>${item?'<button type="button" id="duplicate" aria-label="Duplicate this furniture" title="Ctrl+D">Duplicate</button>':''}`;
   fields.oninput=()=>{
     try{
       const edits:Edit[]=[];
@@ -282,31 +324,52 @@ function inspect(){
     }catch(e){error(message(e));}
   };
   const remove=fields.querySelector<HTMLButtonElement>('[data-remove]');
-  if(remove)remove.onclick=()=>{
-     const hosted=doc.plan.openings.filter(opening=>opening.host===selected);
-    if(hosted.length){error('Delete the openings on this wall first.');return;}
-     if(item&&!doc.plan.items.some(candidate=>candidate.id===item.id)){
-       select('');return;
-     }
-     invalidFurniture=false;
-     propose([{type:wall?'deleteWall':room?'unassignRoom':item?'deleteItem':'deleteOpening',id:selected}]);
-    if(pending){
-      fields.innerHTML=`<p>${room?'Release this name before merging rooms?':'Remove this element?'}</p>`;
-      fields.oninput=null;
-      button('apply').focus();
-    }
-  };
+  if(remove)remove.onclick=()=>{if(removeSelected())button('apply').focus();};
+  const copy=fields.querySelector<HTMLButtonElement>('#duplicate');
+  if(copy)copy.onclick=duplicate;
+}
+/** Previews the plan without the selected element. Returns whether that is possible. */
+function removeSelected(){
+  const room=chosenRoom(),item=current().items.find(({id})=>id===selected);
+  if(doc.plan.openings.some(opening=>opening.host===selected)){error('Delete the openings on this wall first.');return false;}
+  if(item&&!doc.plan.items.some(({id})=>id===selected)){select('');return false;}
+  invalidFurniture=false;
+  propose([{type:chosenWall()?'deleteWall':room?'unassignRoom':item?'deleteItem':'deleteOpening',id:selected}]);
+  if(!pending)return false;
+  const fields=el('fields');
+  fields.innerHTML=`<p>${room?'Release this name before merging rooms?':'Remove this element?'}</p>`;
+  fields.oninput=null;
+  return true;
+}
+function duplicate(){
+  if(unfinished()){hint('Apply or cancel the current preview first.');return;}
+  const item=doc.plan.items.find(({id})=>id===selected);
+  if(!item){hint('Select furniture to duplicate it.');return;}
+  previewNew(duplicateFurniture(doc.plan,item,nextId('item'),base));
+  original=item.id;
+  focusDrawing();
+}
+/** Shows an item that the plan does not have yet, selected and with its fields. */
+function previewNew(item:Plan['items'][number]){
+  previewItemChange(item);
+  if(!pending)return;
+  arm();svg.style.cursor='default';
+  const {id}=item;
+  selected=id;element.add(new Option(caption(pending.plan,id),id));element.value=id;
+  inspect();paint();el('selection').scrollIntoView({block:'nearest'});
 }
 function select(id:string){
-  invalidFurniture=false;pending=undefined;
+  invalidFurniture=false;pending=undefined;original='';
   selected=id;error('');setTool('Select');
   element.replaceChildren(new Option('Select an element',''));
    for(const item of [...doc.plan.walls,...doc.plan.openings,...doc.plan.rooms,...doc.plan.items])element.add(new Option(caption(doc.plan,item.id),item.id));
   element.value=id;
   if(element.selectedIndex<0){selected='';element.value='';}
   inspect();paint();
-  if(model)hint('Drag to orbit · Scroll to zoom · Edit selected dimensions in Properties');
+  if(model)hintScene();
 }
+/** Drops what is not applied. A copy gives the selection back to its original. */
+const reselect=()=>select(original||selected);
 element.onchange=()=>{if(pending){element.value=selected;hint('Apply or cancel the preview first.');}else select(element.value);};
 function save(next:Project){
   // A held drag still refers to the previous document.
@@ -357,22 +420,23 @@ function commit(){
 button('apply').onclick=commit;
 /** The button that was pressed is gone or disabled afterwards, so the drawing takes the focus and its keys. */
 function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus();}
-button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;select(selected);focusDrawing();};
+button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;reselect();focusDrawing();};
 for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
   save(travel(doc,delta));
   if(document.activeElement===document.body||button(id).disabled&&document.activeElement===button(id))focusDrawing();
 };
-projects.onchange=()=>{save(activate(doc,projects.selectedIndex));fit();};
+projects.onchange=()=>{save(activate(doc,projects.selectedIndex));if(model)unfitted=true;else fit();};
 
 const furniture=mountFurniturePanel(entry=>{
   if(pending){hint('Apply or cancel the current preview first.');return;}
-  const from3d=model;
-  showPlan();select('');arm(entry);svg.style.cursor='copy';
+  // A 3D view that is still loading does not take over from the object that was just chosen.
+  if(!model)showPlan();
+  select('');arm(entry);svg.style.cursor='copy';
   roomIndex=0;
-  hintPlacing(entry,from3d?'Back in Plan. ':'');svg.focus();
+  hintPlacing(entry);focusDrawing();
 },hint);
-function hintPlacing(entry:FurnitureCatalogEntry,lead=''){hint(`${lead}Click inside a room for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels`);}
-function arm(entry?:FurnitureCatalogEntry){placing=entry;furniture.mark(entry);}
+function hintPlacing(entry:FurnitureCatalogEntry){hint(`Click ${model?'a floor':'inside a room'} for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels${model?' · Drag to orbit':''}`);}
+function arm(entry?:FurnitureCatalogEntry){placing=entry;furniture.mark(entry);markScene();}
 function openFurniture(){
   if(pending){hint('Apply or cancel the current preview first.');return;}
   furniture.show();select('');
@@ -387,12 +451,7 @@ function placeFurniture(anchor:Point){
   if(!placing)return;
   if(!base.faces.some(face=>contains(face.outline,anchor))){error('Place furniture inside an enclosed room.');return;}
   const {kind,width,height}=placing;
-  const id=nextId('item');
-  previewItemChange({id,kind,footprint:[anchor.x-width/2,anchor.y-height/2,width,height],rotation:0});
-  if(!pending)return;
-  arm();svg.style.cursor='default';
-  selected=id;element.add(new Option(caption(pending.plan,id),id));element.value=id;
-  inspect();paint();el('selection').scrollIntoView({block:'nearest'});
+  previewNew({id:nextId('item'),kind,footprint:[anchor.x-width/2,anchor.y-height/2,width,height],rotation:0});
 }
 function world(e:MouseEvent){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM()?.inverse());}
 function snap(e:MouseEvent,free=e.altKey){
@@ -506,37 +565,72 @@ svg.onpointermove=e=>{
     if(tool==='Wall')wallPointer=e;
     return;
   }
-   if(activeDrag.item){
-    const sourceItem=activeDrag.item,source=current().items.find(item=>item.id===sourceItem.id)??sourceItem,worldPoint=world(e);
-     if(activeDrag.moved||Math.hypot(worldPoint.x-activeDrag.origin.x,worldPoint.y-activeDrag.origin.y)>2){
-       activeDrag.moved=true;const step=e.altKey||!input('snap').checked?1:50;
-       const nx=activeDrag.item.footprint[0]+Math.round((worldPoint.x-activeDrag.origin.x)/step)*step,ny=activeDrag.item.footprint[1]+Math.round((worldPoint.y-activeDrag.origin.y)/step)*step;
-       const preview={...source,footprint:[nx,ny,source.footprint[2],source.footprint[3]] as const};
-       previewItemChange(preview);
-    }
-    return;
-  }
+  if(activeDrag.item){dragItem(p,e.altKey);return;}
   const o=chosenOpening(),w=chosenWall()??doc.plan.walls.find(w=>w.id===o?.host);
   if(!w)return;
   const r=axis(w),k=o?r.along:r.across,step=e.altKey||!input('snap').checked?1:50;
    const delta=Math.round((p[k]-activeDrag.origin[k])/step)*step*(o?r.sign:1);
    if(delta||activeDrag.moved){activeDrag.moved=true;moveBy(delta);}
 };
-function cancel(){
-  if(drag?.pan){center=drag.center;drag=undefined;camera();return;}
-  drag=undefined;pending=undefined;select(selected);
+/** Moves the held item to follow a point of the plan, from either view. */
+function dragItem(to:Point,free:boolean){
+  if(!drag?.item)return;
+  const {item,origin}=drag,source=current().items.find(({id})=>id===item.id)??item;
+  if(!drag.moved&&Math.hypot(to.x-origin.x,to.y-origin.y)<=2)return;
+  const step=free||!input('snap').checked?1:50,[x,y]=item.footprint,[,,w,h]=source.footprint;
+  const nx=x+Math.round((to.x-origin.x)/step)*step,ny=y+Math.round((to.y-origin.y)/step)*step;
+  // Between two steps of the grid there is nothing new to show.
+  if(drag.moved&&!invalidFurniture&&nx===source.footprint[0]&&ny===source.footprint[1])return;
+  drag.moved=true;
+  previewItemChange({...source,footprint:[nx,ny,w,h]});
 }
-svg.onpointerup=e=>{
-  if(drag?.pointer!==e.pointerId)return;
-  const itemGesture=Boolean(drag.item);drag=undefined;
-  if(!itemGesture)return;
+function dropItem(){
+  drag=undefined;
   // Properties returns to the last valid size, so its unfinished entry no longer applies.
   const item=previewItem();
   if(invalidFurniture&&item)previewItemChange(item);
   inspect();
+}
+/** Clicks and drags in the 3D view do what they do in Plan. */
+const hands:SceneApp={
+  over(target){
+    if(placing)return target?.kind==='floor'?{cursor:'copy',mark:target.id}:{cursor:target?.kind==='furniture'?'copy':'default'};
+    if(target&&target.id===selected)return {cursor:movable()?'move':'pointer'};
+    if(pending)return {cursor:'default'};
+    return target&&!target.id.startsWith('face:')?{cursor:'pointer',mark:target.id}:{cursor:'grab'};
+  },
+  click(target){
+    if(placing){
+      if(target?.kind==='floor'||target?.kind==='furniture')placeFurniture({x:Math.round(target.at.x),y:Math.round(target.at.y)});
+      else error('Click a floor to place the furniture there.');
+      return;
+    }
+    if(pending){if(target?.id!==selected)hint('Apply or cancel the preview first.');return;}
+    // A space without a name has nothing to select, as in Plan.
+    select(target&&!target.id.startsWith('face:')?target.id:'');
+  },
+  grab(target){
+    const item=placing||drag||target.id!==selected?undefined:current().items.find(({id})=>id===selected);
+    if(!item)return false;
+    if(item.locked){hint('This furniture is locked. Unlock it to move or rotate it.');return false;}
+    drag={pointer:-1,origin:target.at,center,item,pan:false,moved:false};
+    return true;
+  },
+  move:dragItem,
+  drop(){if(drag)dropItem();},
+  cancel(){if(drag)cancel();},
+};
+function cancel(){
+  if(drag?.pan){center=drag.center;drag=undefined;camera();return;}
+  drag=undefined;pending=undefined;reselect();
+}
+svg.onpointerup=e=>{
+  if(drag?.pointer!==e.pointerId)return;
+  if(drag.item)dropItem();else drag=undefined;
 };
 svg.onpointerleave=()=>{wallPointer=undefined;};
 svg.onlostpointercapture=svg.onpointercancel=e=>{if(drag?.pointer===e.pointerId)cancel();};
+const PLAN_STEPS:Readonly<Record<string,readonly [number,number]>>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
 function releasePan(){spacePan=false;svg.classList.remove('space-pan');}
 window.addEventListener('blur',()=>{releasePan();if(drag)cancel();});
 document.addEventListener('keyup',e=>{
@@ -557,11 +651,16 @@ document.addEventListener('keydown',e=>{
     if(drag)cancel();
     else if(placing){cancel();furniture.focusPicked();hint('Placement cancelled. Choose another object, or press Esc to close the panel.');}
     else if(furniture.open&&!pending&&!invalidFurniture&&!el('error').textContent)closeFurniture();
+    else if(model&&!unfinished()&&!el('error').textContent)select('');
     else cancel();
     return;
   }
-  if(e.target!==svg&&!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))return;
-  if(placing&&e.target===svg&&(e.key==='Enter'||e.key.startsWith('Arrow'))){
+  const onView=e.target===svg||model&&e.target===sceneBox.querySelector('canvas');
+  if(e.key.toLowerCase()==='d'&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(onView||e.target===document.body||movable()&&!(e.target instanceof HTMLInputElement))){
+    e.preventDefault();duplicate();return;
+  }
+  if(!onView&&!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))return;
+  if(placing&&onView&&(e.key==='Enter'||e.key.startsWith('Arrow'))){
     e.preventDefault();
     const count=base.faces.length;
     if(!count){error('Enclose a room before placing furniture.');return;}
@@ -571,11 +670,11 @@ document.addEventListener('keydown',e=>{
     const anchor=face.room?.anchor??(size?{x:Math.round(size.minX+size.width/2),y:Math.round(size.minY+size.height/2)}:undefined);
     if(!anchor){error('Name this irregular room first to give it a placement point.');return;}
     if(e.key==='Enter')placeFurniture(anchor);
-    else{error('');hint(`${face.room?.name??`Space ${roomIndex+1}`} · Enter previews here · Arrows change room`);}
+    else{error('');scene?.point(face.room?.id??`face:${roomIndex}`);hint(`${face.room?.name??`Space ${roomIndex+1}`} · Enter previews here · Arrows change room`);}
     return;
   }
   if(e.key==='Enter'){e.preventDefault();commit();return;}
-  if(e.target!==svg)return;
+  if(!onView)return;
       if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();openFurniture();return;}
       const item=current().items.find(candidate=>candidate.id===selected);
       const turn=e.key.toLowerCase()==='r'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;
@@ -586,12 +685,21 @@ document.addEventListener('keydown',e=>{
         inspect();
        return;
      }
+      if((e.key==='Delete'||e.key==='Backspace')&&selected){
+        e.preventDefault();
+        const entity=item??chosenWall()??chosenOpening()??chosenRoom();
+        if(entity?.locked)hint(`This ${item?'furniture':'element'} is locked. Unlock it to remove it.`);
+        else if(entity&&removeSelected())hint('Enter removes it · Esc keeps it');
+        return;
+      }
       if(item&&e.key.startsWith('Arrow')&&!item.locked){
         e.preventDefault();const step=e.shiftKey?100:10,[x,y,w,h]=item.footprint;
-        const dx=e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0,dy=e.key==='ArrowUp'?-step:e.key==='ArrowDown'?step:0;
-        previewItemChange({...item,footprint:[x+dx,y+dy,w,h]});inspect();return;
+        // In 3D an arrow moves the item the way it points on screen.
+        const [dx,dy]=(model?scene?.direction(e.key):PLAN_STEPS[e.key])??[0,0];
+        previewItemChange({...item,footprint:[x+dx*step,y+dy*step,w,h]});inspect();return;
      }
-   if(!e.key.startsWith('Arrow'))return;
+   // Everything else moves in Plan or by its numbers, and in 3D the arrows move the camera.
+   if(model||!e.key.startsWith('Arrow'))return;
   e.preventDefault();
     const o=chosenOpening(),w=chosenWall()??doc.plan.walls.find(w=>w.id===o?.host);
   if(!w)return;

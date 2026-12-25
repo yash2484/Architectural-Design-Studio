@@ -54,6 +54,9 @@ export interface Piece {
   readonly id: string;
 }
 
+/** Where an item stands, in plan millimetres seen from above and in metres upwards. */
+export interface Stand { readonly box: Box; readonly low: number; readonly high: number; readonly floor: number; readonly hidden: boolean }
+
 /** Clear vertical span of an opening above finished floor. */
 export function openingSpan(kind: Opening["kind"]): { readonly sill: number; readonly head: number } {
   if (kind === "window") return { sill: HEIGHTS_MM.windowSill, head: HEIGHTS_MM.windowHead };
@@ -106,6 +109,9 @@ export function cornered(stretches: readonly Stretch[], seen: readonly Exposure[
 /** Where two floors meet, the threshold follows the first of these. */
 const THRESHOLDS: readonly FloorFinish[] = ["boards", "walnut-boards", "stone", "tile", "dark-tile", "carpet"];
 
+/** Something that furniture can hang on. Outside walls name the side they face. */
+interface Backing { readonly box: Box; readonly side: number | undefined }
+
 /** One item in the scene. The next revision takes it over when only its colour or its neighbours changed. */
 interface Placed extends Shown {
   readonly item: Item;
@@ -140,14 +146,22 @@ export class Building {
   readonly #coats: ((solids: Solids, paint: Paint) => void)[] = [];
   #coated: Mesh[] = [];
   #paint = "";
-  readonly #placed = new Map<string, Placed>();
-  readonly #items: Plan["items"];
+  #placed: ReadonlyMap<string, Placed> = new Map();
+  #items: Plan["items"] = [];
   /** Items that stand in each other's way. */
-  readonly #clashing: ReadonlySet<string>;
+  #clashing: ReadonlySet<string> = new Set();
+  /** Everything of the walls that furniture can stand in. */
+  readonly #obstacles: readonly Box[];
+  readonly #backing: readonly Backing[];
+  readonly #shade: ContactShade;
+  /** The building without its furniture. */
+  readonly #shell = new Box3();
+  /** The shading along walls and around furniture. */
+  #contact: Mesh | undefined;
   readonly #owners = new Map<Mesh, readonly number[]>();
   readonly #furnitureOwners=new Map<Mesh,number>();
   /** What hangs on an outside wall, by side, and how high it reaches. */
-  readonly #hung:{readonly object:Group;readonly side:number;readonly high:number}[]=[];
+  #hung:{readonly object:Group;readonly side:number;readonly high:number}[]=[];
   readonly #ownedGeometry=new Set<BufferGeometry>();
   /** Item geometry by kind and size. */
   readonly models=new Map<string,readonly Part[]>();
@@ -204,8 +218,7 @@ export class Building {
       }
     };
 
-    /** Everything something can hang on. Outside walls name the side they face. */
-    const backing:{box:Box;side:number|undefined}[]=[];
+    const backing:Backing[]=[];
     // Wall solids come from the same bands the plan view draws, already split at every jamb.
     const hosted = new Map<string, Opening[]>();
     for (const opening of plan.openings) hosted.set(opening.host, [...hosted.get(opening.host) ?? [], opening]);
@@ -262,15 +275,40 @@ export class Building {
       furnishOpening(solids, opening, cut, along, span, edges, beside.get(opening.id) ?? [0, 0], side, part => own(part, opening.id));
     }
 
+    this.#obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts);
+    this.#backing=backing;
+    this.#shade=shade;
+    const owners=new Map(plan.items.map(({id})=>[id,own('furniture',id)]));
+    this.revision = plan.revision;
+    this.pieces = pieces;
+    this.group.name = `building@${plan.revision}`;
+    this.group.userData = { revision: plan.revision, level: plan.level.id };
+    this.#add(solids);
+    const thickest = Math.max(0, ...plan.walls.map(({ thickness }) => thickness));
+    const ground = groundShade(view.faces.map(face => face.outline), thickest, elevation + base + 1, GROUND);
+    // The ground belongs to nothing in the plan, so a ray passes its shade.
+    if (ground) this.#mesh("ground", ground, []).raycast = () => {};
+    this.#coat(view.faces);
+    this.#shell.copy(this.bounds);
+    this.#furnish(plan, owners, previous);
+    if (heights.some(height => height < top)) this.lower(heights);
+    this.group.updateMatrixWorld(true);
+  }
+
+  /** Puts every item in its place, with the shading around it. What stands as in `previous`, which can be this building, moves over from there. */
+  #furnish(plan: Plan, owners: ReadonlyMap<string, number>, previous: Building | undefined) {
     // Items only have to be compared with each other when one of them changed. A wall being dragged leaves them all alone.
-    this.#items=plan.items;
     this.#clashing=previous&&previous.#items===plan.items?previous.#clashing:new Set(plan.items.filter(item=>furnitureClashes(plan,item).length).map(({id})=>id));
-    const obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts);
-    const collisions=new Set(plan.items.filter(item=>this.#clashing.has(item.id)||furnitureHitsWall(item,obstacles)).map(({id})=>id));
+    this.#items=plan.items;
+    const collisions=new Set(plan.items.filter(item=>this.#clashing.has(item.id)||furnitureHitsWall(item,this.#obstacles)).map(({id})=>id));
     const rugs:{bounds:Box;lift:number}[]=[];
-    const earlier=previous?previous.#placed:undefined;
+    const earlier=previous?previous.#placed:undefined,next=new Map<string,Placed>(),shade=this.#shade,elevation=this.#elevation,finishes=this.#finishes;
+    this.#hung=[];
+    this.#furnitureOwners.clear();
+    shade.clear();
+    this.bounds.copy(this.#shell);
     for(const item of plan.items){
-      const {kind,rotation,footprint}=furnitureForm(item),[x,y,w,d]=footprint,owner=own('furniture',item.id),flat=liesFlat(item);
+      const {kind,rotation,footprint}=furnitureForm(item),[x,y,w,d]=footprint,owner=owners.get(item.id) as number,flat=liesFlat(item);
       const key=`${kind} ${w} ${d}`,bounds=furnitureBounds(item);
       const parts=this.models.get(key)??previous?.models.get(key)??furnitureModel(kind,w,d);
       this.models.set(key,parts);
@@ -295,40 +333,51 @@ export class Building {
         placed={item,object,parts:meshes,bounds:new Box3().setFromObject(object),height:elevation+lift,overlaps:false,shaded:new Map(),
           ...(flat?{rug:{box:bounds,height:lift+RUG_TOP_MM,round:kind==='round-rug'}}:hangs(item)?{}:{halo:haloOf(kind,bounds)})};
       }
-      this.#placed.set(item.id,placed);
+      next.set(item.id,placed);
       for(const {mesh} of placed.parts)this.#furnitureOwners.set(mesh,owner);
       this.bounds.union(placed.bounds);
       if(hangs(item)){
         // Its own back comes first, so a cabinet in a corner stays while the wall beside it is lowered.
         const [bx,by,bw,bd]=bounds,near:readonly Box[]=[[bx,by-ON_WALL_MM,bw,ON_WALL_MM],[bx+bw,by,ON_WALL_MM,bd],[bx,by+bd,bw,ON_WALL_MM],[bx-ON_WALL_MM,by,ON_WALL_MM,bd]];
-        const wall=[rotation/90,0,1,2,3].flatMap(turn=>backing.filter(({box,side})=>(side===undefined||side===turn)&&overlap(box,near[turn] as Box)))[0];
+        const wall=[rotation/90,0,1,2,3].flatMap(turn=>this.#backing.filter(({box,side})=>(side===undefined||side===turn)&&overlap(box,near[turn] as Box)))[0];
         if(wall?.side!==undefined&&!collisions.has(item.id))this.#hung.push({object,side:wall.side,high:furnitureHeights(item)[1]});
       }
       if(placed.halo)shade.around(placed.halo,placed.shaded);
     }
-
-    this.revision = plan.revision;
-    this.pieces = pieces;
-    this.group.name = `building@${plan.revision}`;
-    this.group.userData = { revision: plan.revision, level: plan.level.id };
-    this.#add(solids);
-    const contact = shade.geometry();
-    if (contact) this.#mesh("contact", contact, shade.owners);
-    const thickest = Math.max(0, ...plan.walls.map(({ thickness }) => thickness));
-    const ground = groundShade(view.faces.map(face => face.outline), thickest, elevation + base + 1, GROUND);
-    // The ground belongs to nothing in the plan, so a ray passes its shade.
-    if (ground) this.#mesh("ground", ground, []).raycast = () => {};
-    this.#coat(view.faces);
-    // Nothing can fail from here on, so items may leave the previous building.
+    for (const placed of this.#placed.values()) if (next.get(placed.item.id) !== placed) placed.object.removeFromParent();
+    this.#placed = next;
     for (const item of plan.items) {
-      const placed = this.#placed.get(item.id) as Placed;
+      const placed = next.get(item.id) as Placed;
       placed.overlaps = collisions.has(item.id);
       for (const { mesh } of placed.parts) mesh.layers.set(0);
       this.#dress(placed, item);
+      // Added again even when it stayed, so the group keeps the order of the plan.
       this.group.add(placed.object);
     }
-    if (heights.some(height => height < top)) this.lower(heights);
-    this.group.updateMatrixWorld(true);
+    if (this.#contact) this.#drop(this.#contact);
+    const contact = shade.geometry();
+    this.#contact = contact && this.#mesh("contact", contact, shade.owners);
+  }
+
+  /** Moves furniture in a plan where nothing else changed. Returns whether that was all, and leaves everything as it was if not. */
+  rearrange(previous: Plan, plan: Plan): boolean {
+    if (!(equal(previous.level, plan.level) && equal(previous.walls, plan.walls) && equal(previous.openings, plan.openings) && equal(previous.rooms, plan.rooms) &&
+      plan.items.length === previous.items.length && plan.items.every((item, i) => { const old = previous.items[i] as Item; return item.id === old.id && item.kind === old.kind && item.footprint[2] === old.footprint[2] && item.footprint[3] === old.footprint[3]; }))) return false;
+    analyze(plan);
+    this.#furnish(plan, new Map(this.pieces.flatMap(({ kind, id }, i) => kind === "furniture" ? [[id, i] as const] : [])), this);
+    this.#hide();
+    this.revision = plan.revision;
+    this.group.name = `building@${plan.revision}`;
+    this.group.userData.revision = plan.revision;
+    this.group.updateMatrixWorld();
+    return true;
+  }
+
+  #drop(mesh: Mesh) {
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+    this.#owners.delete(mesh);
+    this.#ownedGeometry.delete(mesh.geometry);
   }
 
   #mesh(surface: keyof Surfaces, geometry: BufferGeometry, owners: readonly number[]) {
@@ -360,12 +409,7 @@ export class Building {
     this.#paint = key;
     const solids = new Solids(this.#elevation), gone = new Set(this.#coated.map(mesh => mesh.geometry));
     for (const coat of this.#coats) coat(solids, paint);
-    for (const mesh of this.#coated) {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      this.#owners.delete(mesh);
-      this.#ownedGeometry.delete(mesh.geometry);
-    }
+    for (const mesh of this.#coated) this.#drop(mesh);
     this.#sliced = this.#sliced.filter(({ geometry }) => !gone.has(geometry));
     this.#coated = this.#add(solids);
     return true;
@@ -398,14 +442,49 @@ export class Building {
   lower(heights: Heights) {
     this.#heights = heights;
     for (const part of this.#sliced) slice(part, heights, this.#elevation);
+    this.#hide();
+  }
+
+  /** Takes what hangs on a lowered wall away with it. */
+  #hide() {
     // Rays ignore `visible` but respect layers, as drawing and shadows do.
     for(const {object,side,high} of this.#hung)for(const mesh of object.children){
-      if((heights[side] as number)<high)mesh.layers.disableAll();else mesh.layers.set(0);
+      if((this.#heights[side] as number)<high)mesh.layers.disableAll();else mesh.layers.set(0);
     }
   }
 
   /** Every item, in the order of the plan. */
   get items(): readonly Shown[] { return [...this.#placed.values()]; }
+
+  /** The space an item takes up, or nothing without such an item. `hidden` tells that it went with a lowered wall. */
+  stand(id: string): Stand | undefined {
+    const placed = this.#placed.get(id);
+    return placed && { box: furnitureBounds(placed.item), low: placed.bounds.min.y, high: placed.bounds.max.y, floor: placed.height / 1000, hidden: !placed.parts[0]?.mesh.layers.isEnabled(0) };
+  }
+
+  /** The triangles drawn for a wall, opening or room, nine numbers each, by the kind of piece. Lowered walls count as they are drawn. */
+  triangles(id: string): ReadonlyMap<Piece["kind"], readonly number[]> {
+    const own = new Map(this.pieces.flatMap((piece, i) => piece.id === id && piece.kind !== "furniture" ? [[i, piece.kind] as const] : []));
+    const found = new Map<Piece["kind"], number[]>();
+    if (own.size) for (const [mesh, owners] of this.#owners) {
+      if (mesh.name === "contact" || mesh.name === "ground") continue;
+      const { index, attributes: { position } } = mesh.geometry;
+      if (!index || !position) continue;
+      owners.forEach((owner, face) => {
+        const kind = own.get(owner);
+        if (kind === undefined) return;
+        const at = [0, 1, 2].flatMap(corner => { const i = index.getX(face * 3 + corner); return [position.getX(i), position.getY(i), position.getZ(i)]; });
+        // What a lowered wall took away is still there as a triangle without height.
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = at as [number, number, number, number, number, number, number, number, number];
+        const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-9) return;
+        const list = found.get(kind);
+        if (list) list.push(...at);
+        else found.set(kind, at);
+      });
+    }
+    return found;
+  }
 
   /** Maps a raycast hit on this building back to the plan entity it belongs to. */
   pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
@@ -424,7 +503,7 @@ export class Building {
     for(const geometry of this.#ownedGeometry)geometry.dispose();
     this.#ownedGeometry.clear();
     this.#sliced.length = this.#coated.length = this.#coats.length = 0;
-    this.#placed.clear();
+    this.#placed = new Map();
     for(const [key,parts] of this.models)if(next?.models.get(key)!==parts)for(const {geometry} of parts)geometry.dispose();
     this.models.clear();
     this.group.removeFromParent();
@@ -473,6 +552,11 @@ export class BuildingModel {
       this.#plan = plan;
       if (changed) this.#show();
       return changed;
+    }
+    if (previous && this.#plan && previous.rearrange(this.#plan, plan)) {
+      this.#plan = plan;
+      this.#show();
+      return true;
     }
     const next = new Building(plan, this.#surfaces.surfaces, this.#finishes, this.#heights, previous);
     this.root.add(next.group);
