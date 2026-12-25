@@ -12,11 +12,16 @@ export class Floats {
     const at = this.length;
     this.length += count;
     if (this.length > this.#values.length) {
-      const grown = new Float32Array(this.#values.length * 2);
+      const grown = new Float32Array(Math.max(this.#values.length * 2, this.length));
       grown.set(this.#values);
       this.#values = grown;
     }
     return at;
+  }
+
+  many(values: Float32Array) {
+    const at = this.#next(values.length);
+    this.#values.set(values, at);
   }
 
   one(a: number) {

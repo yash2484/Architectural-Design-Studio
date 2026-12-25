@@ -6,7 +6,7 @@ import {DOOR_HEAD_MM,furnitureBounds,furnitureCollisionIds,furnitureForm,furnitu
 import { dressing } from "./dressing.ts";
 import { Edges, type Exposure } from "./edges.ts";
 import { createFinishes, createSurfaces, type Finish, type Finishes, GROUND, isPaint, isWall, type Surfaces, type WallSurface, wallSurface } from "./finishes.ts";
-import { ContactShade, groundShade, type Halo } from "./floors.ts";
+import { ContactShade, type Drawing, groundShade, type Halo } from "./floors.ts";
 import { Furnishings, type Shown } from "./furnishings.ts";
 import { furnitureModel, type Part } from "./models/index.ts";
 import { casing, furnishOpening, type OpeningPart, paneLine, SKIRTING } from "./openings.ts";
@@ -113,6 +113,8 @@ interface Placed extends Shown {
   readonly bounds: Box3;
   readonly height: number;
   readonly halo?: Halo;
+  /** The shading around it as drawn before. */
+  readonly shaded: Map<string, Drawing>;
   overlaps: boolean;
 }
 const sameItem = (a: Item, b: Item) => a === b || (a.id === b.id && a.kind === b.kind && (a.rotation ?? 0) === (b.rotation ?? 0) && a.footprint.every((value, i) => value === b.footprint[i]));
@@ -283,7 +285,7 @@ export class Building {
           mesh.userData=(object as Group).userData;(object as Group).add(mesh);
           return {mesh,part:finish};
         });
-        placed={item,object,parts:meshes,bounds:new Box3().setFromObject(object),height:elevation+lift,overlaps:false,
+        placed={item,object,parts:meshes,bounds:new Box3().setFromObject(object),height:elevation+lift,overlaps:false,shaded:new Map(),
           ...(flat?{rug:{box:bounds,height:lift+RUG_TOP_MM,round:kind==='round-rug'}}:hangs(item)?{}:{halo:haloOf(kind,bounds)})};
       }
       this.#placed.set(item.id,placed);
@@ -295,7 +297,7 @@ export class Building {
         const wall=[rotation/90,0,1,2,3].flatMap(turn=>backing.filter(({box,side})=>(side===undefined||side===turn)&&overlap(box,near[turn] as Box)))[0];
         if(wall?.side!==undefined&&!collisions.has(item.id))this.#hung.push({object,side:wall.side,high:furnitureHeights(item)[1]});
       }
-      if(placed.halo)shade.around(placed.halo);
+      if(placed.halo)shade.around(placed.halo,placed.shaded);
     }
 
     this.revision = plan.revision;
