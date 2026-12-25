@@ -10,7 +10,7 @@ Multi-floor plans follow the single-level baseline. Tablet editing, plan recogni
 
 ## Order of the next features
 
-Proposed on 2026-12-25 after Yash approved the furnished 3D look. Numbers in brackets are the units of the [delivery plan](design/DECISION-BRIEF.md#10-pstack-delivery-plan-and-evidence).
+Agreed with Yash on 2026-12-25. Yash checks steps 1 and 2 before step 3 starts, and decides then if the realistic pictures come earlier. Numbers in brackets are the units of the [delivery plan](design/DECISION-BRIEF.md#10-pstack-delivery-plan-and-evidence).
 
 1. **Ground, light and speed in 3D (08).** Step 4 of [Furnished 3D](design/FURNISHED-3D.md#steps).
 2. **Select and edit in 3D (08).** Step 5.
@@ -22,6 +22,8 @@ Proposed on 2026-12-25 after Yash approved the furnished 3D look. Numbers in bra
 8. **Realistic pictures of the inside.** Still images from the same plan. The first Blender test of the living room was well received.
 9. **The outside, designed again.** See below.
 10. **Two levels with stairs,** then irregular sites, roofs and terrain.
+
+A second example home comes with steps 1 and 2: an apartment with five bedrooms, a hall and a kitchen (5BHK). It shows how the studio copes with a larger plan and with a home inside a building.
 
 ### The outside
 
