@@ -78,9 +78,11 @@ export const isFloor = (surface: Surface): surface is FloorFinish => Object.hasO
  */
 export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: ReadonlySet<Material>; readonly grain: Texture } {
   const made = new Set<Material>(), keep = <T extends Material>(material: T) => { made.add(material); return material; };
-  const solid = (name: Surface, color: number, roughness: number) => keep(new MeshStandardMaterial({ name, color, roughness }));
+  // A pale wall changes by so few steps from top to bottom that they would show as streaks.
+  const dithering = true;
+  const solid = (name: Surface, color: number, roughness: number) => keep(new MeshStandardMaterial({ name, color, roughness, dithering }));
   const textured = (name: Surface, map: Texture, roughness: number, color = 0xffffff) => {
-    const material = keep(new MeshStandardMaterial({ name, map, roughness, color }));
+    const material = keep(new MeshStandardMaterial({ name, map, roughness, color, dithering }));
     material.addEventListener("dispose", () => map.dispose());
     return material;
   };
@@ -95,7 +97,7 @@ export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: 
   };
   /** One grain for all of the wood. It goes with the doors. */
   const grain = grainTexture();
-  const wood = (name: Surface, color: number) => keep(new MeshStandardMaterial({ name, map: grain, roughness: 0.6, color: new Color(color).multiplyScalar(1 / GRAIN_MEAN) }));
+  const wood = (name: Surface, color: number) => keep(new MeshStandardMaterial({ name, map: grain, roughness: 0.6, dithering, color: new Color(color).multiplyScalar(1 / GRAIN_MEAN) }));
   const door = wood("door", 0xcab492);
   door.addEventListener("dispose", () => grain.dispose());
   return {
