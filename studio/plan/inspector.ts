@@ -1,10 +1,10 @@
 import {handing} from '../../packages/plan/door.ts';
 import {axis} from '../../packages/plan/geometry.ts';
 import {furnitureBounds} from '../../packages/plan/furniture.ts';
-import {fixtureFurnitureKindById} from '../furnishings.ts';
 import type {Item,Opening,Plan,Wall} from '../../packages/plan/model.ts';
 import {TopologyError} from '../../packages/plan/topology.ts';
 import {escapeText} from './drawing.ts';
+import {itemName,kindTitle} from './names.ts';
 
 export function field(id:string,label:string,value:number|string){
   return `<label>${label}<input id="${id}" ${typeof value==='number'?'inputmode="numeric"':'maxlength="60"'} value="${escapeText(String(value))}"></label>`;
@@ -42,8 +42,8 @@ export function openingFields(o:Opening,wall:Wall){
 }
 
 export function furnitureFields(item:Item){
-  const [,,w,h]=furnitureBounds(item),kind=item.kind??fixtureFurnitureKindById(item.id);
-  return `<p>${kind?.replace('-',' ')??'Furniture'} · rotate by 90° with R</p>
+  const [,,w,h]=furnitureBounds(item);
+  return `<p>${kindTitle(item)} · rotate by 90° with R</p>
     <div class="pair">${field('itemWidth','Width (mm)',w)}${field('itemHeight','Depth (mm)',h)}</div><button type="button" data-rotate ${item.locked?'disabled':''}>Rotate 90°</button>`;
 }
 
@@ -60,10 +60,8 @@ export function caption(plan:Plan,id:string){
    if(!o){
      const item=plan.items.find(candidate=>candidate.id===id);
      if(item){
-       const [,,w,h]=furnitureBounds(item),kind=item.kind??fixtureFurnitureKindById(item.id);
-       const matches=plan.items.filter(candidate=>(candidate.kind??fixtureFurnitureKindById(candidate.id))===kind);
-       const number=matches.length>1?` ${matches.indexOf(item)+1}`:'';
-       return `${kind?.replace('-',' ')??'Furniture'}${number} · ${w} × ${h} mm`;
+       const [,,w,h]=furnitureBounds(item);
+       return `${itemName(plan,item)} · ${w} × ${h} mm`;
      }
      return 'Element';
    }

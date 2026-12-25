@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry, type Material } from "three";
+import { Box3, Group, Material, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyEdit } from "../packages/plan/engine.ts";
+import { FURNITURE_KINDS, furnitureHeights } from "../packages/plan/furniture.ts";
 import type { Box, Opening, Plan } from "../packages/plan/model.ts";
 import { BuildingModel, HEIGHTS_MM, openingSpan, type Piece } from "../studio/scene/building.ts";
 import { mountScene, SceneUnavailableError } from "../studio/scene/index.ts";
@@ -14,6 +15,11 @@ function load(plan: Plan) {
   const model = new BuildingModel();
   model.update(plan);
   return model;
+}
+
+/** Everything a ray meets, in order. A window has to be free of wall behind its glass, not only in front of it. */
+function through(model: BuildingModel, { origin, direction, far }: { origin: Vector3; direction: Vector3; far: number }) {
+  return new Raycaster(origin, direction, 0, far).intersectObject(model.root, true).map(hit => model.pick(hit));
 }
 
 /** First thing a ray meets, mapped back to the plan, within `far` metres. */
@@ -80,16 +86,29 @@ function faces(mesh: Mesh): Face[] {
     const [a, b, c] = [0, 1, 2].map(corner =>
       new Vector3().fromBufferAttribute(position, index.getX(triangle * 3 + corner)).applyMatrix4(mesh.matrixWorld)) as [Vector3, Vector3, Vector3];
     const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize().toArray();
-    const axis = normal.findIndex(value => Math.abs(value) > 0.999);
-    return { index: triangle, axis, sign: Math.sign(normal[axis] ?? 0), box: new Box3().setFromPoints([a, b, c]) };
+    const box = new Box3().setFromPoints([a, b, c]), size = box.getSize(new Vector3()).toArray();
+    // A facet of a curve can tilt by a degree. It crosses a plane in a line, so only flat triangles count.
+    const axis = normal.findIndex((value, i) => Math.abs(value) > 0.999 && (size[i] as number) < EPSILON);
+    return { index: triangle, axis, sign: Math.sign(normal[axis] ?? 0), box };
   });
 }
 
-/** Faces fight for depth when they look the same way in one plane and overlap by a positive area. */
-function coincide(a: Face, b: Face) {
+/** Faces fight for depth when they look the same way, overlap by a positive area and lie within `gap` of one plane. */
+function coincide(a: Face, b: Face, gap = EPSILON) {
   if (a.axis < 0 || a.axis !== b.axis || a.sign !== b.sign) return false;
+  if (Math.abs(a.box.min.getComponent(a.axis) - b.box.min.getComponent(b.axis)) >= gap) return false;
   const low = a.box.min.clone().max(b.box.min).toArray(), high = a.box.max.clone().min(b.box.max).toArray();
-  return low.every((value, i) => i === a.axis ? Math.abs(high[i] as number - value) < EPSILON : high[i] as number - value > EPSILON);
+  return low.every((value, i) => i === a.axis ? Math.abs(high[i] as number - value) < gap : high[i] as number - value > EPSILON);
+}
+
+/** The meshes that draw one item. */
+function itemMeshes(model: BuildingModel, id: string): Mesh<BufferGeometry, MeshStandardMaterial>[] {
+  const item = model.building?.group.children.find(child => child.userData.id === id);
+  assert.ok(item instanceof Group && item.children.length > 0);
+  return item.children.map(child => {
+    assert.ok(child instanceof Mesh && child.material instanceof MeshStandardMaterial);
+    return child as Mesh<BufferGeometry, MeshStandardMaterial>;
+  });
 }
 
 describe("scene meshes from the Willow plan", () => {
@@ -102,8 +121,9 @@ describe("scene meshes from the Willow plan", () => {
     assert.deepEqual(bounds.min.toArray().map(v => Math.round(v * 1000)), [-200, -HEIGHTS_MM.slab, -200]);
     assert.deepEqual(bounds.max.toArray().map(v => Math.round(v * 1000)), [11400, HEIGHTS_MM.wall, 7800]);
     assert.equal(model.building?.revision, willowPlan.revision);
-    // Wall bands batch by surface, while each editable furniture object keeps its own identity.
-    assert.deepEqual(model.root.children[0]?.children.slice(-3).map(m => m.name), ["plaster", "cut", "floor"]);
+    // The building batches by surface, while each editable furniture object keeps its own identity.
+    const surfaces = model.root.children[0]?.children.filter(child => child instanceof Mesh).map(mesh => mesh.name);
+    assert.deepEqual(surfaces?.toSorted(), ["boards", "contact", "cut", "door", "glazing", "ground", "handle", "joinery", "plaster", "tile", "trim"]);
     assert.equal(model.root.children[0]?.children.filter(m=>m.userData.kind==='furniture').length,willowPlan.items.length);
   });
 
@@ -111,70 +131,69 @@ describe("scene meshes from the Willow plan", () => {
     const moved=applyEdit(willowPlan,{type:'moveItem',id:'item-8',x:8190,y:7000},0);
     const scene=load(applyEdit(moved,{type:'moveItem',id:'item-0',x:-50,y:350},1));
     try{
-      const material=(id:string)=>{
-        const mesh=scene.building?.group.children.find(child=>child.userData.id===id);
-        assert.ok(mesh instanceof Mesh);return mesh.material;
-      };
-      assert.notEqual(material('item-0'),material('item-1'));
-      assert.equal(material('item-8'),material('item-0'));
+      const materials=(id:string)=>new Set(itemMeshes(scene,id).map(mesh=>mesh.material));
+      assert.deepEqual([...materials('item-0')].map(material=>material.name),['warning']);
+      assert.deepEqual(materials('item-8'),materials('item-0'));
+      assert.ok(![...materials('item-1')].some(material=>material.name==='warning'));
     }finally{scene.dispose();}
   });
 
-  test("furniture faces that coincide with the building win the depth test without moving", () => {
-    for (const { label, footprint, expected } of [
-      { label: "halfway into the south sill", footprint: [8190, 7000, 2180, 900], expected: ["sill:y"] },
-      { label: "0.5 mm into the sill", footprint: [8190, 6700.5, 2180, 900], expected: ["sill:y"] },
-      { label: "flush with the outer sill face", footprint: [8190, 6900, 2180, 900], expected: ["sill:y", "sill:z"] },
-      { label: "flush with the outer wall face", footprint: [-200, 1000, 900, 900], expected: ["wall:x"] },
-      { label: "touching the sill", footprint: [8190, 6700, 2180, 900], expected: [] },
-      { label: "on the open floor", footprint: [2000, 6000, 800, 800], expected: [] },
-    ] as const) {
-      const moved = load({ ...willowPlan, items: [{ id: "seat", footprint }] });
+  test("furniture faces never share a plane with the building, and win the depth test when nearly level", () => {
+    const kinds = [...FURNITURE_KINDS, undefined];
+    for (const { label, footprint } of [
+      { label: "halfway into the south sill", footprint: [8190, 7000, 2180, 900] },
+      { label: "0.5 mm into the sill", footprint: [8190, 6700.5, 2180, 900] },
+      { label: "1.5 mm past the outer sill face", footprint: [8190, 6901.5, 2180, 900] },
+      { label: "flush with the outer sill face", footprint: [8190, 6900, 2180, 900] },
+      { label: "flush with the outer wall face", footprint: [-200, 1000, 900, 900] },
+      { label: "1 mm inside the outer wall face", footprint: [-199, 1000, 900, 900] },
+      { label: "touching the sill", footprint: [8190, 6700, 2180, 900] },
+      { label: "on the open floor", footprint: [2000, 6000, 800, 800] },
+    ] as const) for (const kind of kinds) {
+      const name = `${kind} ${label}`;
+      const moved = load({ ...willowPlan, items: [{ id: "seat", footprint, ...(kind ? { kind } : {}) }] });
       try {
         const building = moved.building;
         assert.ok(building);
-        const seat = building.group.children.find(child => child.userData.id === "seat");
-        assert.ok(seat instanceof Mesh);
-        const shared = new Set<string>();
+        const seat = itemMeshes(moved, "seat"), seatFaces = seat.flatMap(faces).filter(face => face.axis >= 0);
+        for (const { material } of seat)
+          assert.ok(material.polygonOffset && material.polygonOffsetFactor <= 0 && material.polygonOffsetUnits < 0, `${name}: furniture is drawn in front`);
         for (const mesh of building.group.children) {
-          if (!(mesh instanceof Mesh) || mesh === seat) continue;
+          if (!(mesh instanceof Mesh)) continue;
+          assert.ok(mesh.material instanceof Material && !mesh.material.polygonOffset, `${name}: the building keeps its depth`);
           for (const face of faces(mesh)) {
-            if (!faces(seat).some(other => coincide(face, other))) continue;
             const piece = building.pick({ object: mesh, faceIndex: face.index });
-            shared.add(`${piece?.kind}:${"xyz"[face.axis]}`);
-            const front = seat.material, back = mesh.material;
-            assert.ok(front instanceof MeshStandardMaterial && back instanceof MeshStandardMaterial);
-            assert.ok(front.polygonOffset && front.polygonOffsetFactor < 0 && front.polygonOffsetUnits < 0, `${label}: furniture is drawn in front`);
-            assert.ok(!back.polygonOffset, `${label}: the building keeps its depth`);
+            assert.ok(!seatFaces.some(other => coincide(face, other, 0.0002)), `${name}: shares a plane with ${piece?.kind}:${"xyz"[face.axis]}`);
           }
         }
-        assert.deepEqual([...shared].sort(), expected, label);
-        const box = new Box3().setFromObject(seat), [x, y, w, h] = footprint;
-        [x, 0, y, x + w, 900, y + h].forEach((value, i) => {
-          assert.ok(Math.abs([...box.min.toArray(), ...box.max.toArray()][i] as number - mm(value)) < EPSILON, `${label}: bounds`);
+        // The gap that keeps the planes apart is too small to see, and always inside the footprint.
+        const box = new Box3(), [x, y, w, h] = footprint, [low] = furnitureHeights({ id: "seat", footprint, ...(kind ? { kind } : {}) });
+        for (const mesh of seat) box.expandByObject(mesh);
+        [box.min.x - mm(x), box.min.y - mm(low), box.min.z - mm(y), mm(x + w) - box.max.x, mm(y + h) - box.max.z].forEach(gap => {
+          assert.ok(gap > 0 && gap < 0.002, `${name}: bounds ${gap}`);
         });
       } finally { moved.dispose(); }
     }
   });
 
   test("overlapping furniture shares one material, so its coincident tops look the same", () => {
-    const moved = load(applyEdit(willowPlan, { type: "moveItem", id: "item-9", x: 8930, y: 6000 }, 0));
+    // The island and the counter have one worktop height.
+    const moved = load(applyEdit(willowPlan, { type: "moveItem", id: "item-6", x: 1450, y: 6600 }, 0));
     try {
-      const mesh = (id: string) => moved.building?.group.children.find(child => child.userData.id === id);
-      const sofa = mesh("item-8"), table = mesh("item-9");
-      assert.ok(sofa instanceof Mesh && table instanceof Mesh);
-      assert.ok(faces(sofa).some(face => faces(table).some(other => coincide(face, other))));
-      assert.equal(sofa.material, table.material);
+      const island = itemMeshes(moved, "item-6"), counter = itemMeshes(moved, "item-5");
+      const counterFaces = counter.flatMap(faces);
+      assert.ok(island.flatMap(faces).some(face => counterFaces.some(other => coincide(face, other))));
+      assert.equal(new Set([...island, ...counter].map(mesh => mesh.material)).size, 1);
     } finally { moved.dispose(); }
   });
 
   test("a quarter-turn uses rotated world extents in 3D",()=>{
     const rotated=applyEdit(willowPlan,{type:'rotateItem',id:'item-0'},0),model=load(rotated);
     try{
-      const mesh=model.building?.group.children.find(child=>child instanceof Mesh&&child.userData.id==='item-0');
-      assert.ok(mesh instanceof Mesh);
-      const bounds=new Box3().setFromObject(mesh);
-      assert.deepEqual([bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z].map(value=>Math.round(value*1000)),[350,550,2350,2150]);
+      const bounds=new Box3();
+      for(const mesh of itemMeshes(model,'item-0'))bounds.expandByObject(mesh);
+      const gaps=[bounds.min.x-0.35,bounds.min.z-0.55,2.35-bounds.max.x,2.15-bounds.max.z];
+      assert.ok(gaps.every(gap=>gap>0&&gap<0.002),`within 2 mm of the turned footprint: ${gaps}`);
     }finally{model.dispose();}
   });
 
@@ -197,12 +216,19 @@ describe("scene meshes from the Willow plan", () => {
       const along = middle(willowPlan, cut, opening);
       const { sill } = openingSpan(opening.kind);
       const clear = opening.kind === "window" ? [sill + 20, 1500, HEIGHTS_MM.windowHead - 20] : [20, 1000, 2080];
-      for (const height of clear) {
-        expectHits(model, across(willowPlan, cut, opening, along, height), undefined, `${opening.id} at ${height}`);
-      }
+      // Doors and passages are empty. A window holds its own glass and frame, and no wall.
+      const expectOpen = (rays: ReturnType<typeof across>, label: string) => {
+        if (opening.kind !== "window") return expectHits(model, rays, undefined, label);
+        for (const ray of rays) {
+          const met = through(model, ray);
+          assert.ok(met.length > 0, `${label}: glazed`);
+          assert.ok(met.every(piece => piece?.id === opening.id && (piece.kind === "glass" || piece.kind === "frame")), `${label}: ${JSON.stringify(met)}`);
+        }
+      };
+      for (const height of clear) expectOpen(across(willowPlan, cut, opening, along, height), `${opening.id} at ${height}`);
       // Near each jamb, still inside the clear span.
       for (const edge of [along - opening.width / 2 + 20, along + opening.width / 2 - 20]) {
-        expectHits(model, across(willowPlan, cut, opening, edge, opening.kind === "window" ? 1500 : 1000), undefined, `${opening.id} jamb`);
+        expectOpen(across(willowPlan, cut, opening, edge, opening.kind === "window" ? 1500 : 1000), `${opening.id} jamb`);
       }
     }
   });
@@ -213,11 +239,11 @@ describe("scene meshes from the Willow plan", () => {
       assert.ok(cut);
       const along = middle(willowPlan, cut, opening);
       const { sill, head } = openingSpan(opening.kind);
-      for (const height of [head + 20, (head + HEIGHTS_MM.wall) / 2, HEIGHTS_MM.wall - 20]) {
+      for (const height of [head + 60, (head + HEIGHTS_MM.wall) / 2, HEIGHTS_MM.wall - 20]) {
         expectHits(model, across(willowPlan, cut, opening, along, height), { kind: "lintel", id: opening.id }, `${opening.id} lintel ${height}`);
       }
       if (opening.kind === "window") {
-        for (const height of [20, sill / 2, sill - 20]) {
+        for (const height of [100, sill / 2, sill - 20]) {
           expectHits(model, across(willowPlan, cut, opening, along, height), { kind: "sill", id: opening.id }, `${opening.id} sill ${height}`);
         }
       }
@@ -231,7 +257,8 @@ describe("scene meshes from the Willow plan", () => {
       const along = middle(willowPlan, cut, opening);
       const wall = hostOf(willowPlan, opening);
       const horizontal = wall.start.y === wall.end.y;
-      for (const beside of [along - opening.width / 2 - 30, along + opening.width / 2 + 30]) {
+      // Casing covers the first 55 mm beside a door or passage.
+      for (const beside of [along - opening.width / 2 - 80, along + opening.width / 2 + 80]) {
         const point = horizontal ? { x: beside, y: cut[1] + cut[3] / 2 } : { x: cut[0] + cut[2] / 2, y: beside };
         const owner = [...view.solids].find(([, boxes]) =>
           boxes.some(([x, y, w, d]) => point.x > x && point.x < x + w && point.y > y && point.y < y + d))?.[0];
@@ -253,8 +280,13 @@ describe("scene meshes from the Willow plan", () => {
       assert.equal(down?.id, opening.id);
       assert.ok(Math.abs((down?.point.y ?? NaN) - mm(sill)) < EPSILON);
       const up = probe(model, center(from), new Vector3(0, 1, 0));
-      assert.deepEqual([up?.kind, up?.id], ["lintel", opening.id]);
-      assert.ok(Math.abs((up?.point.y ?? NaN) - mm(head)) < EPSILON);
+      // Doors and passages are lined 15 mm thick, right up against the lintel.
+      const lined = opening.kind === "window" ? 0 : 15;
+      assert.deepEqual([up?.kind, up?.id], [lined ? "frame" : "lintel", opening.id]);
+      assert.ok(Math.abs((up?.point.y ?? NaN) - mm(head - lined)) < EPSILON);
+      const lintel = probe(model, center(head - 5), new Vector3(0, 1, 0));
+      assert.deepEqual([lintel?.kind, lintel?.id], ["lintel", opening.id]);
+      assert.ok(Math.abs((lintel?.point.y ?? NaN) - mm(head)) < EPSILON);
       const above = probe(model, center(HEIGHTS_MM.wall + 1000), new Vector3(0, -1, 0));
       assert.deepEqual([above?.kind, above?.id], ["lintel", opening.id]);
       assert.ok(Math.abs((above?.point.y ?? NaN) - mm(HEIGHTS_MM.wall)) < EPSILON);
@@ -269,8 +301,10 @@ describe("scene meshes from the Willow plan", () => {
   });
 
   test("each named room has a finished floor at its anchor", () => {
+    // Rugs cover two of the anchors in the furnished home.
+    const empty = load({ ...willowPlan, items: [] });
     for (const room of willowPlan.rooms) {
-      const hit = probe(model, new Vector3(mm(room.anchor.x), 4, mm(room.anchor.y)), new Vector3(0, -1, 0));
+      const hit = probe(empty, new Vector3(mm(room.anchor.x), 4, mm(room.anchor.y)), new Vector3(0, -1, 0));
       assert.deepEqual([hit?.kind, hit?.id], ["floor", room.id]);
       assert.ok(Math.abs(hit?.point.y ?? NaN) < EPSILON);
     }
@@ -301,7 +335,7 @@ describe("scene updates follow plan edits", () => {
 
   test("deleting and recreating a window closes and reopens its sightline", () => {
     const model = load(willowPlan);
-    expectHits(model, northWindow(willowPlan, 1500), undefined, "before delete");
+    expectHits(model, northWindow(willowPlan, 1500), { kind: "glass", id: "north-3" }, "before delete");
     const closed = applyEdit(willowPlan, { type: "deleteOpening", id: "north-3" }, 0);
     assert.equal(model.update(closed), true);
     assert.equal(model.building?.revision, 1);
@@ -310,7 +344,7 @@ describe("scene updates follow plan edits", () => {
     assert.ok(original);
     const reopened = applyEdit(closed, { type: "createOpening", opening: original }, 1);
     model.update(reopened);
-    expectHits(model, northWindow(reopened, 1500), undefined, "after recreate");
+    expectHits(model, northWindow(reopened, 1500), { kind: "glass", id: "north-3" }, "after recreate");
     expectHits(model, northWindow(reopened, 450), { kind: "sill", id: "north-3" }, "recreated sill");
   });
 
@@ -333,46 +367,58 @@ describe("scene updates follow plan edits", () => {
     assert.throws(() => model.update(broken), /Missing host for stray/);
     assert.equal(model.building, before);
     assert.equal(model.root.children.length, 1);
-    expectHits(model, northWindow(willowPlan, 1500), undefined, "after rejected update");
+    expectHits(model, northWindow(willowPlan, 1500), { kind: "glass", id: "north-3" }, "after rejected update");
   });
 
-  test("replacing a revision disposes the old geometry and detaches its group", () => {
-    const model = load(willowPlan);
-    const old = model.building;
+  test("replacing a revision disposes what it no longer draws, once, and detaches its group", () => {
+    const model = load(willowPlan), old = model.building;
     assert.ok(old);
-    const resources = new Map<BufferGeometry | Material, number>();
-    for (const child of old.group.children) {
-      if (!(child instanceof Mesh)) continue;
-      resources.set(child.geometry, 0);
-      if (child.userData.kind === "furniture") {
-        const materials = Array.isArray(child.material) ? child.material : [child.material];
-        for (const material of materials) resources.set(material, 0);
+    const disposed = new Map<BufferGeometry | Material, number>(), track = () => model.root.traverse(child => {
+      if (!(child instanceof Mesh)) return;
+      for (const resource of [child.geometry, child.material] as (BufferGeometry | Material)[]) {
+        if (disposed.has(resource)) continue;
+        disposed.set(resource, 0);
+        resource.addEventListener("dispose", () => disposed.set(resource, (disposed.get(resource) ?? 0) + 1));
       }
-    }
-    assert.ok(resources.size > 0);
-    for (const resource of resources.keys()) {
-      resource.addEventListener("dispose", () => resources.set(resource, (resources.get(resource) ?? 0) + 1));
-    }
-    const staleFurniture = old.group.children.find(child => child instanceof Mesh && child.userData.kind === "furniture");
-    assert.ok(staleFurniture instanceof Mesh);
+    });
+    const times = (resources: readonly (BufferGeometry | Material | undefined)[]) => [...new Set(resources.map(resource => resource && disposed.get(resource)))];
+    const geometry = (id: string) => itemMeshes(model, id).map(mesh => mesh.geometry);
+    track();
+    const walls = old.group.children.filter(child => child instanceof Mesh).map(mesh => mesh.geometry as BufferGeometry);
+    const materials = [...disposed.keys()].filter(resource => "isMaterial" in resource);
+    const [keptFurniture] = itemMeshes(model, "item-0"), staleWall = old.group.children.find(child => child instanceof Mesh), sofa = geometry("item-8"), table = geometry("item-7");
+    assert.ok(keptFurniture && staleWall && walls.length === 11 && materials.length > 3);
 
     model.update(applyEdit(willowPlan, { type: "moveWall", id: "partition", delta: 100 }, 0));
-    assert.deepEqual([...resources.values()], [...resources.keys()].map(() => 1));
+    track();
+    // Walls are new. Items of the same kind and size keep their geometry, which now belongs to the new revision.
+    assert.deepEqual([times(walls), times(sofa), times(materials)], [[1], [0], [0]]);
+    assert.deepEqual(geometry("item-8"), sofa);
     assert.equal(old.group.parent, null);
     assert.equal(model.root.children.length, 1);
     assert.equal(model.root.children[0]?.userData.revision, 1);
-    assert.equal(model.pick({ object: staleFurniture, faceIndex: null }), undefined);
+    // An item that did not change moves to the new revision. The walls of the old one belong to nothing.
+    assert.equal(itemMeshes(model, "item-0")[0], keptFurniture);
+    assert.deepEqual(model.pick({ object: keptFurniture, faceIndex: null }), { kind: "furniture", id: "item-0" });
+    assert.equal(model.pick({ object: staleWall, faceIndex: 0 }), undefined);
+    old.dispose();
+    assert.deepEqual([times(walls), times(sofa)], [[1], [0]]);
 
     const foreignModel = load(willowPlan);
-    const foreignFurniture = foreignModel.building?.group.children.find(
-      child => child instanceof Mesh && child.userData.kind === "furniture",
-    );
-    assert.ok(foreignFurniture instanceof Mesh);
+    const [foreignFurniture] = itemMeshes(foreignModel, "item-0");
+    assert.ok(foreignFurniture);
     assert.equal(model.pick({ object: foreignFurniture, faceIndex: null }), undefined);
     foreignModel.dispose();
 
-    old.dispose();
-    assert.deepEqual([...resources.values()], [...resources.keys()].map(() => 1));
+    // A new size replaces that item's geometry only.
+    const [staleFurniture] = itemMeshes(model, "item-8");
+    assert.ok(staleFurniture);
+    model.update({ ...willowPlan, revision: 2, items: willowPlan.items.map(item => item.id === "item-8" ? { ...item, footprint: [8190, 6500, 2000, 900] } : item) });
+    track();
+    assert.deepEqual([times(sofa), times(table)], [[1], [0]]);
+    assert.equal(model.pick({ object: staleFurniture, faceIndex: null }), undefined);
+    model.dispose();
+    assert.deepEqual([...new Set(disposed.values())], [1]);
   });
 });
 

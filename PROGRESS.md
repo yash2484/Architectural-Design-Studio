@@ -1,5 +1,77 @@
 # Project progress
 
+## 2026-12-25 — Furnished 3D: look approved, last review findings fixed
+
+**Yash approved the look and the 3D preview speed.** The speed stays over its 50 ms p95 limit, as measured below. This is an exception for this merge, not a PASS. The next step in 3D has to bring it down.
+
+**CodeRabbit reviewed `722750f` and found five minor faults. All five were real and are fixed.** Each has a test that failed before.
+
+- A list of numbers lost one value each time it grew, so a point of shading could turn fully clear.
+- A bed between 1250 and 1252 mm wide had two pillows in the plan and one in 3D.
+- A sink or hob counter below 560 mm showed its sink or hob in the plan only. Both views leave it out now.
+- A sink counter less than 112 mm deep drew a shape with a negative size.
+- A bar stool in walnut kept a pale ring in the plan. The ring shows once someone chooses walnut. A stool without a choice looks as before, and one existing test names this exception.
+
+**Local PASS.** Lint, types, build, 314 unit tests and all browser journeys.
+
+**Browser checks on GitHub.** They failed once at `6d73973`, because the 3D view was not visible within 5 seconds, and passed on a second run of the same code. The finishes and workspace journeys now wait up to 15 seconds, as the recovery journey already did. All journeys pass locally with that change.
+
+## 2026-12-24 — Furnished 3D: independent review of rooms, panel and finishes
+
+**Independent PASS at `15faea9`, no blocking finding.** A reviewer who wrote none of the code checked lowered walls, joints, the panel, finish data, finishes on screen, looks, resources and recovery. Their own checker ran 480 generated plans in 3,832 lowered states. No outside wall stayed up and no inside wall came down. The same checker finds 204 faults in 40 plans at `5e4f9c4`, so the fault of the last review is fixed. Old projects differ in 0 pixels. Textures stayed flat over 180 finish changes and 40 view switches. All project checks and journeys passed. Orbit measured 16.8 ms p95 and plan feedback 25.5 ms. Evidence and scripts: `furnished-3d-review-3` in the local temp folder.
+
+**Fixed after the review in `4fb38b8`, by the integrator and not reviewed independently.** Where a facade changes thickness, or a wall runs past a corner, the step outside took the colour of the room. The reviewer's checker found that in 49 of 360 random plans before the fix and in none after it. On 120 further plans it reported only points exactly on a room's edge. `setFinish` also accepted fields that are no finish and now refuses them. The 3D geometry of both Willow homes, plain and styled, is identical before and after. Lint, types, build, 309 unit tests and all journeys pass.
+
+**Known and left.** A bar stool in walnut keeps a pale ring in the plan, because a new symbol would change plans that nobody touched. Clay fabric is stronger in 3D than in the plan. The swatches scroll in a small strip at 1280 × 720 while the catalog is open. Each arrow key on a swatch is its own undo step. Releasing the name of a room discards its finish, and Undo brings it back. A window sill and a door leaf can share a surface where they stand side by side, as before this phase. A garden wall that continues a facade is lowered with it.
+
+**Not checked.** A real screen reader, other browsers and other graphics hardware.
+
+**Open decisions for Yash.** The look, which has to be approved before the merge. The 3D preview speed, which is over its limit (see step 3).
+
+## 2026-12-24 — Furnished 3D, step 3: finishes
+
+**Built.** Six floors and six wall finishes per room, five fabrics, four woods and three worktops per object, as swatches in Properties. One click applies, saves and is one undo step. The choices are stored by name on rooms and items, and a missing choice keeps the earlier look. Each side of a wall takes the finish of the room that looks at it. Locked rooms and items refuse a finish. A swatch is refused while another change is unapplied. An unnamed space has to be named first.
+
+**Compared with the build before finishes.** An unstyled Willow and the earlier project differ in 0 pixels in plan and in 3D at rest, by the author's comparison.
+
+**Local PASS on the merged branch.** Lint, types, build and 308 unit tests. The author ran all journeys and the 4 timing tests on the same code. The entry above has the independent review.
+
+**FAIL: 3D preview speed against 50 ms p95.** Repeated on mains power, in builds that took turns (Willow, wall moved through its number field, 1440 × 900, Intel Iris Xe, 100 changes per run). 10 of 19 runs were over the limit, with run p95 between 30.4 and 56.9 ms. `main` (`b70f4dc`) stayed between 25.3 and 38.2 ms in 11 runs. The laptop itself ran up to 1.5 times slower in some minutes, for both builds. Orbiting is not affected (16.8 to 16.9 ms in the last review). No single part explains the difference: script, drawing calls and graphics work each grew by about a third. Leaving out the hidden plan drawing saves about 1 ms and drawing without waiting for the next frame about 1.5 ms, so neither was kept. Shadows and edge smoothing cost about 3 ms each and belong to the look. The next real saving is to merge furniture meshes that share a material. **Open decision for Yash:** accept this for typed changes, or spend a step on it before the merge.
+
+**Known gaps.** A click in 3D selects nothing, so rooms and objects are chosen from the list there. Dark finishes are paler in the plan so that names stay readable. Headless Chromium with software rendering crashed on the zoomed 3D view at double resolution, also without finishes, and the cause is unknown.
+
+## 2026-12-24 — Furnished 3D, step 2: catalog
+
+**Built.** 34 catalog entries in six groups, each with a plan symbol and a generated 3D model of the same size. Yash asked for the washing machine, the wall cabinet and the tall cabinet. Sink, hob and plain counters are separate objects now. New Willow projects store `furnished: true` and hold 45 real items instead of fixed illustrations. A project saved by the earlier build opens with 0 changed pixels in plan and 3D, by the author's comparison.
+
+**Fit rules.** `packages/plan/furniture.ts` records the heights each kind occupies. Two items clash only when both footprint and height overlap. Rugs never clash. Chairs and stools tuck under tables, desks and islands. Wall cabinets fit over low furniture only.
+
+**Speed.** With the furnished Willow, script and layout time for a wall drag in the plan fell from 28.9 to 7.9 ms at p95 (220 moves, Intel Iris Xe, 1440 × 900, other agents running), because only the changed parts of the drawing are replaced. The author measured a 3D preview at 42.1 and 48.1 ms p95 against the 50 ms limit, so that margin is thin.
+
+**Panel.** "Furnish" in the tool rail opens the catalog in groups with a search. Objects are placed in Plan. Overlap warnings name objects as the element list does.
+
+**Independent review at `5e4f9c4`: FAIL.** Opus 5.6 (high) confirmed the fixes to the step 1 findings, and found one blocking fault: an outside wall stayed at full height in front of the viewer where walls of another thickness met it at one point. It is fixed in `6cc59d0`, which decides for a whole line of wall. The tests now include random homes of aligned rooms with mixed wall thickness, because the earlier random plans rarely lined walls up. The same commit fixes a garden wall that kept a wall up, short posts beside windows, and four small faults in the panel. A recheck is pending.
+
+**Reviewer evidence that still applies.** 500 random plans with 2,682 overlapping pairs gave no disagreement between plan, 3D and warning text. 5,560 random edits ended in the same drawing as a fresh page. No graphics resources grew over 20 view switches and 50 edits. Orbit measured 16.9 ms p95 and plan feedback 15.4 ms p95, both within their limits.
+
+**INCONCLUSIVE: 3D preview speed.** 14 rounds measured 44.0 to 55.4 ms p95 against the 50 ms limit, on battery with other work running. `main` measured 32.2 to 35.9 ms with its simpler scene. Repeat on mains power with a quiet machine.
+
+**Local PASS at `6cc59d0`.** Lint, types, build, 272 unit tests, 13 recovery checks and the journeys at both sizes.
+
+## 2026-12-24 — Furnished 3D, step 1
+
+On `feat/furnished-3d`, which contains the reliability pass. The steps and limits are in the [phase plan](design/FURNISHED-3D.md).
+
+**Built.** All nine furniture kinds have generated models that match the size and direction of their plan symbols. Rooms have oak boards, or tile where the room name suggests a wet room. Windows have frames and glass, doors have linings and handles, and walls have skirting. The light is brighter with soft contact shading. By default the outside walls nearest the viewer drop to 500 mm while orbiting. This changes only the drawing, not the plan.
+
+**Local PASS on the merged branch.** Lint, types, build, 201 unit tests, 4 speed tests, 13 recovery checks and all browser journeys. The author measured the change on Intel Iris Xe in Chromium 145 at 1440 × 900. Orbit p95 stayed at 16.9 ms. A preview update p95 rose from 28.8 to 35.1 ms against a 50 ms limit. The first 3D open rose from 354 to 440 ms (median of 5). Geometry, texture and program counts did not grow over 20 view switches and 50 edits. Independent verification is pending, and formal hardware performance remains INCONCLUSIVE.
+
+**Independent review at `09dd372`: FAIL.** Opus 5.6 found two blocking faults. Lowering the near walls cut a slot 2.2 m high into an inside wall where another wall met it, and renaming the bathroom changed its floor in 3D only. Both are fixed in `7bda740` with tests that failed first. The same commit fixes a flicker on doors hinged in a corner, wall shade that leaked through rooms narrower than 380 mm, and browser errors after editing during a lost graphics context. A plan with 100 walls, 112 openings and 60 items took 67 to 74 ms per preview. Building its geometry is about a third faster since `e5119d1`, but the browser measurement has not been repeated. A recheck is pending.
+
+**Decided by Yash.** Near walls are lowered while orbiting. Yash has not reviewed the look in depth yet.
+
+**Follow-ups:** The recovery check for plain http deletes `randomUUID` on localhost, so it would miss other functions that need https.
+
 ## 2026-12-24 — Reliability pass
 
 [PR #7](https://github.com/yash2484/Architectural-Design-Studio/pull/7) closes the follow-ups listed under the merge reviews below, before the furnished 3D phase.

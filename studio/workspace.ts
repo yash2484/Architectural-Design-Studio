@@ -3,13 +3,18 @@ import {activate,backup,begin,fork,importCopy,importLimit,record,travel,type Pro
 import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
 import {furnitureCollides,furnitureObstacleBoxes,resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
+import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
-import type {FurnitureKind,Opening,Plan,Point} from '../packages/plan/model.ts';
-import {furnitureArtDefinitions,furnitureCatalog,willowCompanions} from './furnishings.ts';
+import type {Opening,Plan,Point} from '../packages/plan/model.ts';
+import {type FurnitureCatalogEntry,furnitureArtDefinitions,furnitureName,willowCompanions} from './furnishings.ts';
+import {mountFurniturePanel} from './furnishings/panel.ts';
 import {randomId} from './id.ts';
 import {clearSize,draw,extent,type View} from './plan/drawing.ts';
+import {mountFinishes} from './plan/finishes.ts';
+import {partsIn} from './plan/parts.ts';
 import {caption,explain,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
+import {itemName} from './plan/names.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
 
@@ -35,7 +40,7 @@ let model=false,viewRequest=0;
 let sceneBranch=-1;
 let zoom=1,center={x:5600,y:3800},span=13800;
 let drag:{pointer:number;origin:Point;center:Point;item:Plan['items'][number]|undefined;pan:boolean;moved:boolean}|undefined;
-let placing:{kind:FurnitureKind;width:number;height:number}|undefined;
+let placing:FurnitureCatalogEntry|undefined;
 const chosenWall=()=>doc.plan.walls.find(w=>w.id===selected);
 const chosenOpening=()=>doc.plan.openings.find(o=>o.id===selected);
 const chosenRoom=()=>doc.plan.rooms.find(r=>r.id===selected);
@@ -85,18 +90,22 @@ svg.onwheel=e=>{
 };
 new ResizeObserver(()=>{if(!model)camera();}).observe(svg);
 
+const showFloors=partsIn(el('floors')),showLines=partsIn(el('lines'));
 function paint(){
   const plan=current(),view=pending?.view??base;
   const drawing=draw(plan,view,base,selected);
-  el('floors').innerHTML=drawing.floors;
-  el('lines').innerHTML=drawing.lines;
+  showFloors(drawing.floors);
+  showLines(drawing.lines);
   el('areas').innerHTML=drawing.rows;
   el('warnings').textContent=drawing.warnings;
-  const reference=['north','east','south','west','hall-top','hall-bottom','partition','bath-wall']
+  // Only an earlier Willow has pieces that are drawn but are not objects.
+  const reference=!doc.plan.furnished&&['north','east','south','west','hall-top','hall-bottom','partition','bath-wall']
     .every(id=>doc.plan.walls.some(wall=>wall.id===id));
   el('interior').style.display=input('art').checked&&reference?'':'none';
+  input('art').closest('label')?.toggleAttribute('hidden',!reference);
   svg.classList.toggle('draft',input('draft').checked);
   button('apply').disabled=!pending||invalidFurniture;
+  furniture.wait(!!pending);
   const branch=doc.branches[doc.active];
   button('undo').disabled=!!pending||!branch?.cursor;
   button('redo').disabled=!!pending||!branch||branch.cursor===branch.steps.length-1;
@@ -127,7 +136,9 @@ function showPlan(){
   viewRequest++;model=false;sceneBox.hidden=true;svg.style.display='';
   for(const id of ['out','in','scale'])el(id).hidden=false;
   button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
-  camera();hint('Select any wall or opening. Drag or use the arrow keys.');
+  camera();
+  if(placing)hintPlacing(placing);
+  else hint('Select any wall or opening. Drag or use the arrow keys.');
 }
 button('plan').onclick=showPlan;
 sceneBox.addEventListener('scene-context',e=>{
@@ -164,17 +175,18 @@ button('model').onclick=async()=>{
 };
 
 function setTool(value:Tool){
-  tool=value;start=undefined;snapTarget=undefined;wallPointer=undefined;placing=undefined;el('guide').replaceChildren();
-  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===tool));
+  tool=value;start=undefined;snapTarget=undefined;wallPointer=undefined;arm();el('guide').replaceChildren();
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===(furniture.open?'Furnish':tool)));
   svg.style.cursor=value==='Pan'?'grab':value==='Select'?'default':'crosshair';
   hint(({Select:'Select a wall, room or opening · Drag to preview · Enter applies · Esc cancels',Pan:'Drag to pan · Scroll to zoom',Wall:'Click two points to draw an orthogonal wall · Hold Alt to release snap',Room:'Click inside an enclosed space to name it',Door:'Click a wall to place a door',Window:'Click a wall to place a window',Passage:'Click a wall to create an open passage'})[value]);
 }
 for(const key of Object.keys(icons) as Tool[]){
   const b=document.createElement('button');b.id=key;
   b.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${key}`;
-  b.onclick=()=>{if(pending){hint('Apply or cancel the current preview first.');return;}showPlan();select('');setTool(key);};
+  b.onclick=()=>{if(pending){hint('Apply or cancel the current preview first.');return;}furniture.hide();showPlan();select('');setTool(key);};
   document.querySelector('nav')?.append(b);
 }
+document.querySelector('nav')?.insertAdjacentHTML('beforeend','<button type="button" id="Furnish" aria-pressed="false" aria-controls="furniture-panel"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 11h3v4h12v-4h3v7H3zM6 18v2M18 18v2"/></svg>Furnish</button>');
 
 function doorValues(){
   return {hinge:input('hinge').value==='max'?'max':'min',swing:input('swing').value==='positive'?'positive':'negative'} as const;
@@ -194,11 +206,26 @@ function propose(edits:Edit[]){
   catch(e){error(explain(doc.plan,e));}
   paint();
 }
+/** Saves a finish at once. Returns why not when a change is still open, so that it is neither lost nor saved with it. */
+function chooseFinish(id:string,use:FinishUse,name:string):string{
+  const typed=[...el('fields').querySelectorAll('input')].some(({value,defaultValue})=>value!==defaultValue);
+  if(pending||invalidFurniture||typed)return 'Apply or cancel the change above first. The finish stays as it was.';
+  try{save(record(doc,applyEdit(doc.plan,{type:'setFinish',id,use,name},doc.plan.revision)));}
+  catch(e){return message(e);}
+  const item=doc.plan.items.find(item=>item.id===id),of=item?itemName(doc.plan,item):chosenRoom()?.name;
+  hint(`${of} · ${finishLabel(use,name)} ${{floor:'floor',walls:'walls',fabric:'fabric',wood:'wood',worktop:'worktop'}[use]} saved · Undo takes it back`);
+  return '';
+}
+const finishes=mountFinishes(el('finishes'),chooseFinish);
 function inspect(){
   const wall=chosenWall(),o=chosenOpening(),room=chosenRoom(),item=current().items.find(i=>i.id===selected),entity=wall??o??room??item;
   const fields=el('fields');
   fields.oninput=null;
-  if(!entity){fields.innerHTML='<p>Choose an element on the plan or from the list. Use Wall to draw a partition or start a new outline.</p>';return;}
+  finishes.show(room?{room}:item&&doc.plan.items.includes(item)?{item}:undefined);
+  if(!entity){
+    const unnamed=base.faces.some(face=>!face.room)?'<p>A space without a name cannot keep a finish. Choose Room, click inside the space and name it. Then choose its floor and walls here.</p>':'';
+    fields.innerHTML=`<p>Choose an element on the plan or from the list. Use Wall to draw a partition or start a new outline.</p>${unnamed}`;return;
+  }
   const face=room&&base.faces.find(f=>f.room?.id===room.id);
   const size=face&&clearSize(face);
   const host=o&&doc.plan.walls.find(w=>w.id===o.host);
@@ -320,27 +347,39 @@ function explainUnreadable(raw:unknown,lead='Your saved project could not be ope
       await persist();
     }]]);
 }
-function commit(){if(pending&&!invalidFurniture){save(record(doc,pending.plan));if(!model)svg.focus();}}
+function commit(){
+  if(!pending||invalidFurniture)return;
+  const item=previewItem(),added=item&&!doc.plan.items.some(({id})=>id===item.id);
+  save(record(doc,pending.plan));focusDrawing();
+  if(added){const name=furnitureName(item.kind)??'';hint(`${name.charAt(0).toUpperCase()}${name.slice(1)} added · Choose the next object, or press F to search`);}
+}
 button('apply').onclick=commit;
-button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;placing=undefined;select(selected);};
-button('undo').onclick=()=>save(travel(doc,-1));button('redo').onclick=()=>save(travel(doc,1));
+/** The button that was pressed is gone or disabled afterwards, so the drawing takes the focus and its keys. */
+function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus();}
+button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;select(selected);focusDrawing();};
+for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
+  save(travel(doc,delta));
+  if(document.activeElement===document.body||button(id).disabled&&document.activeElement===button(id))focusDrawing();
+};
 projects.onchange=()=>{save(activate(doc,projects.selectedIndex));fit();};
 
-const catalog=el('catalog');
-for(const entry of furnitureCatalog()){
-  const b=document.createElement('button');b.type='button';b.dataset.kind=entry.kind;
-  b.setAttribute('aria-label',`Place ${entry.name}, ${entry.width} by ${entry.height} millimetres`);
-  const preview=entry.symbol.replace(/fill="url\(#art-[^"]+\)"/g,'fill="#e3e8dc"').replace(/stroke="[^"]+"/g,'stroke="#59665e"');
-  b.innerHTML=`<svg aria-hidden="true" viewBox="-80 -80 ${entry.width+160} ${entry.height+160}">${preview}</svg><span>${entry.name}<small>${entry.width} × ${entry.height} mm</small></span>`;
-   b.onclick=()=>{
-     if(pending){hint('Apply or cancel the current preview first.');return;}
-    showPlan();select('');placing=entry;svg.style.cursor='copy';
-    roomIndex=0;
-    hint(`Click inside a room for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels`);svg.focus();
-  };
-  b.onkeydown=e=>{if(e.key==='Escape'&&placing){placing=undefined;svg.style.cursor='';hint('Placement cancelled.');}};
-  catalog.append(b);
+const furniture=mountFurniturePanel(entry=>{
+  if(pending){hint('Apply or cancel the current preview first.');return;}
+  const from3d=model;
+  showPlan();select('');arm(entry);svg.style.cursor='copy';
+  roomIndex=0;
+  hintPlacing(entry,from3d?'Back in Plan. ':'');svg.focus();
+},hint);
+function hintPlacing(entry:FurnitureCatalogEntry,lead=''){hint(`${lead}Click inside a room for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels`);}
+function arm(entry?:FurnitureCatalogEntry){placing=entry;furniture.mark(entry);}
+function openFurniture(){
+  if(pending){hint('Apply or cancel the current preview first.');return;}
+  furniture.show();select('');
+  hint('Choose an object, then click inside a room · Esc closes the furniture panel');
 }
+function closeFurniture(){furniture.hide();setTool('Select');button('Furnish').focus();}
+button('Furnish').onclick=()=>furniture.open?closeFurniture():openFurniture();
+button('furniture-close').onclick=closeFurniture;
 
 let roomIndex=0;
 function placeFurniture(anchor:Point){
@@ -350,9 +389,9 @@ function placeFurniture(anchor:Point){
   const id=nextId('item');
   previewItemChange({id,kind,footprint:[anchor.x-width/2,anchor.y-height/2,width,height],rotation:0});
   if(!pending)return;
-  placing=undefined;svg.style.cursor='default';
+  arm();svg.style.cursor='default';
   selected=id;element.add(new Option(caption(pending.plan,id),id));element.value=id;
-  inspect();paint();el('element').closest('aside')?.scrollTo(0,0);
+  inspect();paint();el('selection').scrollIntoView({block:'nearest'});
 }
 function world(e:MouseEvent){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM()?.inverse());}
 function snap(e:MouseEvent,free=e.altKey){
@@ -484,7 +523,7 @@ svg.onpointermove=e=>{
 };
 function cancel(){
   if(drag?.pan){center=drag.center;drag=undefined;camera();return;}
-  drag=undefined;pending=undefined;placing=undefined;select(selected);
+  drag=undefined;pending=undefined;select(selected);
 }
 svg.onpointerup=e=>{
   if(drag?.pointer!==e.pointerId)return;
@@ -506,10 +545,20 @@ document.addEventListener('keyup',e=>{
 document.addEventListener('keydown',e=>{
   if(el<HTMLDialogElement>('dialog').open)return;
   if(e.key==='Alt'&&wallPointer&&!spacePan&&!drag&&!model){e.preventDefault();snap(wallPointer,true);return;}
-  if(e.code==='Space'&&!model&&(e.target===svg||e.target===document.body||e.target===button(tool))){
+  if(e.code==='Space'&&!model&&(e.target===svg||e.target===document.body||!furniture.open&&e.target===button(tool))){
     e.preventDefault();spacePan=true;svg.classList.add('space-pan');return;
   }
-   if(e.key==='Escape'){if(placing){placing=undefined;svg.style.cursor='';hint('Placement cancelled.');}cancel();return;}
+  // A text field undoes its own typing. Checkboxes and swatches have none.
+  if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&!(e.target instanceof HTMLInputElement&&!['checkbox','radio'].includes(e.target.type))){
+    e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;
+  }
+  if(e.key==='Escape'){
+    if(drag)cancel();
+    else if(placing){cancel();furniture.focusPicked();hint('Placement cancelled. Choose another object, or press Esc to close the panel.');}
+    else if(furniture.open&&!pending&&!invalidFurniture&&!el('error').textContent)closeFurniture();
+    else cancel();
+    return;
+  }
   if(e.target!==svg&&!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))return;
   if(placing&&e.target===svg&&(e.key==='Enter'||e.key.startsWith('Arrow'))){
     e.preventDefault();
@@ -526,7 +575,7 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='Enter'){e.preventDefault();commit();return;}
   if(e.target!==svg)return;
-   if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;}
+      if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();openFurniture();return;}
       const item=current().items.find(candidate=>candidate.id===selected);
       const turn=e.key.toLowerCase()==='r'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;
       if(item&&turn&&item.locked){e.preventDefault();hint('This furniture is locked. Unlock it to rotate it.');return;}

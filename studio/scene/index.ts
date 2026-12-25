@@ -1,22 +1,20 @@
 import {
-  Color,
   DirectionalLight,
-  Fog,
-  HemisphereLight,
   Mesh,
-  MeshStandardMaterial,
   NeutralToneMapping,
-  PCFShadowMap,
   PerspectiveCamera,
-  PlaneGeometry,
   Scene,
   Sphere,
   Vector3,
+  VSMShadowMap,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Plan } from "../../packages/plan/model.ts";
 import { BuildingModel, HEIGHTS_MM } from "./building.ts";
+import { Cutaway } from "./cutaway.ts";
+import { skyLight } from "./daylight.ts";
+import { BACKGROUND } from "./finishes.ts";
 
 export { HEIGHTS_MM } from "./building.ts";
 
@@ -51,15 +49,18 @@ const NO_RENDERER =
   "The 3D view could not start its renderer on this device. Close other 3D tabs or reload. The " +
   "plan view still works.";
 
-const BACKGROUND = 0xebeae6;
-const GROUND = 0xe3e1db;
-/** Default view from the lower right of the drawing, 40 degrees above the horizon. */
-const VIEW = new Vector3(0.62, 0.84, 0.78).normalize();
-/**
- * High sun over the viewer's left shoulder, from the lower left of the drawing. The two facades
- * the default view shows then split into a lit and a shaded face.
- */
-const SUN = new Vector3(-0.5, 1.25, 0.65).normalize();
+/** Ways to look into the building. `lowered` is how high the outside walls nearest the viewer are drawn, if not in full. */
+export const LOOKS = {
+  /** Outside walls between the viewer and the rooms are cut down while orbiting. */
+  open: { view: new Vector3(0.26, 1.5, 0.8).normalize(), lowered: 500 },
+  /** Full walls, seen from high enough to look over them. */
+  steep: { view: new Vector3(0.24, 1.7, 0.62).normalize(), lowered: undefined },
+} as const;
+export type Look = keyof typeof LOOKS;
+/** The look the app opens with. The other one stays available to `mountScene`. */
+const DEFAULT_LOOK: Look = "open";
+/** High sun over the viewer's left shoulder. Steep enough that walls shade only the foot of a room. */
+const SUN = new Vector3(-0.3, 1.6, 0.6).normalize();
 const FOV = 35;
 const MAX_PIXEL_RATIO = 2;
 
@@ -85,7 +86,8 @@ function webgl2(canvas: HTMLCanvasElement): WebGL2RenderingContext {
  * Mounts a daylight cutaway of `plan` in a visible, sized, empty container. Drag to orbit,
  * right-drag or arrow keys to pan, scroll to zoom. Frames render only after a change.
  */
-export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
+export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFAULT_LOOK): SceneHandle {
+  const { view, lowered } = LOOKS[look];
   const doc = container.ownerDocument;
   const canvas = doc.createElement("canvas");
   const gl = webgl2(canvas);
@@ -113,46 +115,29 @@ export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
     release();
     throw new SceneUnavailableError("renderer", NO_RENDERER, error);
   }
-  let elevation = plan.level.elevation;
 
   renderer.setPixelRatio(Math.min(win.devicePixelRatio || 1, MAX_PIXEL_RATIO));
   renderer.toneMapping = NeutralToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.type = VSMShadowMap;
   // The sun is fixed to the building, so shadows only change with the geometry.
   renderer.shadowMap.autoUpdate = false;
 
   const scene = new Scene();
-  scene.background = new Color(BACKGROUND);
-  // Fog mixes in after tone mapping, so the far ground meets the sky colour exactly.
-  const fog = new Fog(BACKGROUND, 100, 200);
-  scene.fog = fog;
+  scene.background = BACKGROUND;
   scene.add(model.root);
 
-  const daylight = new HemisphereLight(0xf6f8fc, 0xd6cdbf, 1.7);
-  const sun = new DirectionalLight(0xfff5e8, 2.3);
+  const sun = new DirectionalLight(0xfffaf3, 1.35);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 3;
+  sun.shadow.radius = 4;
+  sun.shadow.blurSamples = 8;
   // Rooms are deep relative to their width. Lighter shadows keep interiors legible.
-  sun.shadow.intensity = 0.7;
-  scene.add(daylight, sun, sun.target);
-
-  // Dither the long fog gradient on the ground so it does not band.
-  const groundMaterial = new MeshStandardMaterial({
-    color: GROUND,
-    roughness: 1,
-    metalness: 0,
-    dithering: true,
-  });
-  const ground = new Mesh(new PlaneGeometry(1, 1), groundMaterial);
-  ground.name = "ground";
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  sun.shadow.intensity = 0.55;
+  scene.add(skyLight(0.92), sun, sun.target);
 
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 500);
   const controls = new OrbitControls(camera, canvas);
@@ -179,19 +164,29 @@ export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
   let disposed = false;
 
   const sphere = new Sphere(new Vector3(), 5);
+  const still = win.matchMedia("(prefers-reduced-motion: reduce)");
+  const cutaway = lowered === undefined ? undefined : new Cutaway(HEIGHTS_MM.wall, lowered), towards = new Vector3();
+  /** Only a change of side costs anything. */
+  const lowerWalls = (instant: boolean) => {
+    if (!cutaway) return;
+    towards.subVectors(camera.position, controls.target).normalize();
+    if (cutaway.look(towards, win.performance.now(), instant)) {
+      model.lower(cutaway.heights);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (cutaway.moving) requestRender();
+  };
   const render = () => {
     frame = 0;
     if (lost || disposed) return;
     // While damping settles, update() reports a change and requests the next frame.
     controls.update();
-    // Start the fade just behind the furthest point of the building, so the ground softens
-    // into the sky at any zoom without fogging the model itself.
-    fog.near = camera.position.distanceTo(sphere.center) + sphere.radius;
-    fog.far = fog.near + sphere.radius * 6;
-    if (camera.far !== fog.far + sphere.radius) {
-      camera.far = fog.far + sphere.radius;
-      camera.updateProjectionMatrix();
-    }
+    lowerWalls(still.matches);
+    // Keep depth precision where the view is, whether it frames the house or one tap.
+    const distance = camera.position.distanceTo(controls.target);
+    camera.near = Math.max(0.02, Math.min(0.5, distance / 40));
+    camera.far = camera.position.distanceTo(sphere.center) + sphere.radius * 12;
+    camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   };
   const requestRender = () => {
@@ -205,15 +200,8 @@ export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
     else sphere.set(new Vector3(), 5);
     sphere.radius = Math.max(sphere.radius, 1);
     const radius = sphere.radius;
-    // Panning stays near the building, so the ground always reaches past the fully fogged range.
     controls.cursor.copy(sphere.center);
     controls.maxTargetRadius = radius;
-    const groundY = (elevation - HEIGHTS_MM.slab) / 1000;
-    const zoom = Number.isFinite(controls.maxDistance) ? controls.maxDistance : 0;
-    const half = 2 * Math.max(zoom, radius * 4) + radius * 10;
-    ground.position.set(sphere.center.x, groundY - 0.001, sphere.center.z);
-    ground.scale.set(half * 2, half * 2, 1);
-    ground.updateMatrix();
     sun.position.copy(sphere.center).addScaledVector(SUN, radius * 3);
     sun.target.position.copy(sphere.center);
     sun.target.updateMatrixWorld();
@@ -240,15 +228,15 @@ export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
       corners.push(new Vector3(-5, 0, -5), new Vector3(5, 3, 5));
     }
     // Choose the nearest distance that keeps every corner inside both halves of the frustum.
-    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), VIEW).normalize();
-    const up = new Vector3().crossVectors(VIEW, right);
+    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), view).normalize();
+    const up = new Vector3().crossVectors(view, right);
     const tanV = Math.tan((camera.fov * Math.PI) / 360);
     const tanH = tanV * camera.aspect;
     let distance = 1;
     const offset = new Vector3();
     for (const corner of corners) {
       offset.subVectors(corner, center);
-      const depth = offset.dot(VIEW);
+      const depth = offset.dot(view);
       distance = Math.max(
         distance,
         Math.abs(offset.dot(right)) / tanH + depth,
@@ -257,11 +245,11 @@ export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
     }
     distance *= 1.08;
     controls.target.copy(center);
-    camera.position.copy(center).addScaledVector(VIEW, distance);
-    camera.near = Math.max(0.02, Math.min(0.1, distance / 200));
+    camera.position.copy(center).addScaledVector(view, distance);
     controls.maxDistance = distance * 3;
     stage();
     controls.update();
+    lowerWalls(true);
     requestRender();
   };
 
@@ -289,6 +277,16 @@ export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
   // happen again on the next frame, so the view only needs a fresh shadow map and a render.
   const onLost = () => {
     lost = true;
+    // Every upload belongs to the lost context. Freeing one after the restore would be an error.
+    // Whatever is still in use goes up again with the next frame.
+    scene.traverse(object => {
+      if (!(object instanceof Mesh)) return;
+      object.geometry.dispose();
+    });
+    // A finish that was shown before has uploads too.
+    for (const material of model.materials) material.dispose();
+    sun.shadow.dispose();
+    sun.shadow.map = sun.shadow.mapPass = null;
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0;
     announce("lost");
@@ -313,7 +311,6 @@ export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
     update(next: Plan) {
       if (disposed) return;
       if (!model.update(next)) return;
-      elevation = next.level.elevation;
       stage();
       requestRender();
     },
@@ -331,8 +328,6 @@ export function mountScene(container: HTMLElement, plan: Plan): SceneHandle {
       controls.stopListenToKeyEvents();
       controls.dispose();
       model.dispose();
-      ground.geometry.dispose();
-      groundMaterial.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

@@ -1,13 +1,15 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: recovery, 1280 or 1440. Without it, every part runs.
+// An optional second argument runs one part: view, recovery, 1280, 1440 or finishes. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
 async function run(browser,width,height,editing){
   const context=await browser.newContext({viewport:{width,height}});
   const p=await context.newPage(),errors=[];
-  p.setDefaultTimeout(5000);
+  // Up to five browsers draw in software at once on GitHub, so the first 3D view can take more than 5 seconds there.
+  p.setDefaultTimeout(15000);
   p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',m=>{if(m.text().includes('INVALID_'))errors.push(m.text());});
   const at=id=>p.locator(`#${id}`);
   const click=id=>at(id).click();
   const select=id=>at('element').selectOption(id);
@@ -17,6 +19,8 @@ async function run(browser,width,height,editing){
     const q=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [q.x,q.y];
   },[x,y]);
   const place=async(x,y)=>p.mouse.click(...await point(x,y));
+  // The drawing replaces only what changed. It must end up the same as one drawn from scratch.
+  const markup=page=>page.evaluate(()=>['floors','lines'].map(id=>document.getElementById(id).innerHTML));
   try{
     await p.goto(url);await at('delta').waitFor();
     if(editing){
@@ -44,7 +48,8 @@ async function run(browser,width,height,editing){
     await select('north-1');await at('width').fill('9000');assert.ok(await at('apply').isDisabled());
     await at('offset').fill('1000');await at('width').fill('1500');await apply();
     await click('undo');assert.equal(await at('width').inputValue(),'2000');await click('redo');await saved();
-    await p.reload();await select('north-1');assert.equal(await at('width').inputValue(),'1500');
+    const patched=await markup(p);
+    await p.reload();await select('north-1');assert.equal(await at('width').inputValue(),'1500');assert.deepEqual(await markup(p),patched);
     await click('copy');await at('name').fill('Garden');await click('confirm');await saved();
     await select('door-1');await at('width').fill('800');await apply();
     await click('model');await p.locator('#scene canvas').waitFor();
@@ -55,6 +60,7 @@ async function run(browser,width,height,editing){
     await loss.evaluate(ext=>ext.loseContext());
     await p.locator('[data-scene-state="lost"]').waitFor({state:'attached'});
     const blocked=await at('model').isDisabled();
+    await at('offset').fill('2400');await apply();await click('undo');await saved();
     await loss.evaluate(ext=>ext.restoreContext());
     await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
     assert.ok(await at('model').isEnabled());await click('model');await canvas.waitFor();
@@ -86,6 +92,7 @@ async function run(browser,width,height,editing){
     await click('undo');await saved();assert.equal(await p.locator('#floors polygon').count(),2);
     await click('redo');await saved();
     const second=await context.newPage();await second.goto(url);await second.locator('#project option').first().waitFor({state:'attached'});
+    await select('');assert.deepEqual(await markup(p),await markup(second));
     await click('undo');await saved();await second.locator('#undo').click();await second.getByText('Unsaved',{exact:true}).waitFor();
     await second.close();
     await p.evaluate(()=>{
@@ -149,6 +156,7 @@ const sized=(width,height)=>async browser=>{
 const parts={
   view:recovery,recovery:browser=>require('./recovery.cjs')(browser,url),
   1280:sized(1280,800),1440:sized(1440,900),
+  finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
 };
 const part=process.argv[3];
 assert.ok(!part||Object.hasOwn(parts,part),`unknown part ${part}`);

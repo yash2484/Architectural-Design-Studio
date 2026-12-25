@@ -185,7 +185,7 @@ module.exports=async(browser,url,only='')=>{
       await context.addInitScript(()=>{delete Crypto.prototype.randomUUID;});
       const a=await tab(context,errors);await a.open();assert.equal(await a.p.evaluate(()=>typeof crypto.randomUUID),'undefined');
       await a.edit(100);await a.saved();
-      await a.p.locator('#catalog button').first().click();await a.p.keyboard.press('Enter');await a.at('apply').click();await a.saved();
+      await a.at('Furnish').click();await a.p.locator('#catalog button').first().click();await a.p.keyboard.press('Enter');await a.at('apply').click();await a.saved();
       assert.equal((await a.p.evaluate(read,'workspace')).plan.revision,2);
     },
     async 'a project saved by an earlier version opens and keeps saving'(context,errors){

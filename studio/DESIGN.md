@@ -9,6 +9,8 @@ The first view shows a furnished plan at a scale that leaves room for measuremen
 - Furnished and Linework share one coordinate system. The original vector symbols in `furnishings.ts` layer paper, finishes and outlines. Keep hatches and textiles quieter than wall and opening details. Use fixture dimensions for the measured beds and desks. Other decorative pieces are illustration only.
 - Use Segoe UI with system fallbacks and tabular figures. Interface labels stay at screen size. In the drawing, perimeter measurements sit outside the wall cut and area changes sit below the affected room names.
 - A notice about saving, opening or 3D sits above Properties in clay on `#fff1e9`, with its recovery buttons. It never covers or resizes the drawing. It stays until its own problem is settled, while an error about the current selection clears with the selection.
+- The furniture panel takes the place of Properties. Its list scrolls while the selected element stays docked below with its fields and warnings. Pictures are the plan symbols, scaled so that a stool looks smaller than a sofa and still reads. The size in millimetres stands under every name.
+- Finishes sit below Apply, because a click on a swatch saves at once and Apply belongs to the fields. A swatch always has its name beside it. A tick, a blue ring and heavier type mark the chosen one. Floors and symbols take a paler tone of the material in 3D, so that labels and lines stay readable. A selected room keeps the pattern of a floor someone chose, under a light blue tint and an outline.
 
 ## Review boundary
 
