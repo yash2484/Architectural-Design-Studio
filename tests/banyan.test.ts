@@ -8,6 +8,7 @@ import { analyze, applyEdit } from "../packages/plan/engine.ts";
 import { blocksDoors, furnitureCollisionIds, furnitureHeights, furnitureObstacleBoxes, liesFlat } from "../packages/plan/furniture.ts";
 import type { Box, Item, Opening } from "../packages/plan/model.ts";
 import { draw } from "../studio/plan/drawing.ts";
+import { explain } from "../studio/plan/inspector.ts";
 
 const view = analyze(plan);
 const solids = [...view.solids.values()].flat();
@@ -187,4 +188,16 @@ test("edits, undo, saving, backups and alternatives work on Banyan and leave Wil
   const willow = activate(doc, 0);
   assert.deepEqual({ ...willow.plan, revision: 0 }, willowPlan);
   assert.deepEqual(activate(willow, 1).plan.walls, edited.walls);
+});
+
+test("a wall that continues another one says why it cannot move, and the way it suggests works", () => {
+  const north = plan.walls.find((wall) => wall.id === "bedroom-4-north");
+  assert.ok(north);
+  assert.throws(() => applyEdit(plan, { type: "moveWall", id: north.id, delta: 300 }, 0), (error) => {
+    assert.match(explain(plan, error), /continues another wall.*Draw a new wall where you want it, then delete this one/);
+    return true;
+  });
+  const lower = { ...north, id: "new", start: { ...north.start, y: north.start.y + 300 }, end: { ...north.end, y: north.end.y + 300 } };
+  const drawn = applyEdit(plan, { type: "createWall", wall: lower }, 0);
+  assert.equal(analyze(applyEdit(drawn, { type: "deleteWall", id: north.id }, drawn.revision)).faces.length, 18);
 });
