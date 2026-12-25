@@ -66,20 +66,29 @@ export function roomMap(view: View): RoomMap {
     }
     // One side at a time, over what lies within reach of it.
     for (const [x, y, w, d] of parts) for (let r = row(y); r < row(y + d); r++) walls.fill(0, r * width + column(x), r * width + column(x + w));
-    const reach = REACH * 4;
-    for (const [p, q] of sides) {
-      const u = Math.min(p.x, q.x), v = Math.min(p.y, q.y), s = Math.max(p.x, q.x), t = Math.max(p.y, q.y), first = column(u - reach), last = column(s + reach);
-      for (let r = row(v - reach), end = row(t + reach); r < end; r++) {
-        const y = y0 + (r + 0.5) * cell, dy = y < v ? v - y : y > t ? y - t : 0;
-        for (let c = first; c < last; c++) {
-          const i = r * width + c;
-          if (rooms[i] !== index + 1) continue;
-          const x = x0 + (c + 0.5) * cell, dx = x < u ? u - x : x > s ? x - s : 0, away = dx && dy ? Math.sqrt(dx * dx + dy * dy) : dx + dy;
-          const near = 255 * Math.exp(-away / REACH);
-          if (near > (walls[i] as number)) walls[i] = near;
+    /** Darkens what is `reach` from an edge or a corner. `away` is the distance in millimetres by row or by column. */
+    const reach = REACH * 4, shade = (i: number, near: number) => { if (rooms[i] === index + 1 && near > (walls[i] as number)) walls[i] = near; };
+    const middleX = (c: number) => x0 + (c + 0.5) * cell, middleY = (r: number) => y0 + (r + 0.5) * cell, fade = (away: number) => 255 * Math.exp(-away / REACH);
+    sides.forEach(([p, q], k) => {
+      if (p.y === q.y) {
+        const first = column(Math.min(p.x, q.x)), last = column(Math.max(p.x, q.x));
+        for (let r = row(p.y - reach), end = row(p.y + reach); r < end; r++) {
+          const near = fade(Math.abs(middleY(r) - p.y));
+          for (let c = first; c < last; c++) shade(r * width + c, near);
+        }
+      } else {
+        const first = row(Math.min(p.y, q.y)), last = row(Math.max(p.y, q.y));
+        for (let c = column(p.x - reach), end = column(p.x + reach); c < end; c++) {
+          const near = fade(Math.abs(middleX(c) - p.x));
+          for (let r = first; r < last; r++) shade(r * width + c, near);
         }
       }
-    }
+      // Only behind a corner that points into the room is the corner itself the nearest thing.
+      const next = (sides[(k + 1) % sides.length] as readonly [Point, Point])[1], dx = Math.sign(q.x - p.x), dy = Math.sign(q.y - p.y), tx = Math.sign(next.x - q.x), ty = Math.sign(next.y - q.y);
+      if (dx * ty - dy * tx >= 0) return;
+      const [x, y] = [dx - tx, dy - ty], left = x > 0 ? q.x : q.x - reach, top = y > 0 ? q.y : q.y - reach;
+      for (let r = row(top), end = row(top + reach); r < end; r++) for (let c = column(left), stop = column(left + reach); c < stop; c++) shade(r * width + c, fade(Math.sqrt((middleX(c) - q.x) ** 2 + (middleY(r) - q.y) ** 2)));
+    });
   });
   // A wall belongs to the rooms on both sides of it, each up to its middle, and to one room alone where the other side is outside.
   for (const [x, y, w, d] of all) {

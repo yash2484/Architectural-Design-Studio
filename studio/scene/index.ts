@@ -230,6 +230,8 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   /** The home as someone standing in it sees it. Nothing of it exists before the first walk. */
   let interior: Inside | undefined;
   let within = false;
+  /** Shows the inside with all of its shaders started together, so they are made while the light is worked out. */
+  const furnish = (rooms: Inside) => rooms.show(model, () => renderer.compile(rooms.group, camera, scene));
   /** Called once when a walk starts and once when it ends. */
   const inside = (on: boolean) => {
     if (disposed || on === within) return;
@@ -241,7 +243,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     if (on) {
       interior ??= new Inside();
       scene.add(interior.group);
-      interior.show(model);
+      furnish(interior);
     } else if (interior) {
       interior.group.removeFromParent();
       interior.leave();
@@ -358,7 +360,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   const onRestored = () => {
     lost = false;
     renderer.shadowMap.needsUpdate = true;
-    if (within) interior?.show(model);
+    if (within && interior) furnish(interior);
     announce("ready");
     requestRender();
   };

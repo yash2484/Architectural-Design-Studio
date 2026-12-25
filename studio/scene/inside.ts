@@ -54,14 +54,19 @@ const flat = (texture: Texture, filter: typeof LinearFilter | typeof NearestFilt
   return texture;
 };
 
-
 /** Half precision for numbers from 0 to 60,000. What is smaller than it can tell from 0 becomes 0. */
 export function halves(values: Float32Array): Uint16Array {
   const all = new Uint32Array(values.buffer, values.byteOffset, values.length), out = new Uint16Array(values.length);
   for (let i = 0; i < all.length; i++) { const word = all[i] as number; out[i] = word > 0x38800000 ? word - 0x38000000 >> 13 : 0; }
   return out;
 }
-
+/** Most rooms keep their light when one of them changes. */
+const kept = new WeakMap<Float32Array, Uint16Array>();
+function halved(values: Float32Array): Uint16Array {
+  const found = kept.get(values) ?? halves(values);
+  kept.set(values, found);
+  return found;
+}
 
 const NOTHING = { points: new Float32Array(), area: new Float32Array() };
 /**
@@ -136,6 +141,10 @@ export class Inside {
   #dark = false;
   #shape = "";
   #standing = "";
+  /** Follows furniture that may have moved, one frame after everything else. */
+  #moved: (() => void) | undefined;
+  /** The light that is in `#volume`. */
+  #lit: readonly Float32Array[] = [];
 
   constructor() {
     this.group.name = "inside";
@@ -192,7 +201,7 @@ export class Inside {
   #twin(of: Mesh, twins: Map<Mesh, Mesh>, parent: Group | Scene): Mesh {
     let twin = twins.get(of);
     if (!twin) {
-      twin = new Mesh(of.geometry);
+      twin = new Mesh(of.geometry, this.#ceiling.material);
       twin.name = of.name;
       twin.matrixAutoUpdate = false;
       twin.raycast = () => {};
@@ -205,8 +214,8 @@ export class Inside {
     return twin;
   }
 
-  /** Follows the building after any change. */
-  show(model: BuildingModel) {
+  /** Follows the building after any change. `dressed` runs once every mesh has its material, before the light is worked out. */
+  show(model: BuildingModel, dressed?: () => void) {
     const { shown } = model;
     if (!shown) return;
     const { plan, view } = shown, elevation = plan.level.elevation, floor = elevation / 1000, high = HEIGHTS_MM.wall / 1000;
@@ -221,22 +230,25 @@ export class Inside {
     }
 
     // Only walls, openings and finishes change the light. Furniture just stands in it.
-    const shape = JSON.stringify([elevation, plan.walls, plan.openings, plan.rooms]);
-    if (shape !== this.#shape) {
-      const first = !this.#shape;
-      this.#shape = shape;
-      this.#cover(roomMap(view), floor, high);
-      // At first all light is made at once. Later the walls move at once and the light of each room follows within a few frames.
-      this.#lights.plan(enclosures(plan, view), high, LOW_SUN);
-      this.#dark = first ? !this.#lights.work() : true;
-      this.#illuminate(this.#lights.rooms);
+    const shape = JSON.stringify([elevation, plan.walls, plan.openings, plan.rooms]), first = !this.#shape, changed = shape !== this.#shape;
+    if (changed) {
       const ceiling = ceilings(view.faces.map(({ outline }) => outline), elevation + HEIGHTS_MM.wall);
       this.#ceiling.geometry.dispose();
       if (ceiling) this.#ceiling.geometry = ceiling;
       this.#ceiling.visible = ceiling !== undefined;
       this.#twin(this.#ceiling, this.#casters, this.#stage);
     }
-    this.#furnish(model, floor, high);
+    dressed?.();
+    if (changed) {
+      this.#shape = shape;
+      this.#cover(roomMap(view), floor, high);
+      // At first all light is made at once. Later the walls move at once and the light of each room follows within a few frames.
+      this.#lights.plan(enclosures(plan, view), high, LOW_SUN);
+      this.#dark = first ? !this.#lights.work() : true;
+      this.#illuminate(this.#lights.rooms);
+    }
+    if (first) this.#furnish(model, floor, high);
+    else this.#moved = () => this.#furnish(model, floor, high);
     this.#aim(model);
     this.#stale = true;
   }
@@ -251,6 +263,9 @@ export class Inside {
 
   /** Lays the light of all rooms out in one texture, with a table that tells where each room is in it. */
   #illuminate(rooms: readonly RoomLight[]) {
+    // Rooms that only change their size keep their light until `prepare` has made new light.
+    const same = rooms.length === this.#lit.length && rooms.every(({ values }, i) => values === this.#lit[i]);
+    this.#lit = rooms.map(({ values }) => values);
     const width = Math.max(64, ...rooms.map(({ nx }) => nx)), places: (readonly [number, number])[] = [];
     let x = 0, y = 0, tall = 0;
     for (const { nx, nz } of rooms) {
@@ -259,16 +274,16 @@ export class Inside {
       x += nx;
       tall = Math.max(tall, nz);
     }
-    const height = Math.max(8, Math.ceil((y + tall) / 8) * 8), depth = 3 * LEVELS, all = new Uint16Array(width * height * depth * 4), count = Math.max(1, rooms.length), table = new Float32Array(count * 4 * 4);
+    const height = Math.max(8, Math.ceil((y + tall) / 8) * 8), depth = 3 * LEVELS, all = new Uint16Array(same ? 0 : width * height * depth * 4), count = Math.max(1, rooms.length), table = new Float32Array(count * 4 * 4);
     rooms.forEach(({ nx, nz, values, low, size, tint, sunny }, i) => {
-      const [u, v] = places[i] as readonly [number, number], light = halves(values), row = nx * 4;
-      for (let layer = 0; layer < depth; layer++) for (let k = 0; k < nz; k++) {
+      const [u, v] = places[i] as readonly [number, number], light = same ? all : halved(values), row = nx * 4;
+      for (let layer = 0; layer < depth && !same; layer++) for (let k = 0; k < nz; k++) {
         const from = (layer * nz + k) * row;
         all.set(light.subarray(from, from + row), ((layer * height + v + k) * width + u) * 4);
       }
       table.set([...low, 1 / size[0], 1 / size[1], (u + 0.5) / width, (v + 0.5) / height, (nx - 1) / width, (nz - 1) / height, ...tint, sunny ? 1 : 0], i * 16);
     });
-    this.#volume.write(all, [width, height, depth], () => {
+    if (!same) this.#volume.write(all, [width, height, depth], () => {
       const texture = flat(new Data3DTexture(all, width, height, depth), LinearFilter) as Data3DTexture;
       texture.format = RGBAFormat;
       texture.type = HalfFloatType;
@@ -283,7 +298,7 @@ export class Inside {
     // Whole metres, so that moving a wall seldom changes anything here.
     const { min, max } = building.bounds, items = building.items.filter(({ rug }) => !rug);
     const x0 = Math.floor(min.x), z0 = Math.floor(min.z), wide = Math.max(1, Math.ceil(max.x) - x0), deep = Math.max(1, Math.ceil(max.z) - z0);
-    const standing = `${x0} ${z0} ${wide} ${deep} ${floor} ${items.map(({ object: { position: { x, y, z }, rotation }, parts }) => `${x} ${y} ${z} ${rotation.y} ${parts[0]?.mesh.geometry.id}`).join()}`;
+    const standing = `${x0} ${z0} ${wide} ${deep} ${floor} ${items.map(({ object: { position: { x, y, z }, rotation }, parts }) => `${x} ${y} ${z} ${rotation.y} ${parts[0]?.mesh.geometry.id} ${parts.some(({ mesh }) => mesh.material.name === "glass")}`).join()}`;
     if (standing === this.#standing) return;
     this.#standing = standing;
     const nx = Math.min(512, Math.ceil(wide / CLUTTER)), nz = Math.min(512, Math.ceil(deep / CLUTTER)), ny = Math.ceil(high / CLUTTER) + 1, sum = new Float32Array(nx * ny * nz);
@@ -340,14 +355,17 @@ export class Inside {
     this.#texels = [across, up];
   }
 
-  /** Gets ready for a frame after a change. Returns whether another frame has to follow, because some light is still missing. */
+  /** Gets ready for a frame after a change. Returns whether another frame has to follow, because some light or shade is still missing. */
   prepare(renderer: WebGLRenderer): boolean {
     if (this.#stale) this.#cast(renderer);
-    else if (this.#dark) {
+    else if (this.#moved) {
+      this.#moved();
+      this.#moved = undefined;
+    } else if (this.#dark) {
       this.#dark = !this.#lights.work(WORK_MS);
       this.#illuminate(this.#lights.rooms);
     }
-    return this.#dark;
+    return this.#dark || this.#moved !== undefined;
   }
 
   /** Draws the shadow of the sun. */
@@ -383,6 +401,8 @@ export class Inside {
     this.#backdrop.geometry.dispose();
     this.#lights.clear();
     this.#shape = this.#standing = "";
+    this.#lit = [];
+    this.#moved = undefined;
     this.#stale = true;
     this.#dark = false;
   }
