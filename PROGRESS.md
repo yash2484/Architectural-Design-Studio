@@ -2,7 +2,7 @@
 
 ## 2026-12-25 — Ground, editing in 3D and a second home
 
-**Built on `feat/3d-ground-and-editing`.** Steps 4 and 5 of [Furnished 3D](design/FURNISHED-3D.md#steps) and the Banyan Apartment. Waiting for the independent review and for Yash to look at it. The eye level walk starts only after that.
+**Built on `feat/3d-ground-and-editing`.** Steps 4 and 5 of [Furnished 3D](design/FURNISHED-3D.md#steps) and the Banyan Apartment. Waiting for Yash to try it. The eye level walk starts only after that.
 
 **Ground, light and speed.** The home stands on a gridded ground with lines at 1 m and 5 m that fades out with distance and takes the shadow. Wood shows its grain. Walls darken towards corners and furniture towards the floor. All furniture is drawn from shared buffers, which cut the drawing calls per frame from 288 to 29 but did not make the preview faster, because most of its time goes into rebuilding walls. The hob sits in the same place in both views at every width.
 
@@ -24,7 +24,11 @@
 | Partition in Willow | not repeated | 28.0 ms, 1 run | 50 ms, PASS |
 | Furniture drag in Banyan | not repeated | 35.9 ms, 1 run | 50 ms, PASS |
 
-The author measured all five walls of the review in 25 runs, with 43.4 ms as the worst run p95, also after 30 seconds of constant load. Orbit stays at most 16.8 ms. The 76 to 81 ms that the reviewer saw after long use did not come back with either build.
+The author measured all five walls of the review in 25 runs, with 43.4 ms as the worst run p95, also after 30 seconds of constant load. Orbit stays at most 17.0 ms. The 76 to 81 ms that the reviewer saw after long use did not come back with either build.
+
+**Second independent review at `62cde0a`: PASS, no blocking finding.** Another reviewer compared live edits with a building or page made from scratch in 2,308 random checks and 210 pictures and found nothing stale. The five Banyan walls gave 33.9 to 40.7 ms p95 per run, also after 960 more changes. They also found that replaced buildings stayed in memory, up to about 30 MB. That is fixed: 2 of 300 remain instead of 28, and a test covers it.
+
+**Browser checks on GitHub.** They failed at `176ceae` and `62cde0a` although they passed locally. Nine browsers ran at once on a machine with few cores, one check clicked before 3D had replaced Plan, and one counted graphics objects before the first hover outline was drawn. A log of 40 rounds shows that this count rises once and then stays flat. Fewer browsers run at once now, and all journeys also pass on four cores of this laptop.
 
 **Local PASS.** Lint, types, build, unit tests, timing tests and all browser journeys. The journeys compare each action in 3D with the same action in Plan on both homes.
 
