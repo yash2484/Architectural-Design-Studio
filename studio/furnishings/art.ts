@@ -1,3 +1,4 @@
+import { HOB_BESIDE_MM } from '../../packages/plan/furniture.ts';
 import type { Box } from '../../packages/plan/model.ts';
 
 // Top-down furnishing art for the plan editor, in absolute mm from the upper-left inside corner.
@@ -374,7 +375,7 @@ export function sinkCounter(w: number, h: number): string {
 }
 
 export function hobCounter(w: number, h: number): string {
-  const unit = w < 700, x = unit ? w / 2 : w * 0.397, pw = Math.min(760, w * 0.74), ph = Math.min(504, h * 0.84), oven = unit ? w - 20 : Math.min(600, w * 0.6);
+  const unit = w < HOB_BESIDE_MM, x = unit ? w / 2 : w * 0.397, pw = Math.min(760, w * 0.74), ph = Math.min(504, h * 0.84), oven = unit ? w - 20 : Math.min(600, w * 0.6);
   const burners = ([[1, -1, 105], [-1, -1, 82], [1, 1, 82], [-1, 1, 105]] as const).map(([sx, sy, size]) => {
     const r = Math.min(size, pw * 0.17, ph * 0.22), cx = x + sx * pw / 4, cy = h / 2 + sy * ph * 0.258;
     return ink(circle(cx, cy, r), 12) + fine(circle(cx, cy, r * 0.55), 9);

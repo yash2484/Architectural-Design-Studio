@@ -1,30 +1,49 @@
 import {
+  Box3,
   DirectionalLight,
+  MOUSE,
   Mesh,
   NeutralToneMapping,
   PerspectiveCamera,
   Scene,
   Sphere,
+  TOUCH,
   Vector3,
   VSMShadowMap,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Plan } from "../../packages/plan/model.ts";
-import { BuildingModel, HEIGHTS_MM } from "./building.ts";
+import { type Step, screenStep } from "./aim.ts";
+import { BuildingModel, HEIGHTS_MM, type View } from "./building.ts";
 import { Cutaway } from "./cutaway.ts";
 import { skyLight } from "./daylight.ts";
-import { BACKGROUND } from "./finishes.ts";
+import { BACKGROUND, GROUND_LINE } from "./finishes.ts";
+import { frameEveryTurn } from "./framing.ts";
+import { Ground, groundReach } from "./ground.ts";
+import { mountHands, type SceneApp } from "./hands.ts";
+import { type Marked, Marks } from "./marks.ts";
 
 export { HEIGHTS_MM } from "./building.ts";
+export type { SceneApp, Target } from "./hands.ts";
 
 export interface SceneHandle {
-  /** Replaces the meshes with another revision. The camera keeps its pose. Throws on an invalid plan. */
-  update(plan: Plan): void;
+  /** Replaces the meshes with another revision. The camera keeps its pose. Throws on an invalid plan. `view` is what the engine made of the plan, if that is known already. */
+  update(plan: Plan, view?: View): void;
   /** Releases the GPU context and removes the canvas. Later calls do nothing. */
   dispose(): void;
-  /** Frames the whole level from the default oblique viewpoint. */
+  /** Frames the whole level from the default oblique viewpoint, so that it stays in the picture at every turn. */
   fit(): void;
+  /** Marks a plan element as selected, or none. `steers` says that the arrow keys act on it and no longer move the camera. */
+  select(id: string, steers: boolean): void;
+  /** Marks an element quietly, as if the pointer were over it. */
+  point(id: string | undefined): void;
+  /** A drag slides the view when `on`, and turns it otherwise. */
+  pan(on: boolean): void;
+  /** The plan direction an arrow key points to on screen. */
+  direction(key: string): Step | undefined;
+  /** Ends a drag in the picture without telling the app. */
+  release(): void;
 }
 
 /** Context state reported on the container as a `scene-context` event and on the canvas. */
@@ -59,8 +78,11 @@ export const LOOKS = {
 export type Look = keyof typeof LOOKS;
 /** The look the app opens with. The other one stays available to `mountScene`. */
 const DEFAULT_LOOK: Look = "open";
-/** High sun over the viewer's left shoulder. Steep enough that walls shade only the foot of a room. */
-const SUN = new Vector3(-0.3, 1.6, 0.6).normalize();
+/** High sun over the viewer's left shoulder. Steep enough to reach the floor of most rooms, and slanted enough for the home to throw a shadow on the ground. */
+const SUN = new Vector3(-0.56, 1.5, 0.6).normalize();
+const NOBODY: SceneApp = { over: () => ({ cursor: "" }), click() {}, grab: () => false, move() {}, drop() {}, cancel() {} };
+/** Room for the soft edge of the shadow around the home. */
+const SOFT_M = 0.4;
 const FOV = 35;
 const MAX_PIXEL_RATIO = 2;
 
@@ -84,9 +106,10 @@ function webgl2(canvas: HTMLCanvasElement): WebGL2RenderingContext {
 
 /**
  * Mounts a daylight cutaway of `plan` in a visible, sized, empty container. Drag to orbit,
- * right-drag or arrow keys to pan, scroll to zoom. Frames render only after a change.
+ * right-drag or arrow keys to pan, scroll to zoom. `app` decides what a click or a drag of an object does.
+ * Frames render only after a change.
  */
-export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFAULT_LOOK): SceneHandle {
+export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = NOBODY, look: Look = DEFAULT_LOOK): SceneHandle {
   const { view, lowered } = LOOKS[look];
   const doc = container.ownerDocument;
   const canvas = doc.createElement("canvas");
@@ -126,7 +149,9 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
 
   const scene = new Scene();
   scene.background = BACKGROUND;
-  scene.add(model.root);
+  const ground = new Ground(GROUND_LINE);
+  const marks = new Marks();
+  scene.add(model.root, ...model.furnishings.meshes, model.shell.group, ground.mesh, marks.group);
 
   const sun = new DirectionalLight(0xfffaf3, 1.35);
   sun.castShadow = true;
@@ -136,7 +161,7 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
   sun.shadow.radius = 4;
   sun.shadow.blurSamples = 8;
   // Rooms are deep relative to their width. Lighter shadows keep interiors legible.
-  sun.shadow.intensity = 0.55;
+  sun.shadow.intensity = 0.7;
   scene.add(skyLight(0.92), sun, sun.target);
 
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 500);
@@ -152,7 +177,7 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
   canvas.setAttribute("role", "img");
   canvas.setAttribute(
     "aria-label",
-    "3D cutaway of the plan. Drag to orbit, right-drag or arrow keys to pan, scroll to zoom.",
+    "3D cutaway of the plan. Click to select. Drag the selected furniture or use the arrow keys to move it. Drag elsewhere to orbit, right-drag to pan, scroll to zoom.",
   );
   canvas.style.display = "block";
   canvas.style.width = "100%";
@@ -172,6 +197,7 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
     towards.subVectors(camera.position, controls.target).normalize();
     if (cutaway.look(towards, win.performance.now(), instant)) {
       model.lower(cutaway.heights);
+      marks.refresh(model.building);
       renderer.shadowMap.needsUpdate = true;
     }
     if (cutaway.moving) requestRender();
@@ -179,13 +205,15 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
   const render = () => {
     frame = 0;
     if (lost || disposed) return;
+    // Coasting on after a drag is motion too.
+    controls.enableDamping = !still.matches;
     // While damping settles, update() reports a change and requests the next frame.
     controls.update();
     lowerWalls(still.matches);
     // Keep depth precision where the view is, whether it frames the house or one tap.
     const distance = camera.position.distanceTo(controls.target);
     camera.near = Math.max(0.02, Math.min(0.5, distance / 40));
-    camera.far = camera.position.distanceTo(sphere.center) + sphere.radius * 12;
+    camera.far = camera.position.distanceTo(sphere.center) + groundReach(sphere.radius);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   };
@@ -194,56 +222,57 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
     frame = win.requestAnimationFrame(render);
   };
 
+  const mark = (ids: Marked) => { if (marks.choose(model.building, ids)) requestRender(); };
+  const hands = mountHands(canvas, camera, controls, model, app, hovered => mark({ hovered }), () => camera.position.distanceTo(sphere.center) + sphere.radius * 3);
+
   const stage = () => {
     const bounds = model.building?.bounds;
     if (bounds && !bounds.isEmpty()) bounds.getBoundingSphere(sphere);
     else sphere.set(new Vector3(), 5);
     sphere.radius = Math.max(sphere.radius, 1);
     const radius = sphere.radius;
+    ground.place(sphere, bounds && !bounds.isEmpty() ? bounds.min.y : 0);
     controls.cursor.copy(sphere.center);
     controls.maxTargetRadius = radius;
     sun.position.copy(sphere.center).addScaledVector(SUN, radius * 3);
     sun.target.position.copy(sphere.center);
     sun.target.updateMatrixWorld();
     const shadow = sun.shadow.camera;
-    shadow.left = shadow.bottom = -radius * 1.15;
-    shadow.right = shadow.top = radius * 1.15;
+    // The map covers no more than the home as the sun sees it, so its shadows are as sharp as they can be. Its axes follow the walls.
+    shadow.up.set(0, 0, -1);
+    shadow.position.copy(sun.position);
+    shadow.lookAt(sphere.center);
+    shadow.updateMatrixWorld();
+    const seen = new Box3().copy(bounds && !bounds.isEmpty() ? bounds : new Box3().setFromCenterAndSize(sphere.center, new Vector3(1, 1, 1))).applyMatrix4(shadow.matrixWorldInverse);
+    const wide = (seen.max.x - seen.min.x) / 2 + SOFT_M, high = (seen.max.y - seen.min.y) / 2 + SOFT_M, x = (seen.max.x + seen.min.x) / 2, y = (seen.max.y + seen.min.y) / 2;
+    // A long narrow home keeps shadows that are about as soft along it as across.
+    const across = Math.max(wide, high / 1.6), up = Math.max(high, wide / 1.6);
+    shadow.left = x - across;
+    shadow.right = x + across;
+    shadow.bottom = y - up;
+    shadow.top = y + up;
     shadow.near = radius * 0.5;
     shadow.far = radius * 5;
     shadow.updateProjectionMatrix();
     renderer.shadowMap.needsUpdate = true;
   };
 
+  const tanV = Math.tan((camera.fov * Math.PI) / 360);
+  /** How far up the picture stands, as `fit` chose it. */
+  let shift = 0;
+  const aside = () => {
+    const { clientWidth: width, clientHeight: height } = container;
+    if (width && height) camera.setViewOffset(width, height, 0, shift / tanV * height / 2, width, height);
+  };
   const fit = () => {
     if (disposed) return;
     const bounds = model.building?.bounds;
-    const center = new Vector3();
-    const corners: Vector3[] = [];
-    if (bounds && !bounds.isEmpty()) {
-      bounds.getCenter(center);
-      for (const x of [bounds.min.x, bounds.max.x])
-        for (const y of [bounds.min.y, bounds.max.y])
-          for (const z of [bounds.min.z, bounds.max.z]) corners.push(new Vector3(x, y, z));
-    } else {
-      corners.push(new Vector3(-5, 0, -5), new Vector3(5, 3, 5));
-    }
-    // Choose the nearest distance that keeps every corner inside both halves of the frustum.
-    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), view).normalize();
-    const up = new Vector3().crossVectors(view, right);
-    const tanV = Math.tan((camera.fov * Math.PI) / 360);
-    const tanH = tanV * camera.aspect;
-    let distance = 1;
-    const offset = new Vector3();
-    for (const corner of corners) {
-      offset.subVectors(corner, center);
-      const depth = offset.dot(view);
-      distance = Math.max(
-        distance,
-        Math.abs(offset.dot(right)) / tanH + depth,
-        Math.abs(offset.dot(up)) / tanV + depth,
-      );
-    }
-    distance *= 1.08;
+    const home = bounds && !bounds.isEmpty() ? bounds : new Box3(new Vector3(-5, 0, -5), new Vector3(5, 3, 5));
+    const center = home.getCenter(new Vector3()), size = home.getSize(new Vector3());
+    const framing = frameEveryTurn({ radius: Math.hypot(size.x, size.z) / 2, rise: size.y / 2 }, Math.acos(view.y), { across: tanV * camera.aspect, up: tanV });
+    const distance = framing.distance * 1.01;
+    shift = framing.shift;
+    aside();
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(view, distance);
     controls.maxDistance = distance * 3;
@@ -253,6 +282,8 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
     requestRender();
   };
 
+  /** Whether the arrow keys act on the selected object. */
+  let steering = false;
   let size = "";
   const resize = () => {
     if (disposed) return;
@@ -264,6 +295,8 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
+    marks.size.set(width, height);
+    aside();
     camera.updateProjectionMatrix();
     requestRender();
   };
@@ -277,6 +310,7 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
   // happen again on the next frame, so the view only needs a fresh shadow map and a render.
   const onLost = () => {
     lost = true;
+    hands.release();
     // Every upload belongs to the lost context. Freeing one after the restore would be an error.
     // Whatever is still in use goes up again with the next frame.
     scene.traverse(object => {
@@ -284,7 +318,8 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
       object.geometry.dispose();
     });
     // A finish that was shown before has uploads too.
-    for (const material of model.materials) material.dispose();
+    for (const material of [...model.materials, ...marks.materials]) material.dispose();
+    ground.mesh.material.dispose();
     sun.shadow.dispose();
     sun.shadow.map = sun.shadow.mapPass = null;
     if (frame) win.cancelAnimationFrame(frame);
@@ -308,26 +343,51 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
   fit();
 
   return {
-    update(next: Plan) {
+    update(next: Plan, view?: View) {
       if (disposed) return;
-      if (!model.update(next)) return;
+      if (!model.update(next, view)) return;
+      marks.refresh(model.building);
       stage();
       requestRender();
     },
     fit,
+    select(id: string, steers: boolean) {
+      if (disposed) return;
+      if (steers !== steering) {
+        steering = steers;
+        if (steers) controls.stopListenToKeyEvents();
+        else controls.listenToKeyEvents(canvas);
+      }
+      mark({ selected: id });
+      hands.refresh();
+    },
+    point: hovered => mark({ hovered }),
+    pan(on) {
+      controls.mouseButtons.LEFT = on ? MOUSE.PAN : MOUSE.ROTATE;
+      controls.touches.ONE = on ? TOUCH.PAN : TOUCH.ROTATE;
+      hands.refresh();
+    },
+    direction: key => {
+      const [x = 1, , z = 0] = camera.matrix.elements;
+      return screenStep({ x, z }, key);
+    },
+    release: hands.release,
     dispose() {
       if (disposed) return;
       disposed = true;
       if (frame) win.cancelAnimationFrame(frame);
       frame = 0;
       observer.disconnect();
+      hands.dispose();
       win.removeEventListener("resize", resize);
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
       controls.removeEventListener("change", requestRender);
-      controls.stopListenToKeyEvents();
+      if (!steering) controls.stopListenToKeyEvents();
       controls.dispose();
       model.dispose();
+      marks.dispose();
+      ground.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

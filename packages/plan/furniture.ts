@@ -46,6 +46,8 @@ export function furnitureForm(item:Item):Pick<Item,'footprint'>&{readonly kind:F
 /** Details that depend on the width of an item, so that the plan and the 3D view change at the same size. */
 export const TWO_PILLOWS_MM=1250;
 export const FITTED_COUNTER_MM=560;
+/** From this width a hob has cupboards beside its oven and stands to the side. */
+export const HOB_BESIDE_MM=700;
 
 const fit=(item:Item):Fit=>{const kind=furnitureKind(item);return kind?FIT[kind]:{high:Infinity};};
 export const liesFlat=(item:Item)=>fit(item).flat===true;
@@ -83,11 +85,18 @@ export const furnitureHitsWall=(item:Item,wallBoxes:readonly Box[])=>{
   return !liesFlat(item)&&wallBoxes.some(other=>overlap(box,other));
 };
 
+/** What each item is in the way of, by the items it was compared with. They never change in place, so a moving wall has nothing to compare again. */
+const CLASHES=new WeakMap<Plan['items'],Map<Item,readonly Item[]>>();
 /** The other items that this one is in the way of. */
-export function furnitureClashes(plan:Plan,item:Item):Item[]{
+export function furnitureClashes({items}:Pick<Plan,'items'>,item:Item):readonly Item[]{
+  const known=CLASHES.get(items)??new Map<Item,readonly Item[]>(),found=known.get(item)??clashesAmong(items,item);
+  CLASHES.set(items,known.set(item,found));
+  return found;
+}
+function clashesAmong(items:Plan['items'],item:Item):Item[]{
   const own=fit(item),box=furnitureBounds(item),[low,high]=furnitureHeights(item);
   if(own.flat)return [];
-  return plan.items.filter(other=>{
+  return items.filter(other=>{
     if(other.id===item.id||!overlap(box,furnitureBounds(other)))return false;
     const its=fit(other),[itsLow,itsHigh]=furnitureHeights(other);
     return low<itsHigh&&itsLow<high&&!(its.flat||own.tucks&&its.room||own.room&&its.tucks);

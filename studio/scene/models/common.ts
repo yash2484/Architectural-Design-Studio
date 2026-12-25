@@ -107,5 +107,5 @@ export function foliage(m: Sculptor, x: number, y: number, z: number, w: number,
 export function pot(m: Sculptor, x: number, z: number, y: number, w: number, d: number, h: number) {
   const ring = (k: number, at: number, out: number, up: number) => ({ x, z, w: w * k, d: d * k, rx: w * k / 2, rz: d * k / 2, y: at, out, up });
   m.loft("clay", [ring(0.72, y, 0, -1), ring(0.72, y, 1, -0.2), ring(1, y + h, 1, -0.2), ring(1, y + h, 0, 1), ring(0.88, y + h, 0, 1), ring(0.88, y + h, -1, 0), ring(0.86, y + h * 0.86, -1, 0)], { round: 4, open: "end" });
-  m.loft("walnut", [ring(0.87, y + h * 0.88, 0, 1)], { round: 4, open: "start" });
+  m.loft("walnut", [ring(0.87, y + h * 0.88, 0, 1)], { round: 4, open: "start", plank: false });
 }

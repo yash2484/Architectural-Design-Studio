@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),{readFile}=require('node:fs/promises'
 
 module.exports=async function finishes(browser,url,width,height){
   const context=await browser.newContext({viewport:{width,height}}),p=await context.newPage(),errors=[];
-  // Up to five browsers draw in software at once on GitHub, so the first 3D view can take more than 5 seconds there.
+  // Several browsers draw in software at once on GitHub, so the first 3D view can take more than 5 seconds there.
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.text().includes('INVALID_'))errors.push(m.text());});

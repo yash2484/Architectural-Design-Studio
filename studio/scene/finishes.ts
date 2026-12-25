@@ -3,10 +3,10 @@ import {
   MeshPhysicalMaterial, MeshStandardMaterial, MinEquation, type Texture,
 } from "three";
 import type { FloorFinish, WallFinish } from "../../packages/plan/finishes.ts";
-import { boardsTexture, carpetTexture, DARK_TILES, stoneTexture, tileTexture, WALNUT_BOARDS, wallTileTexture, wallToneTexture } from "./textures.ts";
+import { boardsTexture, carpetTexture, DARK_TILES, GRAIN_MEAN, grainTexture, stoneTexture, tileTexture, WALNUT_BOARDS, wallTileTexture, wallToneTexture } from "./textures.ts";
 
 /** Every material in the 3D view, by name. Colours are deeper versions of the plan palette in `furnishings.ts`. */
-const PALETTE = {
+export const PALETTE = {
   oak: { color: 0xcdb999, roughness: 0.62 },
   walnut: { color: 0x94745a, roughness: 0.58 },
   painted: { color: 0xf1ede4, roughness: 0.7 },
@@ -46,8 +46,11 @@ export function createFinishes(shared: MaterialParameters = {}): Finishes {
   };
 }
 
-/** Behind and below the building. The ground has no colour of its own, so there is no horizon. */
+/** Behind the building. The ground fades into it, so there is no horizon. */
 export const BACKGROUND = new Color(0xe5e3de);
+/** The ground around the building, before it fades, and the lines on it. */
+export const GROUND = new Color(0xe9e6df);
+export const GROUND_LINE = new Color(0xb9b8ae);
 
 /** Finishes of the building itself. They keep plain depth, unlike the finishes of items. */
 export type WallSurface = "plaster" | `wall-${Exclude<WallFinish, "white">}`;
@@ -58,6 +61,9 @@ export const isPaint = (surface: Surface) => Object.hasOwn(PAINT, surface);
 export const isWall = (surface: Surface) => surface === "wall-tile" || isPaint(surface);
 export type Surface = FloorFinish | WallSurface | "cut" | "trim" | "joinery" | "door" | "handle" | "glazing" | "contact" | "ground";
 export type Surfaces = Readonly<Record<Surface, Material>>;
+
+/** Doors and frames, which show the same grain as furniture. */
+export const isWood = (surface: Surface) => surface === "joinery" || surface === "door";
 
 const FLOOR = {
   boards: [boardsTexture, 0.62], tile: [tileTexture, 0.4], "walnut-boards": [() => boardsTexture(WALNUT_BOARDS), 0.6], "dark-tile": [() => tileTexture(DARK_TILES), 0.45],
@@ -70,11 +76,13 @@ export const isFloor = (surface: Surface): surface is FloorFinish => Object.hasO
  * Every variant of a material compiles its own shader when 3D first opens, so surfaces share three: plain, textured and shaded.
  * The patterns a home rarely has are drawn when it first shows them.
  */
-export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: ReadonlySet<Material> } {
+export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: ReadonlySet<Material>; readonly grain: Texture } {
   const made = new Set<Material>(), keep = <T extends Material>(material: T) => { made.add(material); return material; };
-  const solid = (name: Surface, color: number, roughness: number) => keep(new MeshStandardMaterial({ name, color, roughness }));
+  // A pale wall changes by so few steps from top to bottom that they would show as streaks.
+  const dithering = true;
+  const solid = (name: Surface, color: number, roughness: number) => keep(new MeshStandardMaterial({ name, color, roughness, dithering }));
   const textured = (name: Surface, map: Texture, roughness: number, color = 0xffffff) => {
-    const material = keep(new MeshStandardMaterial({ name, map, roughness, color }));
+    const material = keep(new MeshStandardMaterial({ name, map, roughness, color, dithering }));
     material.addEventListener("dispose", () => map.dispose());
     return material;
   };
@@ -87,14 +95,20 @@ export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: 
     later.set(name, material);
     return material;
   };
+  /** One grain for all of the wood. It goes with the doors. */
+  const grain = grainTexture();
+  const wood = (name: Surface, color: number) => keep(new MeshStandardMaterial({ name, map: grain, roughness: 0.6, dithering, color: new Color(color).multiplyScalar(1 / GRAIN_MEAN) }));
+  const door = wood("door", 0xcab492);
+  door.addEventListener("dispose", () => grain.dispose());
   return {
     made,
+    grain,
     surfaces: {
       plaster: paint("plaster"),
       cut: solid("cut", 0x363b3e, 0.85),
       trim: solid("trim", 0xfdfcfa, 0.6),
-      joinery: solid("joinery", 0xc3ad8a, 0.6),
-      door: solid("door", 0xcab492, 0.6),
+      joinery: wood("joinery", 0xc3ad8a),
+      door,
       handle: solid("handle", 0x4a4f50, 0.4),
       boards: floor("boards"),
       tile: floor("tile"),

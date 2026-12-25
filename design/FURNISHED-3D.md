@@ -48,4 +48,5 @@ Realistic still images stay in a later phase. The [order of the next features](.
 - **Models are generated in code.** The approved brief asks for simple original objects whose outlines match their meshes. Generating them from the footprint keeps resized furniture in proportion, needs no downloads or licences, and lets tests check every size. Files such as GLB can be added later for detailed pieces.
 - **Materials are shared by name.** `studio/scene/finishes.ts` lists every material once. Rooms, openings and furniture refer to names, so a colour changes in one place.
 - **Moving objects in 3D.** Yash asked for this on 2026-12-25, together with selecting. Walls, doors and windows can be selected in 3D and are still moved in the plan or by typing a size, because dragging a wall in perspective is hard to aim.
+- **Only selected furniture is dragged.** A first click selects and a drag then moves it. A drag on anything else turns the view, so looking around never moves an object by accident.
 - **A gridded ground.** Yash chose this on 2026-12-25 over the empty background. It says nothing about the building around the home, so it suits an apartment as well as a house.

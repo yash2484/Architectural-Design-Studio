@@ -78,6 +78,7 @@ export function explain(plan:Plan,e:unknown){
   }
   if(reason==='Missing room name')return 'Enter a room name or choose Release name to remove it.';
   if(reason==='Move would change a junction'||reason==='Move crosses a parallel wall'||reason==='Inverted wall')return 'This move would change how the walls join. Try a smaller move or change the fixed side.';
+  if(reason==='Cannot detach a collinear continuation')return 'This wall continues another wall in one line, so it cannot move on its own. Draw a new wall where you want it, then delete this one.';
   if(reason.startsWith('Invalid or overlapping opening'))return 'The opening goes beyond the wall or overlaps another opening. Reduce its width or adjust its offset.';
   if(reason.startsWith('Invalid opening'))return 'Use a positive width and an offset of zero or more.';
   if(reason.startsWith('A junction intersects'))return 'The opening crosses a wall junction. Move it away from the join or reduce its width.';
