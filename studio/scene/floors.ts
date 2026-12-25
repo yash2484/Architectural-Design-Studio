@@ -209,9 +209,18 @@ export class ContactShade {
     }
   }
 
-  /** Shades the foot of a wall, no further than the room reaches. `ends` tells which ends fade out, because an opening follows. */
-  foot(owner: number, horizontal: boolean, at: number, into: 1 | -1, lo: number, hi: number, ends: readonly [boolean, boolean], reach: number, shade: number) {
-    const put = (along: number, away: number, level: number): Corner =>
+  /** Shades the foot of a wall, no further than the room reaches. */
+  foot(foot: Foot) {
+    const { owner, horizontal, at, into, lo, hi, ends } = foot, reach = 380, shade = 0.2, near = Math.min(at, at + into * reach), far = near + reach;
+    // As around furniture, only the floor within reach matters.
+    const [left, top, right, bottom] = horizontal ? [lo, near, hi, far] : [near, lo, far, hi];
+    const key = (this.#rooms.get(owner) ?? []).flatMap(([x, y, w, d]) => x > right || x + w < left || y > bottom || y + d < top ? [] :
+      `${Math.max(x, left)} ${Math.max(y, top)} ${Math.min(x + w, right)} ${Math.min(y + d, bottom)}`).join();
+    if (foot.drawn?.key === key) {
+      this.#shading.repeat(owner, foot.drawn.drawing);
+      return;
+    }
+    const { end } = this.#shading, put = (along: number, away: number, level: number): Corner =>
       horizontal ? [along, at + into * away, level] : [at + into * away, along, level];
     const parts = this.#rooms.get(owner) ?? [], fade = Math.min(reach, (hi - lo) / 2), stops: [along: number, level: number][] = [
       [lo, ends[0] ? 0 : 1], ...(ends[0] ? [[lo + fade, 1] as [number, number]] : []),
@@ -225,11 +234,24 @@ export class ContactShade {
         for (const part of parts) this.#shading.within(owner, strip, part);
       }
     }
+    foot.drawn = { key, drawing: this.#shading.since(end) };
   }
 
   geometry() { return this.#shading.geometry(SHADE); }
 }
 
+/** The foot of a wall along one side of a room, whose floor is `owner`. `ends` tells which ends fade out, because an opening follows. */
+export interface Foot {
+  readonly owner: number;
+  readonly horizontal: boolean;
+  readonly at: number;
+  readonly into: 1 | -1;
+  readonly lo: number;
+  readonly hi: number;
+  readonly ends: readonly [boolean, boolean];
+  /** Its shading as drawn before, by the floor within reach. */
+  drawn?: { readonly key: string; readonly drawing: Drawing };
+}
 /** A rug on the floor, `height` above it. A round one fills its box. */
 export interface Rug { readonly box: Box; readonly height: number; readonly round: boolean }
 /** What something shades around it. */

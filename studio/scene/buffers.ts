@@ -2,8 +2,11 @@ import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from "three";
 
 /** Numbers in one typed array that grows. Building a plan adds tens of thousands, so none passes through a plain list. */
 export class Floats {
-  #values = new Float32Array(3072);
+  #values: Float32Array;
   length = 0;
+
+  /** Makes room for `room` numbers at first. One wall needs a few hundred, and every wall keeps its own. */
+  constructor(room = 192) { this.#values = new Float32Array(room); }
 
   /** Everything added so far. Read it before the next addition, which may move the numbers. */
   get values(): Float32Array { return this.#values.subarray(0, this.length); }

@@ -6,7 +6,7 @@ import {DOOR_HEAD_MM,furnitureBounds,furnitureClashes,furnitureForm,furnitureHei
 import { dressing } from "./dressing.ts";
 import { Edges, type Exposure } from "./edges.ts";
 import { createFinishes, createSurfaces, type Finish, type Finishes, GROUND, isPaint, isWall, type Surfaces, type WallSurface, wallSurface } from "./finishes.ts";
-import { ContactShade, type Drawing, groundShade, type Halo } from "./floors.ts";
+import { ContactShade, type Drawing, type Foot, groundShade, type Halo } from "./floors.ts";
 import { Furnishings, type Shown } from "./furnishings.ts";
 import { furnitureModel, type Part } from "./models/index.ts";
 import { casing, furnishOpening, type OpeningPart, paneLine, SKIRTING } from "./openings.ts";
@@ -66,6 +66,7 @@ export function openingSpan(kind: Opening["kind"]): { readonly sill: number; rea
 /** The finishes of every enclosure, by its index in the plan view. */
 interface Paint { readonly floors: readonly FloorFinish[]; readonly walls: readonly WallSurface[] }
 type Room = Stretch<number | undefined>;
+export type View = ReturnType<typeof analyze>;
 /** Neighbours of one finish become one face, so a home with white walls has as few as it needs. */
 function coated(stretches: readonly Room[], walls: readonly WallSurface[]): Stretch[] {
   const runs: { lo: number; hi: number; finish: WallSurface }[] = [];
@@ -112,6 +113,41 @@ const THRESHOLDS: readonly FloorFinish[] = ["boards", "walnut-boards", "stone", 
 /** Something that furniture can hang on. Outside walls name the side they face. */
 interface Backing { readonly box: Box; readonly side: number | undefined }
 
+/** Draws the floors and wall faces, which are all that a finish of a room changes. */
+type Coat = (solids: Solids, paint: Paint) => void;
+/**
+ * What one room, wall or opening adds to the building. The next revision takes it over when nothing it was made from
+ * changed. Its owners count from its own first piece, because others before it can come or go.
+ */
+class Section {
+  /** Everything it was made from, apart from the walls and rooms that touch it. */
+  readonly key: string;
+  readonly pieces: Piece[] = [];
+  readonly solids: Solids;
+  readonly coats: Coat[] = [];
+  readonly feet: Foot[] = [];
+  readonly backing: Backing[] = [];
+  readonly #elevation: number;
+  #coated: { readonly paint: string; readonly solids: Solids } | undefined;
+
+  constructor(key: string, elevation: number) {
+    this.key = key;
+    this.#elevation = elevation;
+    this.solids = new Solids(elevation);
+  }
+
+  readonly own = (kind: Piece["kind"], id: string) => this.pieces.push({ kind, id }) - 1;
+
+  /** Its floors and wall faces in these finishes, which `key` names. */
+  coated(paint: Paint, key: string): Solids {
+    if (this.#coated?.paint === key) return this.#coated.solids;
+    const solids = new Solids(this.#elevation);
+    for (const coat of this.coats) coat(solids, paint);
+    this.#coated = { paint: key, solids };
+    return solids;
+  }
+}
+
 /** One item in the scene. The next revision takes it over when only its colour or its neighbours changed. */
 interface Placed extends Shown {
   readonly item: Item;
@@ -142,8 +178,9 @@ export class Building {
   readonly #finishes: Finishes;
   #heights: Heights;
   #sliced: Drawn[] = [];
-  /** Draws the floors and wall faces, which are all that a finish of a room changes. */
-  readonly #coats: ((solids: Solids, paint: Paint) => void)[] = [];
+  /** Rooms, then walls, then openings, by name. */
+  readonly #sections = new Map<string, Section>();
+  readonly #edges: Edges;
   #coated: Mesh[] = [];
   #paint = "";
   #placed: ReadonlyMap<string, Placed> = new Map();
@@ -166,29 +203,37 @@ export class Building {
   /** Item geometry by kind and size. */
   readonly models=new Map<string,readonly Part[]>();
 
-  constructor(plan: Plan, surfaces: Surfaces, finishes: Finishes, heights: Heights = FULL, previous?: Building) {
-    // The engine is the only validator. An invalid plan throws here, before any mesh exists.
-    const view = analyze(plan);
+  /** `view` is what the engine made of the plan. It is the only validator, so an invalid plan never gets here. */
+  constructor(plan: Plan, view: View, surfaces: Surfaces, finishes: Finishes, heights: Heights = FULL, previous?: Building) {
     const { elevation } = plan.level;
     this.#elevation = elevation;
     this.#surfaces = surfaces;
     this.#finishes = finishes;
     this.#heights = heights;
-    const pieces: Piece[] = [], own = (kind: Piece["kind"], id: string) => pieces.push({ kind, id }) - 1;
-    const solids = new Solids(elevation), edges = new Edges(plan, view);
+    // Another level has everything at another height.
+    const earlier = previous && previous.#elevation === elevation ? previous : undefined, edges = new Edges(plan, view, earlier ? earlier.#edges : undefined);
+    this.#edges = edges;
+    /** Draws a room, wall or opening, or takes it over from the previous revision. `made` is everything but `edges` that it is drawn from, and `near` holds every place where it asks `edges`. */
+    const section = (name: string, made: unknown, near: readonly Box[], draw: (section: Section) => void) => {
+      const key = JSON.stringify(made), old = earlier ? earlier.#sections.get(name) : undefined, kept = old?.key === key && (!near.length || edges.unchanged(near)) ? old : new Section(key, elevation);
+      if (kept !== old) draw(kept);
+      this.#sections.set(name, kept);
+    };
     const top = HEIGHTS_MM.wall, base = -HEIGHTS_MM.slab;
     const horizontal = new Map(plan.walls.map(wall => [wall.id, wall.start.y === wall.end.y]));
 
     // Finished floors from the derived enclosures. Walls and thresholds close the slab edge.
-    const rooms = view.faces.map((face, index) => {
-      const owner = own("floor", face.room?.id ?? `face:${index}`), outline: readonly Point[] = face.outline;
-      this.#coats.push((coat, { floors }) => coat.floor(owner, floors[index] as FloorFinish, outline));
-      return { owner, outline };
+    view.faces.forEach((face, index) => {
+      const id = face.room?.id ?? `face:${index}`, outline: readonly Point[] = face.outline;
+      section(`floor ${index}`, [id, outline], [], ({ own, coats }) => {
+        const owner = own("floor", id);
+        coats.push((coat, { floors }) => coat.floor(owner, floors[index] as FloorFinish, outline));
+      });
     });
     /** The wall faces of a box, each with the rooms that look at it. */
-    const wall = (owner: number, box: Box, from: number, to: number, faces: readonly (readonly Room[])[], side: Side | undefined) => {
+    const wall = ({ coats }: Section, owner: number, box: Box, from: number, to: number, faces: readonly (readonly Room[])[], side: Side | undefined) => {
       const seen = UPRIGHTS.map(([horizontal, into]) => edges.along(box, horizontal, into));
-      this.#coats.push((coat, { walls }) => coat.wall(owner, box, from, to, faces.map((face, i) => cornered(coated(face, walls), seen[i] ?? [])), side));
+      coats.push((coat, { walls }) => coat.wall(owner, box, from, to, faces.map((face, i) => cornered(coated(face, walls), seen[i] ?? [])), side));
     };
     /** The recess of a window from one face of its wall to the other. Each side of the glass belongs to the room there. */
     const recess = (cut: Box, along: boolean, end: 0 | -1): readonly Room[] => edges.across(cut, along, end, paneLine(cut, along, edges));
@@ -199,10 +244,9 @@ export class Building {
       const [start, end] = along ? [box[1], box[1] + box[3]] : [box[0], box[0] + box[2]];
       return room.filter(({ lo, hi }) => hi > start && lo < end).map(({ lo, hi, finish }) => ({ lo: Math.max(lo, start), hi: Math.min(hi, end), finish }));
     });
-    const shade = new ContactShade(rooms, elevation);
 
     /** Skirting and shading along the foot of a wall. `jambs` holds the wall left for casing at an end where a door or passage starts. */
-    const foot = (id: string, box: Box, along: boolean, jambs: readonly [number | undefined, number | undefined]) => {
+    const foot = ({ own, solids, feet }: Section, id: string, box: Box, along: boolean, jambs: readonly [number | undefined, number | undefined]) => {
       const [start, end] = along ? [box[0], box[0] + box[2]] : [box[1], box[1] + box[3]], { height, depth } = SKIRTING;
       for (const into of [-1, 1] as const) for (const { lo, hi, edge } of edges.along(box, along, into)) {
         const at = along ? (into > 0 ? box[1] + box[3] : box[1]) : (into > 0 ? box[0] + box[2] : box[0]);
@@ -214,11 +258,11 @@ export class Building {
         const from = lo + (jamb[0] ?? (lo === edge.lo ? -corner(edge.corners[0]) : 0)), to = hi - (jamb[1] ?? (hi === edge.hi ? -corner(edge.corners[1]) : 0));
         const near = into > 0 ? at : at - depth;
         solids.box(own("skirting", id), along ? [from, near, to - from, depth] : [near, from, depth, to - from], 0, height, { sides: "trim", top: "trim" });
-        shade.foot((rooms[edge.face] as { owner: number }).owner, along, at, into, lo, hi, [jamb[0] !== undefined, jamb[1] !== undefined], 380, 0.2);
+        // Floors are the first pieces, in the order of the rooms.
+        feet.push({ owner: edge.face, horizontal: along, at, into, lo, hi, ends: [jamb[0] !== undefined, jamb[1] !== undefined] });
       }
     };
 
-    const backing:Backing[]=[];
     // Wall solids come from the same bands the plan view draws, already split at every jamb.
     const hosted = new Map<string, Opening[]>();
     for (const opening of plan.openings) hosted.set(opening.host, [...hosted.get(opening.host) ?? [], opening]);
@@ -229,56 +273,73 @@ export class Building {
         beside.set(opening, [0, 0]);
         return { opening, cut: [x, y, w, d] as Box, solid: kind !== "window", lo: along ? x : y, hi: along ? x + w : y + d };
       });
-      for (const box of boxes) {
-        const owner = own("wall", id), [start, end] = along ? [box[0], box[0] + box[2]] : [box[1], box[1] + box[3]];
+      const stretches = boxes.map(box => {
+        const [start, end] = along ? [box[0], box[0] + box[2]] : [box[1], box[1] + box[3]];
         const before = spans.find(span => span.hi === start), after = spans.find(span => span.lo === end);
-        const parts = edges.outside(box, along);
-        parts.forEach((part, i) => {
-          backing.push(part);
-          solids.box(owner, part.box, base, top, { top: "cut" }, part.side);
-          const middle = along ? part.box[1] + part.box[3] / 2 : part.box[0] + part.box[2] / 2;
-          const first = i ? edges.across(part.box, along, 0, middle) : before && recess(before.cut, along, -1);
-          const last = i < parts.length - 1 ? edges.across(part.box, along, -1, middle) : after && recess(after.cut, along, 0);
-          wall(owner, part.box, base, top, ended(part.box, along, first, last), part.side);
-        });
         // Two openings share the wall between them, so neither casing passes its middle.
         const room = before && after ? (end - start) / 2 : end - start;
         if (before) (beside.get(before.opening) as [number, number])[1] = room;
         if (after) (beside.get(after.opening) as [number, number])[0] = room;
-        foot(id, box, along, [before?.solid ? room : undefined, after?.solid ? room : undefined]);
-      }
+        return { box, before, after, room, sides: edges.outside(box, along) };
+      });
+      section(`wall ${id}`, [along, stretches], [...boxes, ...spans.map(({ cut }) => cut)], drawn => {
+        for (const { box, before, after, room, sides } of stretches) {
+          const owner = drawn.own("wall", id);
+          sides.forEach((half, i) => {
+            drawn.backing.push(half);
+            drawn.solids.box(owner, half.box, base, top, { top: "cut" }, half.side);
+            const middle = along ? half.box[1] + half.box[3] / 2 : half.box[0] + half.box[2] / 2;
+            const first = i ? edges.across(half.box, along, 0, middle) : before && recess(before.cut, along, -1);
+            const last = i < sides.length - 1 ? edges.across(half.box, along, -1, middle) : after && recess(after.cut, along, 0);
+            wall(drawn, owner, half.box, base, top, ended(half.box, along, first, last), half.side);
+          });
+          foot(drawn, id, box, along, [before?.solid ? room : undefined, after?.solid ? room : undefined]);
+        }
+      });
     }
     // Each opening span keeps a solid strip below its sill and above its head.
     for (const opening of plan.openings) {
       const cut = view.cuts.get(opening.id), along = horizontal.get(opening.host);
       if (!cut || along === undefined) throw new Error(`Opening ${opening.id} has no cut in its host wall`);
-      const span = openingSpan(opening.kind), side = edges.outside(cut, along)[0]?.side, ends = ended(cut, along, recess(cut, along, 0), recess(cut, along, -1));
-      if (opening.kind === "window") backing.push({ box: cut, side });
-      if (span.sill > 0) {
-        const owner = own("sill", opening.id);
-        solids.box(owner, cut, base, span.sill - 30, { top: "trim" }, side);
-        wall(owner, cut, base, span.sill - 30, ends, side);
-        foot(opening.host, cut, along, [undefined, undefined]);
-      } else {
-        const owner = own("threshold", opening.id), beside = [-1, 1].flatMap(into => edges.along(cut, along, into as 1 | -1).map(({ edge }) => edge.face));
-        this.#coats.push((coat, { floors }) => coat.box(owner, cut, base, 0, { top: THRESHOLDS.find(floor => beside.some(room => floors[room] === floor)) ?? "boards", sides: "plaster" }));
-      }
-      const lintel = own("lintel", opening.id);
-      solids.box(lintel, cut, span.head, top, { top: "cut" }, side);
-      wall(lintel, cut, span.head, top, ends, side);
-      const [x, y, w, d] = cut, under = opening.kind === "window" ? recess(cut, along, 0) : [];
-      // The lining of a door or passage hides what is above it.
-      this.#coats.push((coat, { walls }) => {
-        for (const { lo, hi, finish } of under.length ? coated(under, walls) : [{ lo: along ? y : x, hi: along ? y + d : x + w, finish: "plaster" as const }])
-          coat.box(lintel, along ? [x, lo, w, hi - lo] : [lo, y, hi - lo, d], span.head, top, { bottom: finish }, side);
+      const [x, y, w, d] = cut, side = edges.outside(cut, along)[0]?.side, jambs = beside.get(opening.id) ?? [0, 0];
+      // The open leaf of a door also looks for walls on both sides of it.
+      const reach = opening.kind === "door" ? opening.width + 200 : 0;
+      section(`opening ${opening.id}`, [opening, cut, along, side, jambs], [[x - reach, y - reach, w + 2 * reach, d + 2 * reach]], drawn => {
+        const { own, solids, coats } = drawn, span = openingSpan(opening.kind), ends = ended(cut, along, recess(cut, along, 0), recess(cut, along, -1));
+        if (opening.kind === "window") drawn.backing.push({ box: cut, side });
+        if (span.sill > 0) {
+          const owner = own("sill", opening.id);
+          solids.box(owner, cut, base, span.sill - 30, { top: "trim" }, side);
+          wall(drawn, owner, cut, base, span.sill - 30, ends, side);
+          foot(drawn, opening.host, cut, along, [undefined, undefined]);
+        } else {
+          const owner = own("threshold", opening.id), beside = [-1, 1].flatMap(into => edges.along(cut, along, into as 1 | -1).map(({ edge }) => edge.face));
+          coats.push((coat, { floors }) => coat.box(owner, cut, base, 0, { top: THRESHOLDS.find(floor => beside.some(room => floors[room] === floor)) ?? "boards", sides: "plaster" }));
+        }
+        const lintel = own("lintel", opening.id);
+        solids.box(lintel, cut, span.head, top, { top: "cut" }, side);
+        wall(drawn, lintel, cut, span.head, top, ends, side);
+        const under = opening.kind === "window" ? recess(cut, along, 0) : [];
+        // The lining of a door or passage hides what is above it.
+        coats.push((coat, { walls }) => {
+          for (const { lo, hi, finish } of under.length ? coated(under, walls) : [{ lo: along ? y : x, hi: along ? y + d : x + w, finish: "plaster" as const }])
+            coat.box(lintel, along ? [x, lo, w, hi - lo] : [lo, y, hi - lo, d], span.head, top, { bottom: finish }, side);
+        });
+        furnishOpening(solids, opening, cut, along, span, edges, jambs, side, part => own(part, opening.id));
       });
-      furnishOpening(solids, opening, cut, along, span, edges, beside.get(opening.id) ?? [0, 0], side, part => own(part, opening.id));
     }
 
+    const pieces: Piece[] = [], shade = new ContactShade(view.faces.map(({ outline }, owner) => ({ owner, outline })), elevation), sections = [...this.#sections.values()];
+    const solids = Solids.joined(elevation, sections.map(section => {
+      const first = pieces.length;
+      pieces.push(...section.pieces);
+      for (const foot of section.feet) shade.foot(foot);
+      return { solids: section.solids, first };
+    }));
     this.#obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts);
-    this.#backing=backing;
+    this.#backing=sections.flatMap(({backing})=>backing);
     this.#shade=shade;
-    const owners=new Map(plan.items.map(({id})=>[id,own('furniture',id)]));
+    const owners=new Map(plan.items.map(({id})=>[id,pieces.push({kind:'furniture',id})-1]));
     this.revision = plan.revision;
     this.pieces = pieces;
     this.group.name = `building@${plan.revision}`;
@@ -363,7 +424,6 @@ export class Building {
   rearrange(previous: Plan, plan: Plan): boolean {
     if (!(equal(previous.level, plan.level) && equal(previous.walls, plan.walls) && equal(previous.openings, plan.openings) && equal(previous.rooms, plan.rooms) &&
       plan.items.length === previous.items.length && plan.items.every((item, i) => { const old = previous.items[i] as Item; return item.id === old.id && item.kind === old.kind && item.footprint[2] === old.footprint[2] && item.footprint[3] === old.footprint[3]; }))) return false;
-    analyze(plan);
     this.#furnish(plan, new Map(this.pieces.flatMap(({ kind, id }, i) => kind === "furniture" ? [[id, i] as const] : [])), this);
     this.#hide();
     this.revision = plan.revision;
@@ -403,12 +463,17 @@ export class Building {
   }
 
   /** Draws floors and wall faces again when a room changed its finish. Returns whether one did. */
-  #coat(faces: ReturnType<typeof analyze>["faces"]): boolean {
+  #coat(faces: View["faces"]): boolean {
     const paint: Paint = { floors: faces.map(({ room }) => floorFinish(room)), walls: faces.map(({ room }) => wallSurface(wallFinish(room))) }, key = JSON.stringify(paint);
     if (key === this.#paint) return false;
     this.#paint = key;
-    const solids = new Solids(this.#elevation), gone = new Set(this.#coated.map(mesh => mesh.geometry));
-    for (const coat of this.#coats) coat(solids, paint);
+    const gone = new Set(this.#coated.map(mesh => mesh.geometry));
+    let next = 0;
+    const solids = Solids.joined(this.#elevation, [...this.#sections.values()].map(section => {
+      const first = next;
+      next += section.pieces.length;
+      return { solids: section.coated(paint, key), first };
+    }));
     for (const mesh of this.#coated) this.#drop(mesh);
     this.#sliced = this.#sliced.filter(({ geometry }) => !gone.has(geometry));
     this.#coated = this.#add(solids);
@@ -428,8 +493,7 @@ export class Building {
   }
 
   /** Shows the finishes of a plan with the same shape, without building anything that keeps its look. Returns whether any changed. */
-  repaint(plan: Plan): boolean {
-    const { faces } = analyze(plan);
+  repaint(plan: Plan, { faces }: View): boolean {
     this.revision = plan.revision;
     this.group.name = `building@${plan.revision}`;
     this.group.userData.revision = plan.revision;
@@ -502,7 +566,8 @@ export class Building {
   dispose(next?: Building) {
     for(const geometry of this.#ownedGeometry)geometry.dispose();
     this.#ownedGeometry.clear();
-    this.#sliced.length = this.#coated.length = this.#coats.length = 0;
+    this.#sliced.length = this.#coated.length = 0;
+    this.#sections.clear();
     this.#placed = new Map();
     for(const [key,parts] of this.models)if(next?.models.get(key)!==parts)for(const {geometry} of parts)geometry.dispose();
     this.models.clear();
@@ -543,12 +608,13 @@ export class BuildingModel {
 
   #show() { this.furnishings.show(this.#building?.items ?? [], this.#plan?.level.elevation ?? 0); }
 
-  /** Returns whether the meshes changed. */
-  update(plan: Plan): boolean {
+  /** Returns whether the meshes changed. Throws on an invalid plan. `view` is what the engine made of the plan, if that is known already. */
+  update(plan: Plan, known?: View): boolean {
     if (plan === this.#plan) return false;
+    const view = known ?? analyze(plan);
     const previous = this.#building;
     if (previous && this.#plan && sameShape(this.#plan, plan)) {
-      const changed = previous.repaint(plan);
+      const changed = previous.repaint(plan, view);
       this.#plan = plan;
       if (changed) this.#show();
       return changed;
@@ -558,7 +624,7 @@ export class BuildingModel {
       this.#show();
       return true;
     }
-    const next = new Building(plan, this.#surfaces.surfaces, this.#finishes, this.#heights, previous);
+    const next = new Building(plan, view, this.#surfaces.surfaces, this.#finishes, this.#heights, previous);
     this.root.add(next.group);
     this.#building = next;
     this.#plan = plan;

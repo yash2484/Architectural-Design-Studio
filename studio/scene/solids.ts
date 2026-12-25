@@ -50,9 +50,9 @@ interface Cut { readonly start: number; readonly end: number; readonly side: Sid
 
 /** Triangles of one surface, each with the piece it belongs to. */
 class Bucket {
-  readonly #positions = new Floats();
-  readonly #normals = new Floats();
-  readonly #uvs = new Floats();
+  readonly #positions: Floats;
+  readonly #normals: Floats;
+  readonly #uvs: Floats;
   readonly indices: number[] = [];
   readonly owners: number[] = [];
   /** Vertex runs of the pieces that a lowered outside wall takes with it. */
@@ -78,16 +78,33 @@ class Bucket {
   get rise(): number | undefined { return this.#layout === "paint" ? TONE_M : this.#layout === "tile" ? 1 : undefined; }
 
   /** Marks everything since `start` as part of an outside wall. */
-  cut(start: number, side: Side, from: number, upright: boolean) {
+  cut(start: number, side: Side, from: number, upright: boolean) { this.#mark(start, this.count, side, from, upright); }
+
+  #mark(start: number, end: number, side: Side, from: number, upright: boolean) {
     const last = this.cuts.at(-1);
-    if (last && last.end === start && last.side === side && last.from === from && last.upright === upright) this.cuts[this.cuts.length - 1] = { ...last, end: this.count };
-    else if (this.count > start) this.cuts.push({ start, end: this.count, side, from, upright });
+    if (last && last.end === start && last.side === side && last.from === from && last.upright === upright) this.cuts[this.cuts.length - 1] = { ...last, end };
+    else if (end > start) this.cuts.push({ start, end, side, from, upright });
+  }
+
+  /** Adds everything of another bucket of the same surface, whose owners count from `first`. */
+  append(other: Bucket, first: number) {
+    const base = this.count;
+    this.#positions.many(other.positions);
+    this.#normals.many(other.normals);
+    this.#uvs.many(other.uvs);
+    for (const index of other.indices) this.indices.push(base + index);
+    for (const owner of other.owners) this.owners.push(first + owner);
+    for (const { start, end, side, from, upright } of other.cuts) this.#mark(base + start, base + end, side, from, upright);
   }
 
   readonly #layout: "paint" | "tile" | "floor" | "wood" | undefined;
   readonly #floor: number;
 
-  constructor(surface: Surface, floor: number) {
+  /** `room` is how many vertices are expected. */
+  constructor(surface: Surface, floor: number, room = 64) {
+    this.#positions = new Floats(room * 3);
+    this.#normals = new Floats(room * 3);
+    this.#uvs = new Floats(room * 2);
     this.#layout = isPaint(surface) ? "paint" : surface === "wall-tile" ? "tile" : isFloor(surface) ? "floor" : isWood(surface) ? "wood" : undefined;
     this.#floor = floor;
   }
@@ -134,13 +151,21 @@ export class Solids {
     });
   }
 
-  #bucket(surface: Surface) {
+  #bucket(surface: Surface, room?: number) {
     let bucket = this.buckets.get(surface);
     if (!bucket) {
-      bucket = new Bucket(surface, this.#elevation / 1000);
+      bucket = new Bucket(surface, this.#elevation / 1000, room);
       this.buckets.set(surface, bucket);
     }
     return bucket;
+  }
+
+  /** Several drawn apart as one, each with owners that count from its `first`. The result is the same as drawing them all here. */
+  static joined(elevationMm: number, all: readonly { readonly solids: Solids; readonly first: number }[]): Solids {
+    const joined = new Solids(elevationMm), room = new Map<Surface, number>();
+    for (const { solids } of all) for (const [surface, { count }] of solids.buckets) room.set(surface, (room.get(surface) ?? 0) + count);
+    for (const { solids, first } of all) for (const [surface, bucket] of solids.buckets) joined.#bucket(surface, room.get(surface)).append(bucket, first);
+    return joined;
   }
 
   /** A prism over a plan box between two heights above finished floor. `side` marks a part of an outside wall. */
