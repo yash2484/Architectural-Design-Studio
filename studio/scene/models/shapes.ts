@@ -68,19 +68,24 @@ export class Sculptor {
 
   /**
    * Lays the grain along the longest side of what was drawn since `start`, as if it were cut from one plank. Across it
-   * the grain runs over the edge from one face to the next. Each piece comes from another part of the plank.
+   * the grain runs over the edge from one face to the next. On the two ends it follows the longer side of the end. Each
+   * piece comes from another part of the plank.
    */
-  #plank({ positions, uvs }: Buffer, start: number) {
+  #plank({ positions, normals, uvs }: Buffer, start: number) {
     const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
     for (let i = start; i < positions.length; i++) {
       const axis = (i - start) % 3, value = positions[i] as number;
       low[axis] = Math.min(low[axis] as number, value);
       high[axis] = Math.max(high[axis] as number, value);
     }
-    const [w, h, d] = high.map((value, axis) => value - (low[axis] as number)) as [number, number, number];
-    const long = h > w && h > d ? 1 : w >= d ? 0 : 2, [one, other] = long === 0 ? [1, 2] : long === 1 ? [0, 2] : [0, 1], shift = this.#pieces++ * 0.377;
-    for (let i = start; i < positions.length; i += 3)
-      uvs.push((positions[i + long] as number) / 1000 + shift, ((positions[i + one] as number) + (positions[i + other] as number)) / 1000 + shift * 0.61);
+    const size = high.map((value, axis) => value - (low[axis] as number)), [w, h, d] = size as [number, number, number];
+    const long = h > w && h > d ? 1 : w >= d ? 0 : 2, sides = [0, 1, 2].filter(axis => axis !== long).sort((a, b) => (size[a] as number) - (size[b] as number));
+    const [narrow, wide] = sides as [number, number], shift = this.#pieces++ * 0.377;
+    for (let i = start; i < positions.length; i += 3) {
+      const along = positions[i + long] as number, across = positions[i + narrow] as number, over = positions[i + wide] as number;
+      const end = Math.abs(normals[i + long] as number) > 0.71;
+      uvs.push((end ? along + over : along) / 1000 + shift, (end ? across : across + over) / 1000 + shift * 0.61);
+    }
   }
 
   #facing() {
