@@ -221,8 +221,8 @@ function hintScene(){
 const walkRoom=el<HTMLSelectElement>('walk-room');
 /** The room someone walks in, and the one last named in the status line. Empty means outside. */
 let here='',told='',telling=0;
-/** The room chosen from the list, until the way there ends. */
-let heading='';
+/** How far down the page of a narrow window was before the walk. */
+let scrolled=0;
 const roomName=(id:string)=>[...walkRoom.options].find(option=>option.value===id)?.text??'';
 const whereabouts=()=>here?`You are in ${roomName(here)}`:'You are outside the home';
 /** The status line is hidden in a narrow window, so the bar says it there. */
@@ -231,13 +231,11 @@ function listRooms(){
   const names=base.faces.map((face,i)=>[roomId(face,i),face.room?.name??`Space ${i+1}`] as const);
   const outside=new Option('Outside','');outside.hidden=true;
   walkRoom.replaceChildren(outside,...names.map(([id,name])=>new Option(name,id)));
-  walkRoom.value=heading||here;
+  walkRoom.value=here;
 }
 const walker:WalkApp={
-  room(id,going){
-    here=id;
-    if(!going)heading='';
-    walkRoom.value=heading||here;
+  room(id){
+    here=walkRoom.value=id;
     el('walk-note').textContent='';
     // Someone who only cuts a corner is not told about every room on the way.
     clearTimeout(telling);
@@ -246,16 +244,17 @@ const walker:WalkApp={
   way(end){if(end==='cut off')tell('No way leads there on foot, so this is the nearest spot. The room list goes straight to any room.');},
 };
 function showWalk(on:boolean){
+  if(on)scrolled=scrollY;
   walking=on;
-  button('walk').setAttribute('aria-pressed',String(on));
-  el('walk-bar').hidden=!on;button('fit').hidden=on;
-  (document.querySelector('aside') as HTMLElement).inert=on;
+  document.body.classList.toggle('walking',on);
+  el('walk-bar').hidden=!on;el('walk-bar').classList.remove('known');
+  if(!on)scrollTo(0,scrolled);
 }
 function startWalk(){
   if(!scene||!model)return;
   if(unfinished()){hint('Apply or cancel the current preview first.');return;}
   if(furniture.open||placing){furniture.hide();setTool('Select');}
-  error('');here='';heading='';el('walk-note').textContent='';listRooms();showWalk(true);
+  error('');here='';el('walk-note').textContent='';listRooms();showWalk(true);
   const began=scene.walk(selected,walker);
   if(!began){showWalk(false);hint(base.faces.length?'No room has a free spot to stand in.':'Enclose a room before walking through the home.');return;}
   told=here;
@@ -264,17 +263,19 @@ function startWalk(){
 }
 function endWalk(){
   if(!walking)return;
-  const inBar=el('walk-bar').contains(document.activeElement);
+  const elsewhere=document.querySelector('header')?.contains(document.activeElement);
   clearTimeout(telling);showWalk(false);scene?.leave();
-  if(inBar)button('walk').focus();
+  if(!elsewhere)button('walk').focus({preventScroll:true});
   if(model)hintScene();
 }
-button('walk').onclick=()=>{if(walking)endWalk();else startWalk();};
+button('walk').onclick=startWalk;
 button('walk-end').onclick=endWalk;
+/** Who has looked around or walked knows how. In a small window that makes the bar smaller. */
+sceneBox.addEventListener('pointerup',()=>el('walk-bar').classList.toggle('known',walking));
 walkRoom.onchange=()=>{
-  const room=walkRoom.value;heading=room;
-  if(scene?.goTo(room))return;
-  heading='';walkRoom.value=here;
+  const room=walkRoom.value;
+  if(scene?.goTo(room)){told=here;tell('');hint(whereabouts());return;}
+  walkRoom.value=here;
   tell(`${roomName(room)} has no free spot to stand in.`);
 };
 /** After a choice with the mouse the letters walk again. With the keyboard they stay with the list, to choose another entry. */
@@ -298,7 +299,7 @@ for(const key of Object.keys(icons) as Tool[]){
   b.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${key}`;
   b.onclick=()=>{
     if(pending){hint('Apply or cancel the current preview first.');return;}
-    furniture.hide();endWalk();
+    furniture.hide();
     // Selecting and panning work in both views. The others draw in Plan.
     if(key!=='Select'&&key!=='Pan'||!model)showPlan();
     select('');if(!model||key==='Pan')setTool(key);
@@ -516,7 +517,7 @@ function hintPlacing(entry:FurnitureCatalogEntry){hint(`Click ${model?'a floor':
 function arm(entry?:FurnitureCatalogEntry){placing=entry;furniture.mark(entry);markScene();}
 function openFurniture(){
   if(pending){hint('Apply or cancel the current preview first.');return;}
-  endWalk();furniture.show();select('');
+  furniture.show();select('');
   hint('Choose an object, then click inside a room · Esc closes the furniture panel');
 }
 function closeFurniture(){furniture.hide();setTool('Select');button('Furnish').focus();}

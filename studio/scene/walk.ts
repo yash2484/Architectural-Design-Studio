@@ -7,8 +7,8 @@ import { fieldOfView, Gait, inParts, Stroll, turnTo } from "./gait.ts";
 
 /** What the app hears during a walk. */
 export interface WalkApp {
-  /** The room someone is in now, `""` outside. `going` tells that a chosen way still leads on. Also called when such a way ends. */
-  room(id: string, going: boolean): void;
+  /** The room someone is in now, `""` outside. */
+  room(id: string): void;
   /** Where a click leads: `there`, `beside` something, or only as near as possible because the place is `cut off`. */
   way(end: Route["end"]): void;
 }
@@ -46,7 +46,7 @@ const AHEAD = 800;
 const LONGEST_S = 0.5;
 /** What a click on the side of something means: the floor this far in front of it. */
 const IN_FRONT = 250;
-const LABEL = "The home at eye level. W A S D or the arrow keys walk, Q and E turn, Escape leaves. Drag to look around, click the floor to walk there. The list of rooms goes to any room.";
+const LABEL = "The home at eye level. W A S D or the arrow keys walk, Q and E turn, Escape leaves. Drag to look around, click the floor to walk there. Choose a room from the list to stand in it at once.";
 
 interface Press { readonly pointer: number; readonly slop: number; readonly startX: number; readonly startY: number; x: number; y: number; moved: boolean }
 
@@ -72,15 +72,11 @@ export class Walk {
   #stroll: Stroll | undefined;
   /** Whether the view follows the route. Looking around ends that. */
   #steers = false;
-  /** Where to look at the end of a route to a room. */
-  #facing: number | undefined;
   #press: Press | undefined;
   #room: string | undefined;
   #frame = 0;
   #last = 0;
   #changed = false;
-  /** A route ended, which the app has not heard yet. */
-  #arrived = false;
 
   constructor(canvas: HTMLCanvasElement, camera: PerspectiveCamera, model: BuildingModel, picture: Picture) {
     this.#canvas = canvas;
@@ -119,6 +115,7 @@ export class Walk {
     this.#camera.fov = fov;
     if (label !== null) this.#canvas.setAttribute("aria-label", label);
     this.#canvas.style.cursor = "";
+    this.#canvas.classList.remove("keyed");
     this.#before = this.#floor = this.#app = undefined;
   }
 
@@ -146,16 +143,13 @@ export class Walk {
     this.#show();
   }
 
-  /** Walks to a room, or goes there at once when no way leads to it. Returns false when it has no place to stand. */
+  /** Stands in a room at once. Returns false when it has no place to stand. */
   go(room: string): boolean {
-    const floor = this.#floor, stand = floor?.spot(room), route = stand && floor?.route(this.#at, stand.at);
-    if (!stand) return false;
-    if (route?.end === "there" && !this.#picture.still()) this.#follow(route, Math.atan2(stand.towards.y - stand.at.y, stand.towards.x - stand.at.x));
-    else this.#stand(stand);
-    return true;
+    const stand = this.#floor?.spot(room);
+    if (stand) this.#stand(stand);
+    return !!stand;
   }
 
-  /** Stands somewhere at once. */
   #stand({ at, towards, height }: Stand) {
     const x = towards.x - at.x, y = towards.y - at.y;
     this.halt();
@@ -165,15 +159,14 @@ export class Walk {
     this.#show();
   }
 
-  #follow({ path }: Route, facing?: number) {
+  #follow({ path }: Route) {
     const { x, y } = this.#gait.velocity, speed = this.#stroll ? this.#stroll.velocity : { x, y }, way = new Stroll(path), next = way.ahead(100), far = Math.hypot(next.x - this.#at.x, next.y - this.#at.y);
     // What is already going the right way carries on.
     const along = far ? Math.max(0, (speed.x * (next.x - this.#at.x) + speed.y * (next.y - this.#at.y)) / far) : 0;
     this.#gait.velocity = { x: 0, y: 0 };
     this.#held.clear();
     this.#stroll = new Stroll(path, along);
-    this.#facing = facing;
-    this.#steers = way.length > AHEAD || facing !== undefined;
+    this.#steers = way.length > AHEAD;
     this.#wake();
   }
 
@@ -182,7 +175,6 @@ export class Walk {
     if (!this.#stroll) return;
     this.#gait.velocity = this.#stroll.velocity;
     this.#stroll = undefined;
-    this.#tell();
   }
 
   /** Puts the camera where the person stands. */
@@ -191,18 +183,15 @@ export class Walk {
     position.set(x / 1000, (this.#elevation + BODY_MM.eye) / 1000, y / 1000);
     quaternion.setFromEuler(new Euler(this.#pitch, Math.atan2(-Math.cos(this.#yaw), -Math.sin(this.#yaw)), 0, "YXZ"));
     const room = this.#floor?.room(this.#at);
-    if (this.#arrived || (room !== undefined && room !== this.#room)) {
-      this.#room = room ?? this.#room;
-      this.#arrived = false;
-      this.#tell();
+    if (room !== undefined && room !== this.#room) {
+      this.#room = room;
+      this.#app?.room(room);
     }
     if (now) this.#picture.draw();
     // A running walk draws with its next step.
     else if (this.#frame) this.#changed = true;
     else this.#picture.request();
   }
-
-  #tell() { if (this.#room !== undefined) this.#app?.room(this.#room, !!this.#stroll); }
 
   #wake() {
     if (this.#frame || !this.#floor) return;
@@ -235,22 +224,17 @@ export class Walk {
   #along(seconds: number): boolean {
     const stroll = this.#stroll;
     if (!stroll) return false;
-    let share = 1, turning = false;
-    if (this.#steers) {
-      const { x, y } = stroll.ahead(AHEAD), arriving = stroll.left < AHEAD && this.#facing !== undefined;
-      if (arriving || stroll.left > 1) {
-        const off = turnTo(this.#yaw, arriving ? this.#facing as number : Math.atan2(y - this.#at.y, x - this.#at.x)), most = STEER * seconds;
-        this.#yaw += Math.max(-most, Math.min(most, off * (1 - Math.exp(-seconds / STEER_EASE_S))));
-        turning = arriving && Math.abs(off) > 0.01;
-        // Nobody walks fast while turning around. At the end of the way the eyes turn first.
-        if (!arriving) share = Math.max(0.15, Math.cos(off));
-      }
+    let share = 1;
+    if (this.#steers && stroll.left > 1) {
+      const { x, y } = stroll.ahead(AHEAD), off = turnTo(this.#yaw, Math.atan2(y - this.#at.y, x - this.#at.x)), most = STEER * seconds;
+      this.#yaw += Math.max(-most, Math.min(most, off * (1 - Math.exp(-seconds / STEER_EASE_S))));
+      // Nobody walks fast while turning around.
+      share = Math.max(0.15, Math.cos(off));
     }
     stroll.advance(seconds, share);
     this.#at = stroll.ahead();
-    if (!stroll.done || turning) return true;
+    if (!stroll.done) return true;
     this.#stroll = undefined;
-    this.#arrived = this.#changed = true;
     return false;
   }
 
@@ -273,7 +257,7 @@ export class Walk {
     win[change]("blur", this.#away);
     canvas.ownerDocument[change]("visibilitychange", this.#away);
     canvas.ownerDocument[change]("focusin", this.#focus as EventListener);
-    for (const [name, run] of [["pointerdown", this.#pressed], ["pointermove", this.#moved], ["pointerup", this.#released], ["pointercancel", this.#lost], ["lostpointercapture", this.#lost]] as const) canvas[change](name, run as EventListener);
+    for (const [name, run] of [["pointerdown", this.#pressed], ["pointermove", this.#moved], ["pointerup", this.#released], ["pointercancel", this.#lost], ["lostpointercapture", this.#lost], ["keydown", this.#keyed], ["focus", this.#keyed], ["blur", this.#keyed]] as const) canvas[change](name, run as EventListener);
   }
 
   readonly #down = (event: KeyboardEvent) => {
@@ -304,7 +288,11 @@ export class Walk {
   /** An open list or a text field keeps the key that comes up in it to itself. */
   readonly #focus = (event: FocusEvent) => { if (event.target instanceof this.#win.Element && event.target.closest(FIELDS)) this.#letGo(); };
 
+  /** The ring around the picture shows while the keyboard is in use, and goes with the next press of a mouse or finger. */
+  readonly #keyed = ({ type }: Event) => { this.#canvas.classList.toggle("keyed", type === "keydown" || (type === "focus" && this.#canvas.matches(":focus-visible"))); };
+
   readonly #pressed = (event: PointerEvent) => {
+    this.#canvas.classList.remove("keyed");
     if (this.#press) {
       // A second finger never looks or walks, and with it the first one no longer means a tap.
       this.#press.moved = true;

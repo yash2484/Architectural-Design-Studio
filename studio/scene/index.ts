@@ -48,9 +48,9 @@ export interface SceneHandle {
   direction(key: string): Step | undefined;
   /** Ends a drag in the picture without telling the app. */
   release(): void;
-  /** Stands someone in the home at eye level, in or beside the selected element. Returns `instead` when that has no room and the walk starts elsewhere, and nothing when nobody can stand anywhere. */
+  /** Stands someone in the home at eye level, in or beside the selected element. Like `leave`, it draws at once in the size that the container has now. Returns `instead` when that has no room and the walk starts elsewhere, and nothing when nobody can stand anywhere. */
   walk(selected: string, app: WalkApp): "here" | "instead" | undefined;
-  /** Goes to a room during a walk. Returns false when it has no place to stand. */
+  /** Stands in a room at once during a walk. Returns false when it has no place to stand. */
   goTo(room: string): boolean;
   /** Ends a walk. The view of the whole home comes back as it was. */
   leave(): void;
@@ -234,16 +234,16 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     if (frame || lost || disposed) return;
     frame = win.requestAnimationFrame(render);
   };
+  const renderNow = () => {
+    if (frame) win.cancelAnimationFrame(frame);
+    render();
+  };
 
   const mark = (ids: Marked) => { if (marks.choose(model.building, ids)) requestRender(); };
   const hands = mountHands(canvas, camera, controls, model, app, hovered => mark({ hovered }), () => camera.position.distanceTo(sphere.center) + sphere.radius * 3);
 
   const walk = new Walk(canvas, camera, model, {
-    draw() {
-      if (frame) win.cancelAnimationFrame(frame);
-      render();
-    },
-    request: requestRender, still: () => still.matches, reach: () => camera.position.distanceTo(sphere.center) + sphere.radius * 3,
+    draw: renderNow, request: requestRender, still: () => still.matches, reach: () => camera.position.distanceTo(sphere.center) + sphere.radius * 3,
   });
   /** What the 3D view shows now, for finding out where one can walk. */
   let shown: { readonly plan: Plan; readonly view: View | undefined } = { plan, view: undefined };
@@ -336,7 +336,9 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     if (walk.on) walk.resize();
     else aside();
     camera.updateProjectionMatrix();
-    requestRender();
+    // A new size empties the canvas. The change is large around a walk, so that must not be seen.
+    if (walk.on) renderNow();
+    else requestRender();
   };
   const observer = new win.ResizeObserver(resize);
 
@@ -423,6 +425,9 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       lowerWalls(true);
       inside(true);
       walk.start(ground, stand, shown.plan.level.elevation, app);
+      // The app has made room for the picture, so the first one is drawn before the page is shown again.
+      resize();
+      renderNow();
       return stand.instead ? "instead" : "here";
     },
     goTo: room => walk.on && walk.go(room),
@@ -431,12 +436,13 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       walk.stop();
       inside(false);
       hands.pause(false);
+      resize();
       aside();
       if (refit) {
         refit = false;
         fit();
       }
-      requestRender();
+      renderNow();
     },
     dispose() {
       if (disposed) return;

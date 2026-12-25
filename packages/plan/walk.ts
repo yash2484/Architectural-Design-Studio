@@ -59,6 +59,8 @@ const OUTSIDE = 3000;
 const CURVE = 380;
 /** Rounding errors stay far below this. */
 const TINY = 1e-6;
+/** Just beside an edge. Any two edges that differ lie further apart than this. */
+const BESIDE = 0.01;
 const SQUARE = 1000;
 const LEVEL = { towards: 1000, far: 8000, turns: 24 };
 
@@ -221,8 +223,10 @@ export function walkable(plan: Plan, view: View): Walkable {
   };
 
   // The shortest way bends only at corners of obstacles. Those a little further off make a more natural one.
-  const bends = [EASE, 0].flatMap(ease => blocks.flatMap(([left, top, right, bottom]) =>
-    [[left, top, -1, -1], [right, top, 1, -1], [right, bottom, 1, 1], [left, bottom, -1, 1]].map(([x = 0, y = 0, east = 0, south = 0]) => ({ x: x + east * ease, y: y + south * ease, east, south, cost: ease ? 0 : SQUEEZE }))))
+  const turns = blocks.flatMap(([left, top, right, bottom]) => [[left, top, -1, -1], [right, top, 1, -1], [right, bottom, 1, 1], [left, bottom, -1, 1]] as const)
+    // Where something else stands against one of the two sides, nobody can go around the corner.
+    .filter(([x, y, east, south]) => areaAt({ x: x - east * BESIDE, y: y + south * BESIDE }) && areaAt({ x: x + east * BESIDE, y: y - south * BESIDE }));
+  const bends = [EASE, 0].flatMap(ease => turns.map(([x, y, east, south]) => ({ x: x + east * ease, y: y + south * ease, east, south, cost: ease ? 0 : SQUEEZE })))
     .map(bend => ({ ...bend, area: areaAt(bend) })).filter(({ area }) => area);
   const links: { readonly to: number; readonly far: number }[][] = bends.map(() => []);
   bends.forEach((a, i) => {
