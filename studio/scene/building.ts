@@ -351,7 +351,8 @@ export class Building {
       placed.overlaps = collisions.has(item.id);
       for (const { mesh } of placed.parts) mesh.layers.set(0);
       this.#dress(placed, item);
-      if (placed.object.parent !== this.group) this.group.add(placed.object);
+      // Added again even when it stayed, so the group keeps the order of the plan.
+      this.group.add(placed.object);
     }
     if (this.#contact) this.#drop(this.#contact);
     const contact = shade.geometry();
