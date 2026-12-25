@@ -12,6 +12,8 @@
 
 **Local PASS.** Lint, types, build, 421 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
 
+**GitHub, two failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. On `a67ae10` the walking check stayed in the hall. It held keys for fixed times, and GitHub draws in software, where a walk is slower than real time. The check now takes a way that does not depend on speed. Both walking checks pass here with software drawing on two processor cores, where the old one failed in the same way.
+
 **Speed.** i7-1265U, Intel Iris Xe, 1440 × 900, headless Chromium on the graphics card.
 
 | Measure | Result | Limit |

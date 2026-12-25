@@ -10,7 +10,7 @@ const door=floor.start(''),TILT=Math.atan2(door.height-1600,door.towards.x-door.
 async function enter(browser,url,options,errors){
   const app=await open(browser,url,'willow',options,errors),{p,at}=app,canvas=p.locator('#scene canvas');
   /** Nothing draws any more. */
-  const still=()=>p.evaluate(async()=>{for(let last=-1;last!==window.draws;){last=window.draws;await new Promise(done=>setTimeout(done,200));}});
+  const still=()=>p.evaluate(()=>window.rest(200));
   /** Keys walk wherever the focus is, so the pictures to compare can do without a ring, also around the button that lies over them. */
   const hint=()=>at('hint').textContent(),picture=async()=>{await p.evaluate(()=>document.activeElement.blur());await still();return canvas.screenshot();};
   /** The status line names the room, which a slow machine may take a while to get to. */
@@ -57,12 +57,15 @@ async function moving(browser,url,errors){
     assert.ok(!await ring(),'no ring after a click');assert.ok(!orbit.equals(await picture()));await canvas.focus();
     const rest=await draws();await p.waitForTimeout(500);assert.equal(await draws(),rest,'nothing draws while standing still');
 
-    // By keys from the entry past the console to the first bedroom door, along the wall and in.
+    // A click walks past the console to the first bedroom door. From there keys go aside from it, back and in, which takes the same way at any speed.
+    const area=await canvas.boundingBox(),{pixels}=eyeAt(willowPlan,area,door.at,EAST),down=-.5,u=area.x+area.width/2,v=area.y+area.height/2;
+    await p.mouse.move(u,v);await p.mouse.down();await p.mouse.move(u,v+pixels(down-TILT),{steps:4});await p.mouse.up();
+    await p.mouse.click(...eyeAt(willowPlan,area,door.at,EAST,down).to(3050,4250));await still();assert.equal(await hint(),'You are in Entry');
     await p.keyboard.down('d');await p.waitForTimeout(350);await p.keyboard.up('d');assert.ok(await ring(),'the ring shows while keys walk');
-    await p.keyboard.down('w');await p.waitForTimeout(1200);await p.keyboard.down('a');await inRoom('Bedroom 1');
+    await p.keyboard.down('a');await inRoom('Bedroom 1');
     assert.equal(await at('walk-room').inputValue(),'bedroom-1','the list follows');
-    // The wall across the room stops the walk, although the keys are still down.
-    await p.waitForTimeout(4000);await still();const stuck=await draws();await p.waitForTimeout(400);
+    // The walls stop the walk in a corner, although the keys are still down.
+    await p.keyboard.down('w');await still();const stuck=await draws();await p.waitForTimeout(400);
     assert.equal(await draws(),stuck,'a wall stops the walk, and pushing against it draws nothing');assert.equal(await hint(),'You are in Bedroom 1');
     const against=await picture();await p.keyboard.up('w');await p.keyboard.up('a');assert.ok(against.equals(await picture()));
     // Keys go by their place, whatever letter the layout gives them.
@@ -84,7 +87,7 @@ async function moving(browser,url,errors){
     // A click on the floor walks there. The start is known, so the spot on the page is too.
     await at('walk').focus();await press('Enter');assert.ok(await ring(),'the ring shows after a start by key');await p.mouse.click(640,650);assert.ok(!await ring(),'a click takes the ring away');await press('Escape');
     await start();const box=await canvas.boundingBox(),seen=eyeAt(willowPlan,box,door.at,EAST,TILT);
-    const hall=await picture();await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(400);assert.ok(!hall.equals(await canvas.screenshot()),'the walk is on its way');await still();
+    const hall=await picture(),shown=await draws();await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(400);await p.waitForFunction(count=>window.draws>count,shown);assert.ok(!hall.equals(await canvas.screenshot()),'the walk is on its way');await still();
     const there=await picture();await p.waitForTimeout(300);assert.ok(there.equals(await picture()));assert.equal(await hint(),'You are in Entry');
     // A key takes over on the way back, before the place where the way ends.
     await press('Escape');await start();

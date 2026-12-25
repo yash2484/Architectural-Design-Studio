@@ -12,6 +12,13 @@ function count(){
     P[`delete${kind}`]=function(thing){if(thing)window.live[kind]--;return drop.call(this,thing);};
   }
   const draw=P.drawElements;P.drawElements=function(...args){window.draws++;return draw.apply(this,args);};
+  /** Resolves when nothing was drawn for a time in which the browser could show pictures. A slow machine may take longer than that for one. */
+  window.rest=async wait=>{
+    for(let last=-1;last!==window.draws;){
+      last=window.draws;await new Promise(done=>setTimeout(done,wait));
+      for(let i=0;i<2;i++)await new Promise(done=>requestAnimationFrame(done));
+    }
+  };
 }
 
 /** A plan without its revision and the random part of new IDs. */
@@ -56,7 +63,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
   const canvas=p.locator('#scene canvas'),hint=()=>at('hint').innerText();
   const chosen=()=>at('element').inputValue(),cursor=()=>canvas.evaluate(node=>node.style.cursor),opened=()=>at('apply').isEnabled();
   /** The view stopped turning and nothing draws any more. */
-  const still=()=>p.evaluate(async()=>{for(let last=-1;last!==window.draws;){last=window.draws;await new Promise(done=>setTimeout(done,150));}});
+  const still=()=>p.evaluate(()=>window.rest(150));
   const source={willow:willowPlan,banyan:banyanPlan}[home];
   let turned=0,box;
   /** Plan stays on screen until 3D is ready, which takes a moment on a slow machine. A click before that would land in Plan. */
