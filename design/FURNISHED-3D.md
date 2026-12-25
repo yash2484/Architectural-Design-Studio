@@ -38,12 +38,13 @@ Realistic still images stay in a later phase. The [order of the next features](.
 | --- | --- |
 | How it starts | A **Walk** button in the 3D view. It starts in the selected room or beside the selected object. With nothing selected it starts just inside a door that leads outside, and otherwise in the largest room |
 | How it ends | Escape or the same button. The orbit view comes back exactly as it was |
-| Moving | W A S D or the arrow keys walk, a drag looks around, and a click or tap on the floor walks there through the doors. A list of rooms goes straight to any room, so a room without a door can be seen too |
+| Moving | W A S D or the arrow keys walk, a drag looks around, and a click or tap on the floor walks there through the doors. A list of rooms stands you in any room at once, so a big home is quick to look through and a room without a door can be seen too |
+| Screen | The picture fills the window under the header. Drawing tools and Properties come back when the walk ends |
 | Body | Eyes 1.6 m above the floor and a body 450 mm wide, walking at about 1.4 m per second. Walls, windows, door leaves and furniture stop it, and it slides along them. Rugs do not |
 | Editing | None while walking. The keys that rotate, delete or duplicate do nothing until the walk ends. Undo and redo still work and keep the place |
 | Seen from inside | Walls at full height and a plain ceiling. Daylight comes through the windows, and a room without a window stays readable |
 | Touch | Works on a phone too: a drag looks around and a tap walks. Yash tries versions on an iPhone |
-| Reduced motion | A click or a room choice moves at once, without gliding |
+| Reduced motion | A click on the floor moves at once too, without gliding |
 
 The walk only changes the view. It saves nothing in the plan.
 
