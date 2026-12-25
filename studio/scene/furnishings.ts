@@ -13,9 +13,10 @@ export interface Shown {
 }
 
 type Shine = keyof typeof PALETTE;
-const NAMES = Object.keys(PALETTE) as Shine[], INDEX = new Map<string, number>(NAMES.map((name, i) => [name, i]));
+export const NAMES = Object.keys(PALETTE) as Shine[];
+const INDEX = new Map<string, number>(NAMES.map((name, i) => [name, i]));
 /** How strongly the grain shows on each wood. Paint hides nearly all of it. */
-const GRAIN: Partial<Record<Finish, number>> = { oak: 1, walnut: 1.25, black: 0.4 };
+export const GRAIN: Partial<Record<Finish, number>> = { oak: 1, walnut: 1.25, black: 0.4 };
 
 /**
  * One material for every solid finish, which each vertex names. It has the colours and roughness of the finishes, the
