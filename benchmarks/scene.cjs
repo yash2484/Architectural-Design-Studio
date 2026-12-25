@@ -195,6 +195,14 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       await select('');await canvas.focus();const calm=await p.evaluate(()=>window.draws);await press('ArrowLeft');
       assert.equal(await canvas.evaluate(node=>getComputedStyle(node).outlineStyle),'solid');await still();assert.ok(await p.evaluate(()=>window.draws)>calm);await fit();
 
+      // Pan stays in 3D. A drag slides the floor along with the pointer, also from the selected sofa, and neither a click nor a drag changes the plan.
+      await select(sofa);const before=await plan();await click('Pan');assert.ok(await canvas.isVisible(),'Pan keeps the 3D view');assert.match(await hint(),/^Drag to pan/);
+      await drag(to3d(sx,sy,0),[to3d(sx,sy,0)[0]-70,to3d(sx,sy,0)[1]]);await p.mouse.up();await still();assert.ok(!await opened());
+      // The middle of the home follows the pointer exactly, and what is further away a little less.
+      const [px,py]=to3d(sx,sy,0);await p.mouse.click(px-65,py);assert.equal(await chosen(),'','a click with Pan selects nothing');
+      await click('Select');assert.ok(await canvas.isVisible());await p.mouse.click(px-65,py);assert.equal(await chosen(),sofa,'the sofa moved with the pointer');
+      assert.deepEqual(await plan(),before);await select('');await fit();
+
       // Another alternative with the same outline keeps the camera.
       await turn(.25);await click('copy');await at('name').fill('Same walls');await click('confirm');await saved();await show3d();
       await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa,'the camera stayed for a copy');

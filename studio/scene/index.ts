@@ -1,11 +1,13 @@
 import {
   Box3,
   DirectionalLight,
+  MOUSE,
   Mesh,
   NeutralToneMapping,
   PerspectiveCamera,
   Scene,
   Sphere,
+  TOUCH,
   Vector3,
   VSMShadowMap,
   WebGLRenderer,
@@ -36,6 +38,8 @@ export interface SceneHandle {
   select(id: string, steers: boolean): void;
   /** Marks an element quietly, as if the pointer were over it. */
   point(id: string | undefined): void;
+  /** A drag slides the view when `on`, and turns it otherwise. */
+  pan(on: boolean): void;
   /** The plan direction an arrow key points to on screen. */
   direction(key: string): Step | undefined;
   /** Ends a drag in the picture without telling the app. */
@@ -358,6 +362,11 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       hands.refresh();
     },
     point: hovered => mark({ hovered }),
+    pan(on) {
+      controls.mouseButtons.LEFT = on ? MOUSE.PAN : MOUSE.ROTATE;
+      controls.touches.ONE = on ? TOUCH.PAN : TOUCH.ROTATE;
+      hands.refresh();
+    },
     direction: key => {
       const [x = 1, , z = 0] = camera.matrix.elements;
       return screenStep({ x, z }, key);

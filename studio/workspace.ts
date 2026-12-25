@@ -191,8 +191,8 @@ button('model').onclick=async()=>{
   notify('model');
   try{
     model=true;sceneBox.hidden=false;svg.style.display='none';
-    if(tool!=='Select')setTool('Select');
-    scene??=mountScene(sceneBox,current(),hands);
+    if(tool!=='Select'&&tool!=='Pan')setTool('Select');
+    scene??=mountScene(sceneBox,current(),hands);scene.pan(tool==='Pan');
     showScene();
     for(const id of ['out','in','scale'])el(id).hidden=true;
     button('model').setAttribute('aria-pressed','true');button('plan').setAttribute('aria-pressed','false');
@@ -201,6 +201,7 @@ button('model').onclick=async()=>{
 };
 /** What the mouse and the keys do in 3D with the present selection. */
 function hintScene(){
+  if(tool==='Pan'){hint(PAN_HINT);return;}
   const item=current().items.find(({id})=>id===selected),turn='Drag to orbit · Scroll to zoom';
   if(placing)hintPlacing(placing);
   else if(pending)hint(item?'Furniture preview · Drag it to position · R rotates · Enter applies · Esc cancels':'Preview · Enter applies · Esc cancels · Drag to orbit');
@@ -210,11 +211,13 @@ function hintScene(){
   else hint(`Click to select · ${turn} · Right-drag to pan`);
 }
 
+const PAN_HINT='Drag to pan · Scroll to zoom';
 function setTool(value:Tool){
   tool=value;start=undefined;snapTarget=undefined;wallPointer=undefined;arm();el('guide').replaceChildren();
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===(furniture.open?'Furnish':tool)));
+  scene?.pan(value==='Pan');
   svg.style.cursor=value==='Pan'?'grab':value==='Select'?'default':'crosshair';
-  hint(({Select:'Select a wall, room or opening · Drag to preview · Enter applies · Esc cancels',Pan:'Drag to pan · Scroll to zoom',Wall:'Click two points to draw an orthogonal wall · Hold Alt to release snap',Room:'Click inside an enclosed space to name it',Door:'Click a wall to place a door',Window:'Click a wall to place a window',Passage:'Click a wall to create an open passage'})[value]);
+  hint(({Select:'Select a wall, room or opening · Drag to preview · Enter applies · Esc cancels',Pan:PAN_HINT,Wall:'Click two points to draw an orthogonal wall · Hold Alt to release snap',Room:'Click inside an enclosed space to name it',Door:'Click a wall to place a door',Window:'Click a wall to place a window',Passage:'Click a wall to create an open passage'})[value]);
 }
 for(const key of Object.keys(icons) as Tool[]){
   const b=document.createElement('button');b.id=key;
@@ -222,9 +225,9 @@ for(const key of Object.keys(icons) as Tool[]){
   b.onclick=()=>{
     if(pending){hint('Apply or cancel the current preview first.');return;}
     furniture.hide();
-    // Only selecting works in both views.
-    if(key!=='Select'||!model)showPlan();
-    select('');if(!model)setTool(key);
+    // Selecting and panning work in both views. The others draw in Plan.
+    if(key!=='Select'&&key!=='Pan'||!model)showPlan();
+    select('');if(!model||key==='Pan')setTool(key);
   };
   document.querySelector('nav')?.append(b);
 }
@@ -594,12 +597,14 @@ function dropItem(){
 /** Clicks and drags in the 3D view do what they do in Plan. */
 const hands:SceneApp={
   over(target){
+    if(tool==='Pan')return {cursor:'grab'};
     if(placing)return target?.kind==='floor'?{cursor:'copy',mark:target.id}:{cursor:target?.kind==='furniture'?'copy':'default'};
     if(target&&target.id===selected)return {cursor:movable()?'move':'pointer'};
     if(pending)return {cursor:'default'};
     return target&&!target.id.startsWith('face:')?{cursor:'pointer',mark:target.id}:{cursor:'grab'};
   },
   click(target){
+    if(tool==='Pan')return;
     if(placing){
       if(target?.kind==='floor'||target?.kind==='furniture')placeFurniture({x:Math.round(target.at.x),y:Math.round(target.at.y)});
       else error('Click a floor to place the furniture there.');
@@ -610,7 +615,7 @@ const hands:SceneApp={
     select(target&&!target.id.startsWith('face:')?target.id:'');
   },
   grab(target){
-    const item=placing||drag||target.id!==selected?undefined:current().items.find(({id})=>id===selected);
+    const item=placing||drag||tool==='Pan'||target.id!==selected?undefined:current().items.find(({id})=>id===selected);
     if(!item)return false;
     if(item.locked){hint('This furniture is locked. Unlock it to move or rotate it.');return false;}
     drag={pointer:-1,origin:target.at,center,item,pan:false,moved:false};
