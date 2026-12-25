@@ -61,10 +61,10 @@ export const earlierWillow: Plan = {
 };
 
 /** An item that covers `box` in the plan. Its own width and depth swap on a sideways turn. */
-function piece(kind:FurnitureKind,[x,y,w,h]:Box,rotation:0|90|180|270=0):Omit<Item,"id"> {
+export function piece(kind:FurnitureKind,[x,y,w,h]:Box,rotation:0|90|180|270=0):Omit<Item,"id"> {
   return {kind,footprint:rotation%180 ? [x+(w-h)/2,y+(h-w)/2,h,w] : [x,y,w,h],rotation};
 }
-const around=(x:number,y:number,size:number):Box=>[x-size/2,y-size/2,size,size];
+export const around=(x:number,y:number,size:number):Box=>[x-size/2,y-size/2,size,size];
 const seats=[5610,6060,6510];
 
 /** The furnished home that new projects start with. The first ten items keep the IDs they have always had. */
