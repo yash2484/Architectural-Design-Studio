@@ -6,7 +6,7 @@ import {earlierCounterSymbol,furnitureSymbol} from '../furnishings.ts';
 import {dressSymbol} from '../furnishings/dressing.ts';
 import {floorParts} from './floors.ts';
 import {overlapWarnings} from './names.ts';
-import type {Box,Item,Plan,Point,Wall} from '../../packages/plan/model.ts';
+import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
 
 export type View=ReturnType<typeof analyze>;
@@ -69,21 +69,56 @@ function labelPoint(outline:readonly Point[]):Point{
   return best;
 }
 
-/** The plan as markup. `floors` and `lines` hold one element each, so that a change replaces only what it touches. */
+/** What the areas and warnings beside the plan tell, with the findings that the drawing shows too. */
+function report(plan:Plan,view:View,base:View,selected:string){
+  const obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts),warnings:string[]=[];
+  let unnamed=0;
+  const spaces=view.faces.map(({room,areaMm2})=>{
+    const old=room&&base.faces.find(f=>f.room?.id===room.id),diff=old?areaMm2-old.areaMm2:0;
+    return {name:escapeText(room?.name??`Space ${++unnamed}`),old,diff,cls:diff>0?'gain':'loss',size:area(areaMm2)};
+  });
+  const rows=spaces.map(({name,diff,cls,size})=>`<div><span>${name}</span><b>${size}${diff?`<small class="${cls}">${change(diff)}</small>`:''}</b></div>`);
+  rows.push(`<div><strong>Net area</strong><strong>${area(view.netAreaMm2)}</strong></div>`);
+  /** What stops a door, by its ID. */
+  const stopped=new Map<string,'wall'|'furniture'>();
+  for(const o of plan.openings){
+    const cut=view.cuts.get(o.id),host=plan.walls.find(w=>w.id===o.host);
+    if(!cut||!host||o.kind!=='door')continue;
+    const door=doorGeometry(o,cut,axis(host).horizontal);
+    const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>blocksDoors(item)&&intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
+    if(obstruction){
+      stopped.set(o.id,obstruction);
+      warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
+    }
+    if(o.width<700)warnings.push(`Narrow door (${o.width} mm). Check passage clearance.`);
+  }
+  const items=plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b));
+  const overlaps=items.flatMap(item=>{
+    const wall=furnitureHitsWall(item,obstacles),others=furnitureClashes(plan,item);
+    return wall||others.length?[{item,wall,others}]:[];
+  });
+  return {spaces,stopped,items,colliding:new Set(overlaps.map(({item})=>item)),
+    rows:rows.join(''),warnings:[...overlapWarnings(plan,selected,overlaps),...new Set(warnings)].join(' ')};
+}
+
+/**
+ * The plan as markup. `floors` and `lines` hold one element each, so that a change replaces only what it touches.
+ * They are drawn when they are first read, because in 3D only the areas and warnings show.
+ */
 export function draw(plan:Plan,view:View,base:View,selected:string) {
+  const found=report(plan,view,base,selected);
+  let drawn:ReturnType<typeof markup>|undefined;
+  const parts=()=>drawn??=markup(plan,view,base,selected,found);
+  return {get floors(){return parts().floors;},get lines(){return parts().lines;},rows:found.rows,warnings:found.warnings};
+}
+
+function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,items,colliding}:ReturnType<typeof report>) {
   const {left,top,width,height}=extent(plan.walls);
-  const floors:string[]=[],labels:string[]=[],rows:string[]=[],warnings:string[]=[],measures:Measure[]=[];
-  const solids=[...view.solids.values()].flat();
-  const obstacles=furnitureObstacleBoxes(plan,solids,view.cuts);
+  const floors:string[]=[],labels:string[]=[],measures:Measure[]=[];
   const occupied:Box[]=[];
   let topGap=350,leftGap=350;
-  let unnamed=0;
   for(const [i,face] of view.faces.entries()) {
-    const {room,outline,areaMm2}=face;
-    const name=escapeText(room?.name??`Space ${++unnamed}`);
-    const old=room&&base.faces.find(f=>f.room?.id===room.id);
-    const diff=old?areaMm2-old.areaMm2:0;
-    const cls=diff>0?'gain':'loss';
+    const {room,outline}=face,{name,old,diff,cls,size:floorArea}=spaces[i] as (typeof spaces)[number];
     const x=(Math.min(...outline.map(p=>p.x))+Math.max(...outline.map(p=>p.x)))/2;
     const y=(Math.min(...outline.map(p=>p.y))+Math.max(...outline.map(p=>p.y)))/2;
     const anchor=room?.anchor??labelPoint(outline);
@@ -97,10 +132,8 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
     floors.push(...floorParts(i,room,points(outline),room!==undefined&&room.id===selected));
     const labelHalf=Math.max(480,name.length*60);
     occupied.push([anchor.x-labelHalf,anchor.y-300,labelHalf*2,diff?740:540]);
-    if(contains(outline,anchor))labels.push(`<g transform="translate(${anchor.x} ${anchor.y-100})"><text>${name}</text><text class="size" y="225">${area(areaMm2)}</text>${diff?`<text class="${cls}" y="435">${change(diff)}</text>`:''}</g>`);
-    rows.push(`<div><span>${name}</span><b>${area(areaMm2)}${diff?`<small class="${cls}">${change(diff)}</small>`:''}</b></div>`);
+    if(contains(outline,anchor))labels.push(`<g transform="translate(${anchor.x} ${anchor.y-100})"><text>${name}</text><text class="size" y="225">${floorArea}</text>${diff?`<text class="${cls}" y="435">${change(diff)}</text>`:''}</g>`);
   }
-  rows.push(`<div><strong>Net area</strong><strong>${area(view.netAreaMm2)}</strong></div>`);
   const lines:string[]=[],rugs:string[]=[];
   for(const wall of plan.walls){
     const id=escapeText(wall.id),r=axis(wall);
@@ -130,10 +163,7 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
       const door=doorGeometry(o,cut,!vertical);
       const {pivot,tip,closed,clockwise}=door;
       occupied.push([Math.min(tip.x,closed.x),Math.min(tip.y,closed.y),size,size]);
-      const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>blocksDoors(item)&&intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
-      if(obstruction)warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
-      if(size<700)warnings.push(`Narrow door (${size} mm). Check passage clearance.`);
-      lines.push(`<g data-id="${escapeText(o.id)}" stroke="${obstruction?'#a22e18':active?'#2056d9':'#424b51'}" fill="none">
+      lines.push(`<g data-id="${escapeText(o.id)}" stroke="${stopped.has(o.id)?'#a22e18':active?'#2056d9':'#424b51'}" fill="none">
         <path stroke-width="34" d="M${pivot.x} ${pivot.y}L${tip.x} ${tip.y}"/>
         <path class="arc" stroke-width="${active?22:13}" d="M${tip.x} ${tip.y}A${size} ${size} 0 0 ${Number(clockwise)} ${closed.x} ${closed.y}"/>
         ${active?`<circle cx="${pivot.x}" cy="${pivot.y}" r="56" fill="white" stroke-width="28"/>`:''}</g>`);
@@ -154,15 +184,13 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
     if(boxes.flat().join()!==view.solids.get(id)?.flat().join())lines.push(`<g class="ghost">${boxes.map(rect).join('')}</g>`);
   }
   // Rugs lie under walls and door swings too. What tucks under a table is drawn before it, and what hangs comes last.
-  const overlaps:{item:Item;wall:boolean;others:Item[]}[]=[];
-  for(const item of plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b))){
+  for(const item of items){
     const [x,y,w,h]=item.footprint,rotation=item.rotation??0,selectedItem=item.id===selected;
     const kind=furnitureKind(item),earlier=isEarlierCounter(item);
     const display=furnitureBounds(item),[dx,dy,displayW,displayH]=display;
-    const wallHit=furnitureHitsWall(item,obstacles),itemHits=furnitureClashes(plan,item),collision=wallHit||itemHits.length>0;
+    const collision=colliding.has(item);
     const round=kind==='coffee-table'||kind==='side-table'||kind==='round-rug'||kind==='floor-lamp'||kind==='bar-stool';
     const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
-    if(collision)overlaps.push({item,wall:wallHit,others:itemHits});
     if(selectedItem&&!item.locked){
        measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});
        measures.push({field:'itemHeight',length:displayH,vertical:true,along:dy+displayH/2,sides:[dx+displayW+300,dx-300]});
@@ -179,5 +207,5 @@ export function draw(plan:Plan,view:View,base:View,selected:string) {
   }
   if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm · axes</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
   const badges=measures.map(m=>placeMeasure(m,occupied)).filter(Boolean);
-  return {floors,lines:[...rugs,...lines,`<g class="labels">${labels.join('')}</g>`,...badges],rows:rows.join(''),warnings:[...overlapWarnings(plan,selected,overlaps),...new Set(warnings)].join(' ')};
+  return {floors,lines:[...rugs,...lines,`<g class="labels">${labels.join('')}</g>`,...badges]};
 }

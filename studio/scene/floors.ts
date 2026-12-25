@@ -190,15 +190,15 @@ export class ContactShade {
   get owners(): readonly number[] { return this.#shading.owners; }
 
   /**
-   * Shades a box and fades out over `reach` around it. `drawn` keeps the result by the piece of room it lies in, for
-   * the next revision, where most things stand as they did.
+   * Shades a box and fades out over `reach` around it. `drawn` keeps the result by the floor within that reach, for
+   * the next revision, where most things stand as they did and a wall that moves is mostly out of reach.
    */
   around({ box, reach, shade }: Halo, drawn: Map<string, Drawing>) {
-    const [x, y, w, d] = box;
+    const [x, y, w, d] = box, left = x - reach, right = x + w + reach, top = y - reach, bottom = y + d + reach;
     for (const [owner, parts] of this.#rooms) for (const part of parts) {
       const [px, py, pw, pd] = part;
-      if (!(px < x + w + reach && px + pw > x - reach && py < y + d + reach && py + pd > y - reach)) continue;
-      const key = part.join(), before = drawn.get(key), { end } = this.#shading;
+      if (!(px < right && px + pw > left && py < bottom && py + pd > top)) continue;
+      const key = `${Math.max(px, left)} ${Math.max(py, top)} ${Math.min(px + pw, right)} ${Math.min(py + pd, bottom)}`, before = drawn.get(key), { end } = this.#shading;
       if (before) this.#shading.repeat(owner, before);
       else {
         this.#shading.halo(owner, box, reach, shade, part);
