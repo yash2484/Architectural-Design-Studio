@@ -8,7 +8,7 @@ This phase finishes unit 08 of the [delivery plan](DECISION-BRIEF.md#10-pstack-d
 
 The 3D view keeps the plan's palette: pale oak, linen, sage and clay, with graphite only on cut wall tops. It should look like a carefully made architect's model in daylight, not a game or a photograph. Models are original, simple shapes with soft edges. Their outlines match the plan symbols, so the two views always agree on size and direction.
 
-Realistic still images stay in the later exterior and lighting phase.
+Realistic still images stay in a later phase. The [order of the next features](../PROJECT.md#order-of-the-next-features) says when.
 
 ## Steps
 
@@ -17,8 +17,10 @@ Realistic still images stay in the later exterior and lighting phase.
 | 1. Rooms and first furniture | Floor finishes by room, window glass and frames, door leaves with frames and handles, softer light, and models for the nine existing kinds | Yash approves screenshots of the Willow home before step 2 |
 | 2. Full catalog | 34 objects for sleeping, living, dining, kitchen, bath, laundry and work, grouped and searchable. Nightstands, chairs, stools and plants become real objects in new Willow projects | Every object places in one click, rotates, collides and matches its plan outline |
 | 3. Finishes | Floor and wall finishes chosen per room and colours per object, saved in the plan with undo. The choices are listed below | Old projects open unchanged. A finish survives reload, backup and undo |
-| 4. Eye level | Stand in a room, walk with keys or by clicking the floor, press Escape to return to orbit | Every Willow door and passage can be walked through. Walls, closed gaps and furniture cannot |
-| 5. Independent verification | A reviewer who wrote none of it checks each step on the real page | PASS recorded in PROGRESS.md |
+| 4. Ground, light and speed | The home stands on a pale gridded ground that fades out with distance and catches its shadow. Wood shows its grain and light softens in corners. Furniture meshes that share a material are drawn together | Yash approves screenshots. A 3D preview takes 50 ms p95 or less, and orbiting 33.4 ms p95 or less from low angles too |
+| 5. Select and edit in 3D | A click selects the same object, wall, door, window or room as in the plan. Selected furniture can be dragged across the floor, turned, duplicated and removed, with the plan's snapping, overlap warning, locks and single-step undo | Each action gives the same saved plan as the same action in Plan. Dragging the background still orbits, and Escape cancels a drag. Every action also works from the keyboard |
+| 6. Eye level | Stand in a room, walk with keys or by clicking the floor, press Escape to return to orbit | Every Willow door and passage can be walked through. Walls, closed gaps and furniture cannot |
+| 7. Independent verification | A reviewer who wrote none of it checks each step on the real page | PASS recorded in PROGRESS.md |
 
 ## Finishes planned for step 3
 
@@ -45,3 +47,5 @@ Realistic still images stay in the later exterior and lighting phase.
 - **Washing machine and cabinets.** Yash asked for these on 2026-12-24. Cabinets are a wall cabinet and a tall cabinet.
 - **Models are generated in code.** The approved brief asks for simple original objects whose outlines match their meshes. Generating them from the footprint keeps resized furniture in proportion, needs no downloads or licences, and lets tests check every size. Files such as GLB can be added later for detailed pieces.
 - **Materials are shared by name.** `studio/scene/finishes.ts` lists every material once. Rooms, openings and furniture refer to names, so a colour changes in one place.
+- **Moving objects in 3D.** Yash asked for this on 2026-12-25, together with selecting. Walls, doors and windows can be selected in 3D and are still moved in the plan or by typing a size, because dragging a wall in perspective is hard to aim.
+- **A gridded ground.** Yash chose this on 2026-12-25 over the empty background. It says nothing about the building around the home, so it suits an apartment as well as a house.
