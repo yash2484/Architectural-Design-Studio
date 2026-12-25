@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PerspectiveCamera, Vector3 } from "three";
+import { willowPlan } from "../fixtures/willow.ts";
+import { analyze } from "../packages/plan/engine.ts";
+import { walkable } from "../packages/plan/walk.ts";
+import type { BuildingModel } from "../studio/scene/building.ts";
+import { Walk } from "../studio/scene/walk.ts";
+
+const floor = walkable(willowPlan, analyze(willowPlan));
+
+/** A walk that starts at Willow's front door and looks east along the hall, in a window whose clock and pictures the test controls. */
+function enter() {
+  let now = 0, asked = new Map<number, FrameRequestCallback>(), id = 0;
+  const win = Object.assign(new EventTarget(), {
+    Element: class {}, performance: { now: () => now },
+    requestAnimationFrame: (work: FrameRequestCallback) => { asked.set(++id, work); return id; },
+    cancelAnimationFrame: (id: number) => { asked.delete(id); },
+  });
+  const classes = new Set<string>(), canvas = Object.assign(new EventTarget(), {
+    ownerDocument: Object.assign(new EventTarget(), { defaultView: win }), style: { cursor: "" }, clientHeight: 600,
+    classList: { add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name), toggle: (name: string, on: boolean) => on ? classes.add(name) : classes.delete(name) },
+    getAttribute: () => null, setAttribute() {}, setPointerCapture() {}, matches: () => false,
+  });
+  const camera = new PerspectiveCamera(50, 1.5), walk = new Walk(canvas as unknown as HTMLCanvasElement, camera, {} as BuildingModel, { draw() {}, request() {}, reach: () => 100, still: () => false });
+  const { at } = floor.start("") ?? assert.fail();
+  walk.start(floor, { at, towards: { x: at.x + 1000, y: at.y } }, 0, { room() {}, way() {} });
+  const send = (to: EventTarget, type: string, values: object) => to.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), values));
+  return {
+    /** Lets time pass at one picture every `each` seconds. */
+    pass(seconds: number, each: number) {
+      for (let left = seconds; left > 1e-9; left -= each) {
+        now += Math.min(left, each) * 1000;
+        const due = asked;
+        asked = new Map();
+        for (const work of due.values()) work(now);
+      }
+    },
+    down: (code: string) => send(win, "keydown", { code }), up: (code: string) => send(win, "keyup", { code }), blur: () => send(win, "blur", {}),
+    finger: (type: "down" | "move" | "up", pointerId: number, clientX: number) => send(canvas, `pointer${type}`, { pointerId, clientX, clientY: 300, button: 0, pointerType: "touch" }),
+    /** Where someone stands, in millimetres from the start. */
+    get from() { return { x: camera.position.x * 1000 - at.x, y: camera.position.z * 1000 - at.y }; },
+    /** The way of the view on the plan, where east is x and south is y. */
+    get view() { const { x, z } = camera.getWorldDirection(new Vector3()); return { x, y: z }; },
+    get idle() { return asked.size === 0; },
+  };
+}
+
+/** From sixty pictures a second to one that takes almost half a second, as when software draws. */
+const PACES = [1 / 60, 0.45];
+
+test("each key goes its own way, on a fast and on a slow machine", () => {
+  for (const each of PACES) for (const [codes, x, y] of [[["KeyW", "ArrowUp"], 1, 0], [["KeyD", "ArrowRight"], 0, 1]] as const) for (const code of codes) {
+    const walk = enter();
+    walk.down(code);
+    walk.pass(0.45, each);
+    walk.up(code);
+    walk.pass(1.8, each);
+    const along = () => walk.from.x * x + walk.from.y * y, aside = () => Math.abs(walk.from.x * y) + Math.abs(walk.from.y * x), there = along();
+    assert.ok(there > 200 && aside() < 1, `${code} at ${each} s: ${there}, ${aside()}`);
+    assert.ok(walk.idle, "nothing more to draw");
+    const back = { KeyW: "KeyS", ArrowUp: "ArrowDown", KeyD: "KeyA", ArrowRight: "ArrowLeft" }[code];
+    walk.down(back);
+    walk.pass(0.45, each);
+    walk.up(back);
+    walk.pass(1.8, each);
+    assert.ok(along() < there - 200 && aside() < 1, `${back} at ${each} s goes back: ${along()}, ${aside()}`);
+  }
+});
+
+test("Q turns to the left and E to the right, as far on a slow machine as on a fast one", () => {
+  for (const [code, side] of [["KeyQ", -1], ["KeyE", 1]] as const) {
+    const turned = PACES.map(each => {
+      const walk = enter();
+      walk.down(code);
+      walk.pass(0.45, each);
+      walk.up(code);
+      walk.pass(1.8, each);
+      assert.ok(walk.idle);
+      return Math.atan2(walk.view.y, walk.view.x) * side;
+    });
+    for (const angle of turned) assert.ok(angle > 0.5 && Math.abs(angle - (turned[0] as number)) < 0.02, `${code}: ${turned}`);
+  }
+});
+
+test("a walk stops when the window loses the keys, and the next key works", () => {
+  for (const each of PACES) {
+    const walk = enter();
+    walk.down("KeyW");
+    walk.pass(0.45, each);
+    walk.blur();
+    const { x } = walk.from;
+    walk.pass(1.8, each);
+    assert.ok(walk.idle, "it comes to rest although the key never came up");
+    assert.ok(walk.from.x - x < 700, `${walk.from.x - x} mm further`);
+    const rested = walk.from.x;
+    walk.down("KeyS");
+    walk.pass(0.45, each);
+    assert.ok(walk.from.x < rested - 100, "there was room, so no wall had stopped the walk");
+  }
+});
+
+test("one finger looks around, two do not, and the next touch looks again", () => {
+  const walk = enter(), way = () => Math.atan2(walk.view.y, walk.view.x);
+  walk.finger("down", 1, 100);
+  walk.finger("move", 1, 200);
+  const looked = way();
+  assert.ok(looked < -0.1, "the picture follows the finger");
+  walk.finger("down", 2, 400);
+  walk.finger("move", 1, 300);
+  walk.finger("move", 2, 500);
+  walk.finger("up", 2, 500);
+  walk.finger("move", 1, 350);
+  assert.equal(way(), looked, "a second finger ends it");
+  walk.finger("up", 1, 350);
+  assert.equal(way(), looked, "and the end of a pinch is no tap");
+  walk.finger("down", 3, 200);
+  walk.finger("move", 3, 100);
+  walk.finger("up", 3, 100);
+  assert.ok(Math.abs(way()) < 1e-9, "back to where it was");
+});

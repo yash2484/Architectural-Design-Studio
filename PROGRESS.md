@@ -12,16 +12,17 @@
 
 **Independent review of `592c8e5`: FAIL.** In small homes that someone draws, a walk could start outside the front door. The code looked at the middle of a cell of the floor and then also used its corners, which can lie beyond a doorway. A new test found it in 143 of 648 small homes, and now in none. The four homes the reviewer drew by hand in the app start inside too. Willow and Banyan were never affected. The reviewer passed steps 1 to 5 of the phase and the look from inside.
 
-Two smaller findings are fixed as well. A pinch with two fingers turned the view. The checks did not notice when Q and E were swapped, or when a walk went on after the window had lost the keys. Copies of the app with those faults now fail.
+Two smaller findings are fixed as well. A pinch with two fingers turned the view. The checks did not notice when Q and E were swapped, or when a walk went on after the window had lost the keys. Tests for all three are in place.
 
-**Local PASS.** Lint, types, build, 422 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
+**Local PASS.** Lint, types, build, 426 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
 
-**GitHub, five failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. The other four came from the checks, not from the app.
+**GitHub, six failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. The other five came from the checks, not from the app.
 
 - On `a67ae10` keys held for fixed times left the walker in the hall, because a walk is slower than real time where software draws. The check now takes a way that does not depend on speed.
 - On `3ae71af` and `31b4fe8` two pictures of the same room differed. GitHub now keeps such pictures. They showed the same view. Only 26 pixels at the round corners of the list in the walk bar differed, by 1 of 255. The check now compares the view without what lies over it.
 - While looking for that, the drawing turned out to fall behind. On two processor cores of this laptop software takes about 1.7 s for one picture of a walk, and one second of turning left a queue of 32 s. Each frame of the checks now waits for its picture.
 - On `592c8e5` nothing failed, but the job reached its limit of 15 minutes. The journeys now run in three groups on machines of their own.
+- On `5d0fe64` a new step held Q for a fixed time and depended on speed again. Which way each key goes, lost keys and pinches are now unit tests with a clock of their own. They run at 60 pictures a second and at about two.
 
 **Speed.** i7-1265U, Intel Iris Xe, 1440 × 900, headless Chromium on the graphics card.
 

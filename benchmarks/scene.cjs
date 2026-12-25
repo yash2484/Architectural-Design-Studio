@@ -6,7 +6,7 @@ const KEPT=join(__dirname,'../test-results');
 
 /** Counts what the page draws and what it holds on the graphics card. */
 function count(){
-  const P=WebGL2RenderingContext.prototype;window.draws=0;window.live={};
+  const P=WebGL2RenderingContext.prototype;window.draws=0;window.pictures=0;window.live={};
   for(const kind of ['Buffer','Texture','Program','VertexArray']){
     const make=P[`create${kind}`],drop=P[`delete${kind}`];window.live[kind]=0;
     P[`create${kind}`]=function(...args){window.live[kind]++;return make.apply(this,args);};
@@ -15,7 +15,7 @@ function count(){
   let gl;const draw=P.drawElements;P.drawElements=function(...args){window.draws++;gl=this;return draw.apply(this,args);};
   // Software takes a second or more for a picture, and the page would run up to half a minute ahead of it. Reading a point makes each frame wait for its picture.
   const ask=window.requestAnimationFrame.bind(window),point=new Uint8Array(4);
-  window.requestAnimationFrame=work=>ask(time=>{work(time);gl?.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,point);});
+  window.requestAnimationFrame=work=>ask(time=>{const before=window.draws;work(time);if(window.draws>before)window.pictures++;gl?.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,point);});
   /** Resolves when nothing was drawn for a time in which the browser could show pictures. */
   window.rest=async wait=>{
     for(let last=-1;last!==window.draws;){

@@ -1,4 +1,4 @@
-// Walking through the home at eye level with real keys, mouse and touch. A walk never changes the plan, and the view of the whole home comes back as it was.
+// Walking through the home at eye level with real keys, mouse and touch. Which way each key goes, and how far, is in tests/walk-keys.test.ts, where the clock is under control. A walk never changes the plan, and the view of the whole home comes back as it was.
 const assert=require('node:assert/strict');
 const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts');
 const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts');
@@ -31,7 +31,7 @@ async function enter(browser,url,options,errors){
   // One change and its undo, so that there is a saved plan to compare with.
   await app.select('partition');await at('delta').fill('100');await app.push('apply');await app.push('undo');await p.getByText('Saved locally',{exact:true}).waitFor();
   await app.select('');await show();
-  return {...app,canvas,still,hint,shot,picture,inRoom,show,start,go,ring,atOnce,draws:()=>p.evaluate(()=>window.draws)};
+  return {...app,canvas,still,hint,picture,inRoom,show,start,go,ring,atOnce,draws:()=>p.evaluate(()=>window.draws)};
 }
 /** The picture takes everything between the header and the status line. The bar lies in it and covers little. */
 async function layout(p,touch){
@@ -49,7 +49,7 @@ async function layout(p,touch){
 
 /** With normal motion: keys, a click, the list of rooms and the ways to leave. */
 async function moving(browser,url,errors){
-  const app=await enter(browser,url,{viewport:{width:1280,height:720}},errors),{p,at,canvas,still,hint,shot,picture,inRoom,start,go,ring,atOnce,draws,press,plan,click,select,push,saved}=app;
+  const app=await enter(browser,url,{viewport:{width:1280,height:720}},errors),{p,at,canvas,still,hint,picture,inRoom,start,go,ring,atOnce,draws,press,plan,click,select,push,saved}=app;
   const focus=()=>p.evaluate(()=>document.activeElement.id);
   try{
     const before=await plan(),orbit=await picture();
@@ -61,13 +61,8 @@ async function moving(browser,url,errors){
 
     // A click walks past the console to the first bedroom door. From there keys go aside from it, back and in, which takes the same way at any speed.
     const area=await canvas.boundingBox(),{pixels}=eyeAt(willowPlan,area,door.at,EAST),down=-.5,u=area.x+area.width/2,v=area.y+area.height/2;
-    const toDoor=async()=>{
-      await p.mouse.move(u,v);await p.mouse.down();await p.mouse.move(u,v+pixels(down-TILT),{steps:4});await p.mouse.up();
-      await p.mouse.click(...eyeAt(willowPlan,area,door.at,EAST,down).to(3050,4250));await still();assert.equal(await hint(),'You are in Entry');
-    };
-    // The door is on the left, so Q turns towards it.
-    await toDoor();await canvas.focus();await p.keyboard.down('q');await p.waitForTimeout(700);await p.keyboard.up('q');await p.keyboard.down('w');await inRoom('Bedroom 1');await p.keyboard.up('w');
-    await canvas.focus();await press('Escape');await start();await toDoor();
+    await p.mouse.move(u,v);await p.mouse.down();await p.mouse.move(u,v+pixels(down-TILT),{steps:4});await p.mouse.up();
+    await p.mouse.click(...eyeAt(willowPlan,area,door.at,EAST,down).to(3050,4250));await still();assert.equal(await hint(),'You are in Entry');
     await p.keyboard.down('d');await p.waitForTimeout(350);await p.keyboard.up('d');assert.ok(await ring(),'the ring shows while keys walk');
     await p.keyboard.down('a');await inRoom('Bedroom 1');
     assert.equal(await at('walk-room').inputValue(),'bedroom-1','the list follows');
@@ -90,15 +85,12 @@ async function moving(browser,url,errors){
 
     // A click on the floor walks there. The start is known, so the spot on the page is too.
     await at('walk').focus();await press('Enter');assert.ok(await ring(),'the ring shows after a start by key');await p.mouse.click(640,650);assert.ok(!await ring(),'a click takes the ring away');await press('Escape');
-    // A key that comes up in another window must not keep walking. The hall goes on, so nothing else stops the walk.
-    await start();await canvas.focus();await p.keyboard.down('w');await p.waitForTimeout(150);await p.evaluate(()=>window.dispatchEvent(new Event('blur')));const lost=await picture();await p.keyboard.up('w');
-    await canvas.focus();await p.keyboard.down('w');await p.waitForTimeout(150);await p.keyboard.up('w');assert.ok(!lost.equals(await picture()),'the walk stops when the window loses the keys');await press('Escape');
     await start();const box=await canvas.boundingBox(),seen=eyeAt(willowPlan,box,door.at,EAST,TILT);
-    const hall=await picture(),shown=await draws();await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(400);await p.waitForFunction(count=>window.draws>count,shown);assert.ok(!hall.equals(await shot()),'the walk is on its way');await still();
-    const there=await picture();await p.waitForTimeout(300);alike(there,await picture());assert.equal(await hint(),'You are in Entry');
+    const pictures=()=>p.evaluate(()=>window.pictures),hall=await picture(),first=await pictures();await p.mouse.click(...seen.to(4300,4200));await still();assert.ok(await pictures()-first>3,'a walk shows the way');
+    const there=await picture();assert.ok(!hall.equals(there));await p.waitForTimeout(300);alike(there,await picture());assert.equal(await hint(),'You are in Entry');
     // A key takes over on the way back, before the place where the way ends.
     await press('Escape');await start();
-    await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(500);await press('ArrowDown');await still();assert.ok(!there.equals(await picture()),'a key ends the way');
+    await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(200);await press('ArrowDown');await still();assert.ok(!there.equals(await picture()),'a key ends the way');
     await press('Escape');await start();await p.mouse.click(...seen.to(4300,4200));await still();const again=await picture();
     // Another size of window. Leaving there gives the same view as a home that was only turned to that size.
     await p.setViewportSize({width:1440,height:900});await still();await layout(p);await p.setViewportSize({width:1280,height:720});await still();alike(again,await picture());
