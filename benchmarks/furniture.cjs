@@ -81,12 +81,12 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
       assert.ok(!await at('furniture-panel').isVisible());assert.equal(await at(tool).getAttribute('aria-pressed'),'true');
     }
 
-    // The panel stays usable in 3D and says that choosing an object returns to Plan.
+    // The panel works in 3D too. An object chosen there stays chosen when the view is switched.
     await click('model');await p.locator('#scene canvas').waitFor();await click('Furnish');
     assert.ok(await at('scene').isVisible());assert.ok(await at('furniture-in-3d').isVisible());
     await p.keyboard.type('sofa');await press('Enter');
-    assert.ok(await at('drawing').isVisible());assert.match(await at('hint').innerText(),/^Back in Plan/);assert.ok(!await at('furniture-in-3d').isVisible());
-    await click('model');await p.locator('#scene canvas').waitFor();await click('plan');
+    assert.ok(await at('scene').isVisible());assert.match(await at('hint').innerText(),/^Click a floor for Sofa/);
+    await click('plan');assert.ok(!await at('furniture-in-3d').isVisible());
     assert.match(await at('hint').innerText(),/^Click inside a room for Sofa/);await at('drawing').focus();
     await press('Escape');await click('Select');
     assert.deepEqual(await at('canvas').boundingBox(),size,'the drawing never changes size');
