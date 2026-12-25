@@ -86,10 +86,10 @@ We measured the 3D view at 1440 × 900 on a laptop with an i7-1265U and Intel Ir
 ```sh
 npm run check       # lint, types, tests, speed limits and build
 npx playwright install chromium   # once
-npm run journeys    # drives the built app in real browsers
+npm run journeys    # drives the built app in Chromium
 ```
 
-Run `npm run build` before the journeys if you skip the first command. GitHub runs the same checks on each pull request. Close other heavy programs if a speed limit fails.
+Run `npm run build` before the journeys if you skip the first command. GitHub runs the same checks on each pull request. `npm run journeys -- in-walk` runs one group: `in-plan`, `in-3d` or `in-walk`. Close other heavy programs if a speed limit fails.
 
 ## Repository map
 

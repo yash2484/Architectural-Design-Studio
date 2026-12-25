@@ -1,5 +1,6 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit. Without it, every part runs.
+// An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
+// It can also name a group of parts, as GitHub does: in-plan, in-3d or in-walk. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
@@ -239,10 +240,17 @@ const parts={
   willow3d:edited('willow'),banyan3d:edited('banyan'),switches3d:browser=>require('./scene.cjs')(browser,url,1280,800,'willow',['resources']),
   walk:browser=>require('./walk.cjs')(browser,url,['moving','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady']),
 };
-const part=process.argv[3];
-assert.ok(!part||Object.hasOwn(parts,part),`unknown part ${part}`);
+/** GitHub gives each group a machine of its own. */
+const groups={
+  'in-plan':['view','recovery','starts','1280','1440','finishes'],
+  'in-3d':['willow3d','banyan3d','switches3d'],
+  'in-walk':['walk','walkedit'],
+};
+assert.deepEqual(Object.values(groups).flat().sort(),Object.keys(parts).sort(),'every part is in one group');
+const wanted=process.argv[3],names=wanted?groups[wanted]??[wanted]:Object.keys(parts);
+assert.ok(names.every(name=>Object.hasOwn(parts,name)),`unknown part ${wanted}`);
 // Drawing in software keeps more than one core busy. With too many browsers at once each of them is so slow that waiting runs out.
-const waiting=part?[parts[part]]:Object.values(parts),together=Math.max(2,Math.floor(availableParallelism()*3/4));
+const waiting=names.map(name=>parts[name]),together=Math.max(2,Math.floor(availableParallelism()*3/4));
 void Promise.all(Array.from({length:together},async()=>{
   for(let work=waiting.shift();work;work=waiting.shift()){
     const browser=await chromium.launch({executablePath:chromium.executablePath()});

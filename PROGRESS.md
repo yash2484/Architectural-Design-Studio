@@ -2,21 +2,26 @@
 
 ## 2026-12-26 — Walk at eye level, new README and license
 
-**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. Waiting for GitHub, an independent review and Yash.
+**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. The first independent review failed it, its findings are fixed, and a second one checks that. Waiting for GitHub, that review and Yash.
 
 **Walking.** **Walk** in the 3D view starts it, with keys, mouse or touch. The picture fills the window, and a list goes to any room at once. Walls, windows, open doors and furniture stop the walker. The plan never changes. The header no longer overlaps on phones.
 
-**Seen from inside.** Ceilings, daylight that is worked out per room when the plan changes, sun through the windows, a calm horizon, and finer wood and fabric up close. The orbit view changed only in the grain at the ends of wide cabinets and similar pieces, in at most 0.5 % of the pixels.
+**Seen from inside.** Ceilings, daylight that is worked out per room when the plan changes, sun through the windows, a calm horizon, and finer wood and fabric up close. The orbit view changed only in the grain at the ends of wide cabinets and similar pieces, in at most 0.8 % of the pixels, too faint to see.
 
 **Found while combining.** The first view of most rooms was a bare wall, so each room now opens with the view that shows the most of it. After an edit in another room the shade around furniture was wrong until the walk started again. The graphics card did not take over the smaller levels of a 3D texture that was written a second time, so it now gets a new texture. A test covers both.
 
-**Local PASS.** Lint, types, build, 421 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
+**Independent review of `592c8e5`: FAIL.** In small homes that someone draws, a walk could start outside the front door. The code looked at the middle of a cell of the floor and then also used its corners, which can lie beyond a doorway. A new test found it in 143 of 648 small homes, and now in none. The four homes the reviewer drew by hand in the app start inside too. Willow and Banyan were never affected. The reviewer passed steps 1 to 5 of the phase and the look from inside.
 
-**GitHub, four failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. The other three came from the checks, not from the app.
+Two smaller findings are fixed as well. A pinch with two fingers turned the view. The checks did not notice when Q and E were swapped, or when a walk went on after the window had lost the keys. Copies of the app with those faults now fail.
+
+**Local PASS.** Lint, types, build, 422 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
+
+**GitHub, five failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. The other four came from the checks, not from the app.
 
 - On `a67ae10` keys held for fixed times left the walker in the hall, because a walk is slower than real time where software draws. The check now takes a way that does not depend on speed.
 - On `3ae71af` and `31b4fe8` two pictures of the same room differed. GitHub now keeps such pictures. They showed the same view. Only 26 pixels at the round corners of the list in the walk bar differed, by 1 of 255. The check now compares the view without what lies over it.
 - While looking for that, the drawing turned out to fall behind. On two processor cores of this laptop software takes about 1.7 s for one picture of a walk, and one second of turning left a queue of 32 s. Each frame of the checks now waits for its picture.
+- On `592c8e5` nothing failed, but the job reached its limit of 15 minutes. The journeys now run in three groups on machines of their own.
 
 **Speed.** i7-1265U, Intel Iris Xe, 1440 × 900, headless Chromium on the graphics card.
 
@@ -30,11 +35,13 @@
 | Sofa drag in orbit, one run | 35.7 ms p95 | 50 ms, PASS |
 | Orbit in Banyan from three heights | 16.8 ms p95 | 33.4 ms, PASS |
 
+The reviewer measured the same frame times, and 304 to 581 ms for the first start of a walk on a busy laptop. These times say when the app asked for a frame. At pixel ratio 2 the finished picture came up to 280 ms later.
+
 One room change in an earlier run took 3.2 s. It did not come back in the 180 repeats, where our own code took 60 ms at most. The cause is unknown.
 
 **README and license.** The README shows the app first and says what works and what is planned. The instructions moved to [studio/GUIDE.md](studio/GUIDE.md). Yash chose the MIT license.
 
-**Known gaps.** Not tested on a real phone, in Safari or in Firefox. On a computer that draws without a graphics card, the picture of a walk can lag many seconds behind the keys, because the app does not wait for it. Views from the windows are plain until the outside is designed. From Banyan's kitchen one sees the home's own bare outside walls.
+**Known gaps.** Not tested on a real phone, in Safari or in Firefox. On a computer that draws without a graphics card, the picture of a walk can lag many seconds behind the keys, because the app does not wait for it. It should skip a frame while the last one is not finished. A room of 40 × 30 m takes 1 to 2.5 s to open. Some buttons are smaller than 44 px on tablets and on phones held sideways. Views from the windows are plain until the outside is designed. From Banyan's kitchen one sees the home's own bare outside walls.
 
 ## 2026-12-25 — Ground, editing in 3D and a second home
 

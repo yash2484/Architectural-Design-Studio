@@ -23,7 +23,12 @@ jobs:
   browser:
     # Playwright 1.58.2 has no Chromium for Ubuntu 26.04, which ubuntu-latest now uses.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Software draws slowly, so the journeys are shared out. The groups are in benchmarks/workspace.cjs.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        journeys: [in-plan, in-3d, in-walk]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v7
@@ -32,12 +37,12 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: npm run journeys
+      - run: npm run journeys -- ${{ matrix.journeys }}
       # Two pictures that should be the same but are not.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: pictures
+          name: pictures-${{ matrix.journeys }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
