@@ -102,11 +102,13 @@ svg.onwheel=e=>{
 new ResizeObserver(()=>{if(!model)camera();}).observe(svg);
 
 const showFloors=partsIn(el('floors')),showLines=partsIn(el('lines'));
+let drawing:ReturnType<typeof draw>|undefined;
+/** Puts the drawing on the page. In 3D nobody sees it, so it waits until Plan is shown again. */
+function showDrawing(){if(!model&&drawing){showFloors(drawing.floors);showLines(drawing.lines);}}
 function paint(){
   const plan=current(),view=pending?.view??base;
-  const drawing=draw(plan,view,base,selected);
-  showFloors(drawing.floors);
-  showLines(drawing.lines);
+  drawing=draw(plan,view,base,selected);
+  showDrawing();
   el('areas').innerHTML=drawing.rows;
   el('warnings').textContent=drawing.warnings;
   // Only an earlier Willow has pieces that are drawn but are not objects.
@@ -158,6 +160,7 @@ function showPlan(){
   viewRequest++;
   // A drag in the picture ends with its preview still open.
   if(model){model=false;scene?.release();if(drag)dropItem();}
+  showDrawing();
   sceneBox.hidden=true;svg.style.display='';
   for(const id of ['out','in','scale'])el(id).hidden=false;
   button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
