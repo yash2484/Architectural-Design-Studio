@@ -4,8 +4,14 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
-/** In a narrow window everything in the header is whole and apart, whatever it says about saving. */
+/** In a narrow window everything in the header is whole and apart, whatever it says about saving and also in a font with wider letters. */
 async function header(p,touch){
+  await fits(p,touch);
+  const wide=await p.addStyleTag({content:'header *{letter-spacing:.08em}'});
+  await fits(p,touch);
+  await wide.evaluate(style=>style.remove());
+}
+async function fits(p,touch){
   for(const width of [360,390,430]){
     await p.setViewportSize({width,height:844});
     for(const words of ['Local project','Saved locally','Session only','Unsaved','Saving…']){

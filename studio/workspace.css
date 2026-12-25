@@ -163,8 +163,10 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
   header .actions{display:contents}
   /* As wide as the row without the two buttons, so the switch always starts the second row. */
   #project{flex:1 1 calc(100% - 220px);max-width:none;justify-content:start;text-overflow:ellipsis}
-  #saved{flex:1 1 0;min-width:0;max-width:none;font-size:12px;line-height:1.2;text-align:right}
+  /* Never narrower than its longest word. If the letters are too wide for the row, the last button goes below. */
+  #saved{flex:1 1 0;min-width:min-content;max-width:none;font-size:12px;line-height:1.2;text-align:right}
   header :is(#undo,#redo,#files){padding:0 5px;gap:4px}
+  header .arrow{display:none}
   .modes button{padding:0 10px}
 }
 @media(max-width:740px) and (pointer:coarse){
