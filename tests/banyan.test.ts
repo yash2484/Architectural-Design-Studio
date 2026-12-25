@@ -51,7 +51,7 @@ test("Banyan has eighteen named rooms within the area of a large apartment", () 
   assert.ok(view.faces.every((face) => face.room?.name));
   assert.equal(new Set(plan.rooms.map((room) => room.name)).size, 18);
   assert.equal(plan.furnished, true);
-  // The outline by hand: the full rectangle to the outer faces without the lift core and without the terrace side.
+  // The outline by hand: the full rectangle to the outer faces without the lift core and without the open corner of the L.
   assert.equal(view.grossAreaMm2, 23_800 * 17_000 - 6_150 * 2_500 - 13_800 * 8_600);
   assert.ok(view.netAreaMm2 > 230e6 && view.netAreaMm2 < 260e6, `${view.netAreaMm2 / 1e6} m²`);
   // Clear sizes read from the drawing.
@@ -90,7 +90,7 @@ test("no two open doors meet", () => {
 
 test("walls shared with the building have no windows and every main room has one on a facade", () => {
   const windows = plan.openings.filter((each) => each.kind === "window");
-  const shared = ["corridor", "core-east", "core-south", "neighbour"], facades = ["facade-terrace", "facade-west", "facade-south", "facade-east"];
+  const shared = ["corridor", "core-east", "core-south", "neighbour"], facades = ["facade-living", "facade-west", "facade-south", "facade-east"];
   // Together these are the whole outline, so a window anywhere else would be inside.
   for (const wall of plan.walls) assert.equal(wall.thickness === 200, [...shared, ...facades].includes(wall.id), wall.id);
   for (const window of windows) assert.ok(facades.includes(window.host), window.id);

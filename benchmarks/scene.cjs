@@ -173,6 +173,9 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       await canvas.evaluate((node,[x,y])=>{for(const [type,dx] of [['pointerdown',0],['pointermove',90],['pointerup',90]])node.dispatchEvent(new PointerEvent(type,{pointerId:9,pointerType:'touch',button:type==='pointermove'?-1:0,buttons:1,clientX:x+dx,clientY:y,bubbles:true}));},[box.x+40,box.y+40]);
       assert.ok(await opened());assert.equal(await at('warnings').innerText(),under);await p.mouse.up();await still();
       await click('cancel');await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa,'a second pointer did not turn the view');
+      // The right button does not open the browser's menu over a drag, which would end it.
+      await lift();assert.ok(await canvas.evaluate(node=>!node.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))),'the menu stays closed');
+      assert.ok(await opened());await p.mouse.up();await click('cancel');await still();
       // A switch of view in the middle leaves the preview open in Plan, and further movement does nothing.
       await lift();await p.evaluate(()=>document.querySelector('#plan').click());
       const left=await p.locator(`#drawing [data-id="${sofa}"]`).getAttribute('transform');await p.mouse.move(...to3d(sx,sy,SEAT));await p.mouse.up();
@@ -201,7 +204,9 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       // The middle of the home follows the pointer exactly, and what is further away a little less.
       const [px,py]=to3d(sx,sy,0);await p.mouse.click(px-65,py);assert.equal(await chosen(),'','a click with Pan selects nothing');
       await click('Select');assert.ok(await canvas.isVisible());await p.mouse.click(px-65,py);assert.equal(await chosen(),sofa,'the sofa moved with the pointer');
-      assert.deepEqual(await plan(),before);await select('');await fit();
+      assert.deepEqual(await plan(),before);
+      await click('Pan');await click('plan');assert.match(await hint(),/^Drag to pan/,'Plan tells what Pan does');await click('Select');await click('model');await still();
+      await select('');await fit();
 
       // Another alternative with the same outline keeps the camera.
       await turn(.25);await click('copy');await at('name').fill('Same walls');await click('confirm');await saved();await show3d();

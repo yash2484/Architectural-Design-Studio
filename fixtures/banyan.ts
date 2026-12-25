@@ -8,7 +8,7 @@ import { around, piece } from "./willow.ts";
 //        lift core | toilet  FOYER   |  HALL      | bed 2
 //        ----------+-----------------+ utility    | baths
 //        LIVING     DINING  KITCHEN  | store,bath | bed 3
-//        -- terrace side ------------+ bed 4      | bed 5
+//        -- facade -----------------+ bed 4      | bed 5
 //                                    | MASTER SUITE
 function wall(id: string, x: number, y: number, u: number, v: number, thickness = 100): Wall {
   return { id, start: { x, y }, end: { x: u, y: v }, thickness };
@@ -21,7 +21,7 @@ const walls: readonly Wall[] = [
   wall("core-south", -100, 2400, 6050, 2400, 200),
   wall("neighbour", -100, 2400, -100, 8100, 200),
   // Facades.
-  wall("facade-terrace", -100, 8100, 13700, 8100, 200),
+  wall("facade-living", -100, 8100, 13700, 8100, 200),
   wall("facade-west", 13700, 8100, 13700, 16700, 200),
   wall("facade-south", 13700, 16700, 23500, 16700, 200),
   wall("facade-east", 23500, -100, 23500, 16700, 200),
@@ -75,9 +75,9 @@ const openings: readonly Opening[] = [
   opening("master-door", "suite-north", "door", 17650, 900, "min", "positive"),
   opening("dressing-opening", "suite", "passage", 13200, 850),
   opening("master-bath-door", "dressing-south", "door", 16500, 800, "max", "positive"),
-  opening("living-window", "facade-terrace", "window", 1000, 4000),
-  opening("dining-window", "facade-terrace", "window", 6900, 2400),
-  opening("kitchen-window", "facade-terrace", "window", 11000, 1800),
+  opening("living-window", "facade-living", "window", 1000, 4000),
+  opening("dining-window", "facade-living", "window", 6900, 2400),
+  opening("kitchen-window", "facade-living", "window", 11000, 1800),
   opening("bedroom-4-window", "facade-west", "window", 9000, 2000),
   opening("dressing-window", "facade-west", "window", 13100, 800),
   opening("master-bath-window", "facade-west", "window", 15100, 1200),

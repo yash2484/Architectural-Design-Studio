@@ -44,6 +44,14 @@ describe("duplicating furniture", () => {
     assert.deepEqual(copyOf(room(cornered), cornered).footprint, [2000, 300, 1000, 500]);
   });
 
+  test("it keeps out of the way of a door", () => {
+    const item = chest(1200, 100), plan = room(item);
+    assert.deepEqual(copyOf(plan, item).footprint, [2200, 100, 1000, 500]);
+    // This door opens into the room, over the place on the right.
+    const door = { id: "door", kind: "door", host: "n", offset: 2400, width: 900, swing: "positive" } as const;
+    assert.deepEqual(copyOf({ ...plan, openings: [door] }, item).footprint, [200, 100, 1000, 500]);
+  });
+
   test("with no free place it goes right next to the original, where it overlaps", () => {
     const items = [0, 1, 2].flatMap(i => [0, 1].map((j): Item => ({ id: `bed-${i}-${j}`, kind: "bed", footprint: [100 + i * 1300, 100 + j * 1450, 1300, 1450] }))), plan = room(...items);
     const [item] = items as [Item], copy = copyOf(plan, item);

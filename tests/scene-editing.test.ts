@@ -138,14 +138,15 @@ describe("moving furniture without building the walls again", () => {
   for (const [name, plan, id] of [["Willow", willowPlan, "item-8"], ["Banyan", banyanPlan, banyanPlan.items.find(({ kind }) => kind === "sofa")?.id ?? ""]] as const)
     test(`${name} looks the same as when it is built afresh`, () => {
       const { model, building } = load(plan), item = plan.items.find(other => other.id === id) as Item, [x, y] = item.footprint;
-      model.lower([2700, 500, 500, 2700]);
+      // Willow's cabinets hang on the west wall, so they have to stay hidden with it.
+      model.lower([2700, 500, 500, 500]);
       let moved = plan;
       for (const [dx, dy] of [[-300, 0], [-2600, -400], [100, 50]] as const) moved = applyEdit(moved, { type: "moveItem", id, x: x + dx, y: y + dy }, moved.revision);
       moved = applyEdit(moved, { type: "rotateItem", id }, moved.revision);
       model.update(moved);
       assert.equal(model.building, building, "the walls stayed");
       const fresh = new BuildingModel();
-      fresh.lower([2700, 500, 500, 2700]);
+      fresh.lower([2700, 500, 500, 500]);
       fresh.update(moved);
       assert.deepEqual(picture(model), picture(fresh));
       const [cx, cy] = [x + 100 + item.footprint[2] / 2, y + 50 + item.footprint[3] / 2], ray = new Raycaster(new Vector3(cx / 1000, 10, cy / 1000), new Vector3(0, -1, 0));

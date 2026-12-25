@@ -142,12 +142,15 @@ export function mountHands(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
     if (end()?.held) app.cancel();
   };
   const leave = () => { if (!press) forget(); };
+  // The browser's menu would end a drag that is still held.
+  const menu = (event: Event) => { if (press) event.preventDefault(); };
   // After a click the browser shows no focus ring. It has to be there once the keys act on the picture.
   const key = () => canvas.classList.add("keyed");
   const blur = () => canvas.classList.remove("keyed");
 
   const listeners = [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", stop], ["lostpointercapture", stop], ["pointerleave", leave]] as const;
   for (const [name, run] of listeners) canvas.addEventListener(name, run, { capture: true });
+  canvas.addEventListener("contextmenu", menu);
   canvas.addEventListener("keydown", key);
   canvas.addEventListener("blur", blur);
 
@@ -162,6 +165,7 @@ export function mountHands(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
       end();
       forget();
       for (const [name, run] of listeners) canvas.removeEventListener(name, run, { capture: true });
+      canvas.removeEventListener("contextmenu", menu);
       canvas.removeEventListener("keydown", key);
       canvas.removeEventListener("blur", blur);
     },

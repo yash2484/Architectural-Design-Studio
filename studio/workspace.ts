@@ -166,7 +166,7 @@ function showPlan(){
   button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
   if(unfitted)fit();else camera();
   if(placing)hintPlacing(placing);
-  else hint('Select any wall or opening. Drag or use the arrow keys.');
+  else hint(tool==='Pan'?PAN_HINT:'Select any wall or opening. Drag or use the arrow keys.');
 }
 button('plan').onclick=showPlan;
 sceneBox.addEventListener('scene-context',e=>{
@@ -634,6 +634,8 @@ svg.onpointerup=e=>{
   if(drag.item)dropItem();else drag=undefined;
 };
 svg.onpointerleave=()=>{wallPointer=undefined;};
+// The browser's menu would end a drag that is still held.
+svg.oncontextmenu=e=>{if(drag)e.preventDefault();};
 svg.onlostpointercapture=svg.onpointercancel=e=>{if(drag?.pointer===e.pointerId)cancel();};
 const PLAN_STEPS:Readonly<Record<string,readonly [number,number]>>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
 function releasePan(){spacePan=false;svg.classList.remove('space-pan');}
