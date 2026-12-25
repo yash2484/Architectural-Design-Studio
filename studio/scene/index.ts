@@ -1,6 +1,7 @@
 import {
   Box3,
   DirectionalLight,
+  Group,
   MOUSE,
   Mesh,
   NeutralToneMapping,
@@ -15,13 +16,14 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Plan } from "../../packages/plan/model.ts";
 import { type Step, screenStep } from "./aim.ts";
-import { BuildingModel, HEIGHTS_MM, type View } from "./building.ts";
+import { BuildingModel, FULL, HEIGHTS_MM, type View } from "./building.ts";
 import { Cutaway } from "./cutaway.ts";
 import { skyLight } from "./daylight.ts";
 import { BACKGROUND, GROUND_LINE } from "./finishes.ts";
 import { frameEveryTurn } from "./framing.ts";
 import { Ground, groundReach } from "./ground.ts";
 import { mountHands, type SceneApp } from "./hands.ts";
+import { Inside } from "./inside.ts";
 import { type Marked, Marks } from "./marks.ts";
 
 export { HEIGHTS_MM } from "./building.ts";
@@ -151,7 +153,9 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   scene.background = BACKGROUND;
   const ground = new Ground(GROUND_LINE);
   const marks = new Marks();
-  scene.add(model.root, ...model.furnishings.meshes, model.shell.group, ground.mesh, marks.group);
+  /** Everything that is only seen from outside. */
+  const outside = new Group();
+  scene.add(model.root, outside, marks.group);
 
   const sun = new DirectionalLight(0xfffaf3, 1.35);
   sun.castShadow = true;
@@ -162,7 +166,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   sun.shadow.blurSamples = 8;
   // Rooms are deep relative to their width. Lighter shadows keep interiors legible.
   sun.shadow.intensity = 0.7;
-  scene.add(skyLight(0.92), sun, sun.target);
+  outside.add(...model.furnishings.meshes, model.shell.group, ground.mesh, skyLight(0.92), sun, sun.target);
 
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 500);
   const controls = new OrbitControls(camera, canvas);
@@ -193,7 +197,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   const cutaway = lowered === undefined ? undefined : new Cutaway(HEIGHTS_MM.wall, lowered), towards = new Vector3();
   /** Only a change of side costs anything. */
   const lowerWalls = (instant: boolean) => {
-    if (!cutaway) return;
+    if (!cutaway || within) return;
     towards.subVectors(camera.position, controls.target).normalize();
     if (cutaway.look(towards, win.performance.now(), instant)) {
       model.lower(cutaway.heights);
@@ -215,11 +219,35 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     camera.near = Math.max(0.02, Math.min(0.5, distance / 40));
     camera.far = camera.position.distanceTo(sphere.center) + groundReach(sphere.radius);
     camera.updateProjectionMatrix();
+    if (within && interior?.prepare(renderer)) requestRender();
     renderer.render(scene, camera);
   };
   const requestRender = () => {
     if (frame || lost || disposed) return;
     frame = win.requestAnimationFrame(render);
+  };
+
+  /** The home as someone standing in it sees it. Nothing of it exists before the first walk. */
+  let interior: Inside | undefined;
+  let within = false;
+  /** Called once when a walk starts and once when it ends. */
+  const inside = (on: boolean) => {
+    if (disposed || on === within) return;
+    within = on;
+    outside.visible = !on;
+    // Walls stand at full height at once, and come back as they were drawn before.
+    if (cutaway) model.lower(on ? FULL : cutaway.heights);
+    marks.refresh(model.building);
+    if (on) {
+      interior ??= new Inside();
+      scene.add(interior.group);
+      interior.show(model);
+    } else if (interior) {
+      interior.group.removeFromParent();
+      interior.leave();
+      renderer.shadowMap.needsUpdate = true;
+    }
+    requestRender();
   };
 
   const mark = (ids: Marked) => { if (marks.choose(model.building, ids)) requestRender(); };
@@ -322,6 +350,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     ground.mesh.material.dispose();
     sun.shadow.dispose();
     sun.shadow.map = sun.shadow.mapPass = null;
+    interior?.lost();
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0;
     announce("lost");
@@ -329,6 +358,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   const onRestored = () => {
     lost = false;
     renderer.shadowMap.needsUpdate = true;
+    if (within) interior?.show(model);
     announce("ready");
     requestRender();
   };
@@ -348,6 +378,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       if (!model.update(next, view)) return;
       marks.refresh(model.building);
       stage();
+      if (within) interior?.show(model);
       requestRender();
     },
     fit,
@@ -388,6 +419,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       model.dispose();
       marks.dispose();
       ground.dispose();
+      interior?.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

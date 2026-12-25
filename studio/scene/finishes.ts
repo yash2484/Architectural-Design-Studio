@@ -57,6 +57,9 @@ export type WallSurface = "plaster" | `wall-${Exclude<WallFinish, "white">}`;
 export const wallSurface = (finish: WallFinish): WallSurface => finish === "white" ? "plaster" : `wall-${finish}`;
 /** Painted walls, by colour. Tile is the only wall with a pattern. */
 const PAINT = { plaster: 0xfaf9f6, "wall-warm-white": 0xf3eadb, "wall-sage": 0xbac6b1, "wall-clay": 0xd8baa8, "wall-grey": 0xc6cacd } as const;
+/** The colour of each finish as a whole, for the light it throws back into its room. */
+export const WALL_TONE: Readonly<Record<WallFinish, number>> = { white: PAINT.plaster, "warm-white": PAINT["wall-warm-white"], sage: PAINT["wall-sage"], clay: PAINT["wall-clay"], grey: PAINT["wall-grey"], tile: 0xdfe7e5 };
+export const FLOOR_TONE: Readonly<Record<FloorFinish, number>> = { boards: 0xddcfb9, "walnut-boards": 0x957257, stone: 0xbcb8ae, carpet: 0xb6a89e, tile: 0xd8ddd9, "dark-tile": 0x646b6e };
 export const isPaint = (surface: Surface) => Object.hasOwn(PAINT, surface);
 export const isWall = (surface: Surface) => surface === "wall-tile" || isPaint(surface);
 export type Surface = FloorFinish | WallSurface | "cut" | "trim" | "joinery" | "door" | "handle" | "glazing" | "contact" | "ground";

@@ -1,0 +1,208 @@
+import { LEVELS } from "./roomlight.ts";
+
+/** What everything in a room needs to know about light. The numbers it reads were worked out when the plan changed. */
+const lighting = /* glsl */`
+uniform sampler2D uRooms, uWalls, uTable;
+uniform sampler3D uLight, uClutter;
+uniform vec4 uPlan;
+/** One texel of the shadow. */
+uniform vec2 uSoft;
+/** Height of the floor, height of the rooms, and height that no sun reaches past indoors. */
+uniform vec3 uLevels, uClutterLow, uClutterSize, uSun;
+uniform highp sampler2DShadow uSunShadow;
+uniform mat4 uSunView;
+
+const vec3 DAY = vec3(1.0, 0.99, 0.965), SUNLIGHT = vec3(1.0, 0.93, 0.82);
+
+/** One more than the number of the room in front of a surface, or 0 outside. */
+int roomAt(vec3 place, vec3 facing) {
+  vec2 at = (place.xz + facing.xz * 0.03 - uPlan.xy) * uPlan.zw;
+  return any(notEqual(at, clamp(at, 0.0, 1.0))) ? 0 : int(textureLod(uRooms, at, 0.0).r * 255.0 + 0.5);
+}
+
+/** The light at a place on surfaces that face up and down each axis: daylight and reflected light, then the same the other way. */
+struct Air { vec4 x, y, z; vec3 tint; bool sunny; };
+Air airAt(int room, vec3 place) {
+  vec4 box = texelFetch(uTable, ivec2(0, room - 1), 0), at = texelFetch(uTable, ivec2(1, room - 1), 0), more = texelFetch(uTable, ivec2(2, room - 1), 0);
+  vec2 across = at.xy + clamp((place.xz - box.xy) * box.zw, 0.0, 1.0) * at.zw;
+  float level = (0.5 + clamp((place.y - uLevels.x) / uLevels.y, 0.0, 1.0) * ${(LEVELS - 1).toFixed(1)}) / ${(3 * LEVELS).toFixed(1)};
+  return Air(textureLod(uLight, vec3(across, level), 0.0), textureLod(uLight, vec3(across, level + 1.0 / 3.0), 0.0), textureLod(uLight, vec3(across, level + 2.0 / 3.0), 0.0), more.rgb, more.a > 0.5);
+}
+vec2 towards(Air air, vec3 way) {
+  vec3 part = way * way;
+  return part.x * (way.x > 0.0 ? air.x.xy : air.x.zw) + part.y * (way.y > 0.0 ? air.y.xy : air.y.zw) + part.z * (way.z > 0.0 ? air.z.xy : air.z.zw);
+}
+vec3 coloured(Air air, vec2 light) { return DAY * light.x + air.tint * light.y; }
+
+/** How much light furniture leaves to a surface near it. */
+float openness(vec3 place, vec3 facing) {
+  vec3 at = (place - uClutterLow).xzy * uClutterSize, way = facing.xzy * uClutterSize;
+  float taken = textureLod(uClutter, at + way * 0.16, 0.0).r * 0.2 + textureLod(uClutter, at + way * 0.34, 1.0).r * 0.3 + textureLod(uClutter, at + way * 0.7, 2.0).r * 0.42;
+  return 1.0 - 0.75 * taken / (0.6 + taken);
+}
+
+/** The share of the sun that arrives, with a soft edge. */
+float sunlight(vec3 place, vec3 facing) {
+  vec4 at = uSunView * vec4(place + facing * 0.025, 1.0);
+  if (any(notEqual(at.xyz, clamp(at.xyz, 0.0, 1.0)))) return 1.0;
+  // One look per texel, the middle ones count for more. Fewer would leave steps along the edge.
+  float sum = 0.0;
+  #pragma unroll_loop_start
+  for ( int i = 0; i < 16; i ++ ) {
+    sum += textureLod(uSunShadow, vec3(at.xy + (vec2(UNROLLED_LOOP_INDEX % 4, UNROLLED_LOOP_INDEX / 4) - 1.5) * uSoft, at.z - 0.0004), 0.0)
+      * (UNROLLED_LOOP_INDEX % 4 % 3 == 0 ? 0.125 : 0.375) * (UNROLLED_LOOP_INDEX / 4 % 3 == 0 ? 0.125 : 0.375);
+  }
+  #pragma unroll_loop_end
+  return sum;
+}
+
+/** Hides the steps between the few tones of a pale wall. */
+float noise() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5; }
+`;
+const finish = /* glsl */`
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  gl_FragColor.rgb += noise() / 255.0;`;
+
+/** Walls, floors, ceilings, doors and furniture. All positions are where they stand in the home. */
+export const surfaceShader = {
+  vertexShader: /* glsl */`
+varying vec3 vPlace, vFacing;
+#ifdef FURNITURE
+  attribute float finish;
+  uniform vec3 uTints[KINDS];
+  uniform vec4 uLooks[KINDS];
+  flat varying vec3 vTint;
+  flat varying vec4 vLook;
+#endif
+varying vec2 vPattern;
+void main() {
+  vPlace = position;
+  vFacing = normal;
+  vPattern = uv;
+  #ifdef FURNITURE
+    vTint = uTints[int(finish)];
+    vLook = uLooks[int(finish)];
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+}`,
+  fragmentShader: /* glsl */`
+varying vec3 vPlace, vFacing;
+varying vec2 vPattern;
+#ifdef FURNITURE
+  uniform vec2 uGrainSize;
+  uniform vec3 uGlow;
+  flat varying vec3 vTint;
+  flat varying vec4 vLook;
+#else
+  uniform vec3 uColor;
+  uniform float uGloss;
+#endif
+#if defined(FURNITURE) || defined(PATTERN)
+  uniform sampler2D uGrain;
+  /** The grain with a finer one over it, so a plank has something to see from near by. Its average is 1. */
+  float wood(vec2 at) { return mix(texture(uGrain, at).r, texture(uGrain, at * vec2(2.3, 4.1) + 0.37).r, 0.5) / 0.85; }
+#endif
+#ifdef PATTERN
+  uniform sampler2D uMap;
+  uniform vec2 uRepeat;
+#endif
+${lighting}
+void main() {
+  vec3 facing = normalize(vFacing), glow = vec3(0.0);
+  #ifdef FURNITURE
+    vec3 color = vTint * mix(1.0, wood(vPattern * uGrainSize), vLook.z);
+    // Threads that cross, which only show from near by.
+    color *= 1.0 + vLook.y * (texture(uGrain, vPattern * vec2(3.1, 11.0)).r + texture(uGrain, vPattern.yx * vec2(3.3, 12.0)).r - 1.7);
+    float gloss = vLook.x;
+    glow = uGlow * vLook.w;
+  #else
+    vec3 color = uColor;
+    float gloss = uGloss;
+    #ifdef PATTERN
+      #ifdef WOOD
+        color *= wood(vPattern * uRepeat) * 0.85;
+      #else
+        color *= texture(uMap, vPattern * uRepeat).rgb;
+      #endif
+      #ifdef BOARDS
+        color *= 0.7 + 0.3 * texture(uGrain, vPattern * vec2(0.9, 4.3)).r / 0.85;
+      #endif
+    #endif
+  #endif
+
+  int room = roomAt(vPlace, facing);
+  vec3 light;
+  vec3 shine = vec3(0.0);
+  float direct = dot(facing, uSun);
+  bool sunny = true;
+  if (room == 0) light = DAY * (0.78 + 0.1 * facing.y);
+  else {
+    Air air = airAt(room, vPlace);
+    float open = openness(vPlace, facing);
+    #ifdef CEILING
+      open *= 1.0 - 0.13 * textureLod(uWalls, (vPlace.xz - uPlan.xy) * uPlan.zw, 0.0).r;
+    #endif
+    light = coloured(air, towards(air, facing)) * open;
+    sunny = air.sunny && vPlace.y < uLevels.z;
+    if (gloss > 0.0) {
+      vec3 view = normalize(vPlace - cameraPosition), way = reflect(view, facing);
+      shine = coloured(air, towards(air, way)) * open * gloss * (0.05 + 0.6 * pow(1.0 - max(0.0, -dot(view, facing)), 4.0));
+    }
+  }
+  if (sunny && direct > 0.0) light += SUNLIGHT * 1.1 * direct * sunlight(vPlace, facing);
+  gl_FragColor = vec4(color * light + shine + glow, 1.0);
+  ${finish}
+}`,
+};
+
+/** Clear glass, which mirrors a little of its room and more of it when seen from the side. */
+export const glassShader = {
+  vertexShader: /* glsl */`
+varying vec3 vPlace, vFacing;
+void main() {
+  vPlace = position;
+  vFacing = normal;
+  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+}`,
+  fragmentShader: /* glsl */`
+varying vec3 vPlace, vFacing;
+uniform float uPane;
+${lighting}
+void main() {
+  vec3 facing = normalize(vFacing), view = normalize(vPlace - cameraPosition);
+  int room = roomAt(vPlace, facing);
+  vec3 light = vec3(0.85);
+  if (room > 0) { Air air = airAt(room, vPlace); light = coloured(air, towards(air, reflect(view, facing))); }
+  float edge = pow(1.0 - abs(dot(view, facing)), 4.0);
+  gl_FragColor = vec4(light * vec3(0.86, 0.92, 0.91), mix(0.07, 0.1, uPane) + 0.55 * edge);
+  ${finish}
+}`,
+};
+
+/** A pale sky over level ground, which meet in haze at the height of the eyes. It is the same in every direction. */
+export const backdropShader = {
+  vertexShader: /* glsl */`
+varying vec3 vWay;
+void main() {
+  vWay = position;
+  gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+  gl_Position.z = gl_Position.w;
+}`,
+  fragmentShader: /* glsl */`
+varying vec3 vWay;
+${lighting}
+void main() {
+  vec3 way = normalize(vWay);
+  vec3 haze = vec3(0.97, 0.965, 0.94), color;
+  if (way.y > 0.0) color = mix(haze, vec3(0.42, 0.65, 0.86), 1.0 - exp(-way.y * 2.1));
+  else {
+    // Level ground that gets paler with distance, up to a soft line where it meets the sky.
+    float far = max(0.1, cameraPosition.y - uLevels.x + 0.15) / max(1e-4, -way.y);
+    color = mix(vec3(0.76, 0.74, 0.65), vec3(0.62, 0.59, 0.48), exp(-far / 22.0));
+    color = mix(haze, color, smoothstep(0.0, 0.02, -way.y));
+  }
+  gl_FragColor = vec4(color, 1.0);
+  ${finish}
+}`,
+};
