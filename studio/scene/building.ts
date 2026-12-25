@@ -54,6 +54,9 @@ export interface Piece {
   readonly id: string;
 }
 
+/** Where an item stands, in plan millimetres seen from above and in metres upwards. */
+export interface Stand { readonly box: Box; readonly low: number; readonly high: number; readonly floor: number; readonly hidden: boolean }
+
 /** Clear vertical span of an opening above finished floor. */
 export function openingSpan(kind: Opening["kind"]): { readonly sill: number; readonly head: number } {
   if (kind === "window") return { sill: HEIGHTS_MM.windowSill, head: HEIGHTS_MM.windowHead };
@@ -406,6 +409,36 @@ export class Building {
 
   /** Every item, in the order of the plan. */
   get items(): readonly Shown[] { return [...this.#placed.values()]; }
+
+  /** The space an item takes up, or nothing without such an item. `hidden` tells that it went with a lowered wall. */
+  stand(id: string): Stand | undefined {
+    const placed = this.#placed.get(id);
+    return placed && { box: furnitureBounds(placed.item), low: placed.bounds.min.y, high: placed.bounds.max.y, floor: placed.height / 1000, hidden: !placed.parts[0]?.mesh.layers.isEnabled(0) };
+  }
+
+  /** The triangles drawn for a wall, opening or room, nine numbers each, by the kind of piece. Lowered walls count as they are drawn. */
+  triangles(id: string): ReadonlyMap<Piece["kind"], readonly number[]> {
+    const own = new Map(this.pieces.flatMap((piece, i) => piece.id === id && piece.kind !== "furniture" ? [[i, piece.kind] as const] : []));
+    const found = new Map<Piece["kind"], number[]>();
+    if (own.size) for (const [mesh, owners] of this.#owners) {
+      if (mesh.name === "contact" || mesh.name === "ground") continue;
+      const { index, attributes: { position } } = mesh.geometry;
+      if (!index || !position) continue;
+      owners.forEach((owner, face) => {
+        const kind = own.get(owner);
+        if (kind === undefined) return;
+        const at = [0, 1, 2].flatMap(corner => { const i = index.getX(face * 3 + corner); return [position.getX(i), position.getY(i), position.getZ(i)]; });
+        // What a lowered wall took away is still there as a triangle without height.
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = at as [number, number, number, number, number, number, number, number, number];
+        const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-9) return;
+        const list = found.get(kind);
+        if (list) list.push(...at);
+        else found.set(kind, at);
+      });
+    }
+    return found;
+  }
 
   /** Maps a raycast hit on this building back to the plan entity it belongs to. */
   pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
