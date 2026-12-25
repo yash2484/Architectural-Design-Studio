@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { type BufferGeometry, type Material, Mesh } from "three";
 import { banyanPlan } from "../fixtures/banyan.ts";
 import { willowPlan } from "../fixtures/willow.ts";
@@ -184,4 +186,25 @@ describe("the graphics buffers of the building", () => {
     }
     model.dispose();
   });
+});
+
+test("a building that was replaced leaves memory, although its successors keep most of what it drew", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc") as () => void, model = new BuildingModel(), replaced: WeakRef<object>[] = [];
+  let plan: Plan = banyanPlan;
+  model.update(plan);
+  // Each edit makes other sections anew, so without care every revision would live on in some section.
+  for (const { id } of banyanPlan.openings) {
+    const { offset, width } = plan.openings.find(opening => opening.id === id) as Plan["openings"][number];
+    replaced.push(new WeakRef(built(model)));
+    plan = applyEdit(plan, { type: "resizeOpening", id, offset, width: width - 50 }, plan.revision);
+    model.update(plan);
+  }
+  for (let i = 0; i < 4; i++) {
+    collect();
+    await new Promise(done => setTimeout(done, 20));
+  }
+  const alive = replaced.filter(building => building.deref()).length;
+  assert.ok(replaced.length > 25 && alive <= 3, `${alive} of ${replaced.length} are still in memory`);
+  model.dispose();
 });

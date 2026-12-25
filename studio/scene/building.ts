@@ -114,6 +114,19 @@ const THRESHOLDS: readonly FloorFinish[] = ["boards", "walnut-boards", "stone", 
 /** Something that furniture can hang on. Outside walls name the side they face. */
 interface Backing { readonly box: Box; readonly side: number | undefined }
 
+// Painted parts live on in later revisions. They are made out here, because a function made inside a building keeps all of that building in memory.
+const floorCoat = (owner: number, index: number, outline: readonly Point[]): Coat => (coat, { floors }) => coat.floor(owner, floors[index] as FloorFinish, outline);
+const wallCoat = (owner: number, box: Box, from: number, to: number, faces: readonly (readonly Room[])[], seen: readonly ReturnType<Edges["along"]>[], side: Side | undefined): Coat =>
+  (coat, { walls }) => coat.wall(owner, box, from, to, faces.map((face, i) => cornered(coated(face, walls), seen[i] ?? [])), side);
+const thresholdCoat = (owner: number, cut: Box, base: number, beside: readonly number[]): Coat =>
+  (coat, { floors }) => coat.box(owner, cut, base, 0, { top: THRESHOLDS.find(floor => beside.some(room => floors[room] === floor)) ?? "boards", sides: "plaster" });
+/** `under` holds the rooms that see the lintel from below. */
+const lintelCoat = (owner: number, cut: Box, along: boolean, head: number, top: number, under: readonly Room[], side: Side | undefined): Coat => (coat, { walls }) => {
+  const [x, y, w, d] = cut;
+  for (const { lo, hi, finish } of under.length ? coated(under, walls) : [{ lo: along ? y : x, hi: along ? y + d : x + w, finish: "plaster" as const }])
+    coat.box(owner, along ? [x, lo, w, hi - lo] : [lo, y, hi - lo, d], head, top, { bottom: finish }, side);
+};
+
 /** Draws the floors and wall faces, which are all that a finish of a room changes. */
 type Coat = (solids: Solids, paint: Paint) => void;
 /**
@@ -228,13 +241,13 @@ export class Building {
       const id = face.room?.id ?? `face:${index}`, outline: readonly Point[] = face.outline;
       section(`floor ${index}`, [id, outline], [], ({ own, coats }) => {
         const owner = own("floor", id);
-        coats.push((coat, { floors }) => coat.floor(owner, floors[index] as FloorFinish, outline));
+        coats.push(floorCoat(owner, index, outline));
       });
     });
     /** The wall faces of a box, each with the rooms that look at it. */
     const wall = ({ coats }: Section, owner: number, box: Box, from: number, to: number, faces: readonly (readonly Room[])[], side: Side | undefined) => {
       const seen = UPRIGHTS.map(([horizontal, into]) => edges.along(box, horizontal, into));
-      coats.push((coat, { walls }) => coat.wall(owner, box, from, to, faces.map((face, i) => cornered(coated(face, walls), seen[i] ?? [])), side));
+      coats.push(wallCoat(owner, box, from, to, faces, seen, side));
     };
     /** The recess of a window from one face of its wall to the other. Each side of the glass belongs to the room there. */
     const recess = (cut: Box, along: boolean, end: 0 | -1): readonly Room[] => edges.across(cut, along, end, paneLine(cut, along, edges));
@@ -313,17 +326,13 @@ export class Building {
           foot(made, opening.host, cut, along, [undefined, undefined]);
         } else {
           const owner = own("threshold", opening.id), beside = [-1, 1].flatMap(into => edges.along(cut, along, into as 1 | -1).map(({ edge }) => edge.face));
-          coats.push((coat, { floors }) => coat.box(owner, cut, base, 0, { top: THRESHOLDS.find(floor => beside.some(room => floors[room] === floor)) ?? "boards", sides: "plaster" }));
+          coats.push(thresholdCoat(owner, cut, base, beside));
         }
         const lintel = own("lintel", opening.id);
         solids.box(lintel, cut, span.head, top, { top: "cut" }, side);
         wall(made, lintel, cut, span.head, top, ends, side);
-        const under = opening.kind === "window" ? recess(cut, along, 0) : [];
         // The lining of a door or passage hides what is above it.
-        coats.push((coat, { walls }) => {
-          for (const { lo, hi, finish } of under.length ? coated(under, walls) : [{ lo: along ? y : x, hi: along ? y + d : x + w, finish: "plaster" as const }])
-            coat.box(lintel, along ? [x, lo, w, hi - lo] : [lo, y, hi - lo, d], span.head, top, { bottom: finish }, side);
-        });
+        coats.push(lintelCoat(lintel, cut, along, span.head, top, opening.kind === "window" ? recess(cut, along, 0) : [], side));
         furnishOpening(solids, opening, cut, along, span, edges, jambs, side, part => own(part, opening.id));
       });
     }

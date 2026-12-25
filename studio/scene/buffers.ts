@@ -22,11 +22,6 @@ export class Floats {
     return at;
   }
 
-  many(values: Float32Array) {
-    const at = this.#next(values.length);
-    this.#values.set(values, at);
-  }
-
   one(a: number) {
     // Making room may replace the array, so the place comes first.
     const at = this.#next(1);
