@@ -1,5 +1,17 @@
 # Project progress
 
+## 2026-12-25 — Furnished 3D merged, next features in order
+
+**Merged.** PR 8 is in `main`. Both GitHub checks passed at `178bb17`.
+
+**Independent PASS at `178bb17`, no blocking finding.** A reviewer who wrote none of it compared every kind of furniture at 275 sizes before and after the last fixes. The new tests fail on the old code. The reviewer did not run the browser journeys; the integrator did, and they passed.
+
+**Left from that review.** A hob counter between 700 and 702 mm wide has its hob in the middle in 3D and to the side in the plan. Fix it with the next 3D step.
+
+**Yash decided.** Moving objects in 3D joins the plan together with selecting them. The home gets a gridded ground. The first outside test is rejected, and the outside is designed again from the kind of building. [PROJECT.md](PROJECT.md#order-of-the-next-features) has the proposed order.
+
+**Realism study, outside the project.** First measurements on the i7-1265U with Intel Iris Xe, too few for a gate. The improved live view at 1440 × 900 took 33.4 ms per frame at p95 from above and 68 ms from a low angle, so it needs tuning to stay within 33.4 ms. Blender drew the living room at 720 × 450 with 32 samples in 24 seconds on the processor. A full-size picture was stopped after several minutes, while other work was running.
+
 ## 2026-12-25 — Furnished 3D: look approved, last review findings fixed
 
 **Yash approved the look and the 3D preview speed.** The speed stays over its 50 ms p95 limit, as measured below. This is an exception for this merge, not a PASS. The next step in 3D has to bring it down.
