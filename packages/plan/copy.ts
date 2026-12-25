@@ -1,6 +1,6 @@
 import {doorGeometry,intersectsSwing} from './door.ts';
 import type {analyze} from './engine.ts';
-import {blocksDoors,furnitureBounds,furnitureCollides,furnitureForm,furnitureObstacleBoxes,hangs} from './furniture.ts';
+import {blocksDoors,furnitureBounds,furnitureCollides,furnitureForm,furnitureObstacleBoxes,hangs,liesFlat} from './furniture.ts';
 import {contains} from './geometry.ts';
 import type {Box,Item,Plan} from './model.ts';
 
@@ -9,8 +9,8 @@ const REACH_MM=4000,STEP_MM=50;
 
 /**
  * A copy of an item beside it, in the same room. It takes the nearest place where it overlaps nothing and is out of the
- * way of doors, first to the sides of the item and then in front and behind. What hangs stays on its wall. With no free
- * place it goes right next to the item, where the usual warning tells what it overlaps.
+ * way of doors, first to the sides of the item and then in front and behind. What hangs stays on its wall, and a rug in a
+ * full room lies partly on the original. With no free place it goes right next to the item, where the usual warning tells what it overlaps.
  */
 export function duplicateFurniture(plan:Plan,item:Item,id:string,view:ReturnType<typeof analyze>):Item{
   // An item from an early project is known by its ID, so the copy has to say what it is.
@@ -30,6 +30,10 @@ export function duplicateFurniture(plan:Plan,item:Item,id:string,view:ReturnType
   for(let gap=0;gap<=REACH_MM;gap+=STEP_MM)for(const side of sides){
     const placed=at(side,gap),box=furnitureBounds(placed);
     if(inside(box)&&!furnitureCollides(plan,placed,obstacles)&&!doors.some(door=>intersectsSwing(door,box)))return placed;
+  }
+  // A rug may lie on another one, so it goes as far as the room lets it.
+  if(liesFlat(copy))for(let gap=-STEP_MM;gap>-Math.max(w,h);gap-=STEP_MM){
+    for(const side of sides)if(-gap<(side[0]?w:h)&&inside(furnitureBounds(at(side,gap))))return at(side,gap);
   }
   return at(sides.find(side=>inside(furnitureBounds(at(side,0))))??sides[0] as readonly [number,number],0);
 }
