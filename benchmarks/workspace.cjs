@@ -2,11 +2,12 @@
 // An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d or switches3d. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const {availableParallelism}=require('node:os');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
 async function run(browser,width,height,editing){
   const context=await browser.newContext({viewport:{width,height}});
   const p=await context.newPage(),errors=[];
-  // Up to five browsers draw in software at once on GitHub, so the first 3D view can take more than 5 seconds there.
+  // Several browsers draw in software at once on GitHub, so the first 3D view can take more than 5 seconds there.
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.text().includes('INVALID_'))errors.push(m.text());});
@@ -196,7 +197,7 @@ async function starts(browser,width,height){
     assert.deepEqual(errors,[]);console.log(width,'starts passed',browser.version());
   }finally{await context.close();}
 }
-// Each part has its own browser, so the parts can run at the same time. Name one to run it alone.
+// Each part has its own browser, so parts can run at the same time. Name one to run it alone.
 const sized=(width,height)=>async browser=>{
   await run(browser,width,height,true);
   await run(browser,width,height,false);
@@ -211,7 +212,11 @@ const parts={
 };
 const part=process.argv[3];
 assert.ok(!part||Object.hasOwn(parts,part),`unknown part ${part}`);
-void Promise.all((part?[parts[part]]:Object.values(parts)).map(async work=>{
-  const browser=await chromium.launch({executablePath:chromium.executablePath()});
-  try{await work(browser);}finally{await browser.close();}
+// Drawing in software keeps more than one core busy. With too many browsers at once each of them is so slow that waiting runs out.
+const waiting=part?[parts[part]]:Object.values(parts),together=Math.max(2,Math.floor(availableParallelism()*3/4));
+void Promise.all(Array.from({length:together},async()=>{
+  for(let work=waiting.shift();work;work=waiting.shift()){
+    const browser=await chromium.launch({executablePath:chromium.executablePath()});
+    try{await work(browser);}finally{await browser.close();}
+  }
 }));

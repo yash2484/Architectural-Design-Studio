@@ -59,7 +59,9 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
   const still=()=>p.evaluate(async()=>{for(let last=-1;last!==window.draws;){last=window.draws;await new Promise(done=>setTimeout(done,150));}});
   const source={willow:willowPlan,banyan:banyanPlan}[home];
   let turned=0,box;
-  const show3d=async()=>{await click('model');await canvas.waitFor();await still();box=await canvas.boundingBox();};
+  /** Plan stays on screen until 3D is ready, which takes a moment on a slow machine. A click before that would land in Plan. */
+  const to3dView=async()=>{await click('model');await canvas.waitFor();};
+  const show3d=async()=>{await to3dView();await still();box=await canvas.boundingBox();};
   const to3d=(x,y,high=0)=>viewOf(source,box,turned)(x,y,high);
   const toPlan=(x,y)=>flat.at('drawing').evaluate((svg,[px,py])=>{const q=new DOMPoint(px,py).matrixTransform(svg.getScreenCTM());return [q.x,q.y];},[x,y]);
   const fit=async()=>{await click('fit');turned=0;await still();};
@@ -92,7 +94,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
     await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa);assert.ok(await at('itemWidth').isVisible());
     assert.match(await hint(),/^Drag the selected furniture to move it/);assert.equal(await at('error').innerText(),'');
     await p.mouse.move(...to3d(sx,sy,SEAT));await p.mouse.move(...to3d(sx+40,sy,SEAT));await still();assert.equal(await cursor(),'move');
-    await click('plan');assert.equal(await p.locator('#drawing .selected').first().getAttribute('data-id'),sofa,'both views share the selection');await click('model');
+    await click('plan');assert.equal(await p.locator('#drawing .selected').first().getAttribute('data-id'),sofa,'both views share the selection');await to3dView();
     await p.mouse.click(box.x+6,box.y+box.height-6);assert.equal(await chosen(),'','a click beside the home clears the selection');
     await p.mouse.click(...to3d(sx,sy,SEAT));await press('Escape');assert.equal(await chosen(),'','Escape clears the selection');
     if(home==='willow'){
@@ -179,7 +181,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       // A switch of view in the middle leaves the preview open in Plan, and further movement does nothing.
       await lift();await p.evaluate(()=>document.querySelector('#plan').click());
       const left=await p.locator(`#drawing [data-id="${sofa}"]`).getAttribute('transform');await p.mouse.move(...to3d(sx,sy,SEAT));await p.mouse.up();
-      assert.ok(await opened());assert.equal(await p.locator(`#drawing [data-id="${sofa}"]`).getAttribute('transform'),left);await click('cancel');await click('model');await still();
+      assert.ok(await opened());assert.equal(await p.locator(`#drawing [data-id="${sofa}"]`).getAttribute('transform'),left);await click('cancel');await to3dView();await still();
       // The snap can be released, and one more click elsewhere waits for the preview.
       await select(sofa);await p.keyboard.down('Alt');await drag(to3d(sx,sy,SEAT),to3d(sx-333,sy-222,SEAT));await p.mouse.up();await p.keyboard.up('Alt');
       await p.mouse.click(box.x+6,box.y+box.height-6);assert.match(await hint(),/Apply or cancel/);assert.equal(await chosen(),sofa);
@@ -205,7 +207,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       const [px,py]=to3d(sx,sy,0);await p.mouse.click(px-65,py);assert.equal(await chosen(),'','a click with Pan selects nothing');
       await click('Select');assert.ok(await canvas.isVisible());await p.mouse.click(px-65,py);assert.equal(await chosen(),sofa,'the sofa moved with the pointer');
       assert.deepEqual(await plan(),before);
-      await click('Pan');await click('plan');assert.match(await hint(),/^Drag to pan/,'Plan tells what Pan does');await click('Select');await click('model');await still();
+      await click('Pan');await click('plan');assert.match(await hint(),/^Drag to pan/,'Plan tells what Pan does');await click('Select');await to3dView();await still();
       await select('');await fit();
 
       // Another alternative with the same outline keeps the camera.
@@ -227,7 +229,8 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
         await p.mouse.click(...to3d(sx,sy,SEAT));await p.mouse.down();await p.mouse.move(...to3d(sx-500,sy-200,SEAT));assert.ok(await opened());await p.mouse.up();await press('Escape');
         await select(source.openings[0].id);await push('plan');await push('model');await canvas.waitFor();
       };
-      await cycle();await still();const start=await live();
+      // The outline under the pointer gets its buffers when it is first drawn, which a slow machine may skip in the first round.
+      await cycle();await p.mouse.move(...to3d(sx,sy,SEAT));await still();await cycle();await still();const start=await live();
       for(let i=0;i<20;i++)await cycle();
       await still();assert.equal(await live(),start);
       const rest=await p.evaluate(()=>window.draws);await p.waitForTimeout(500);assert.equal(await p.evaluate(()=>window.draws),rest,'nothing draws at rest');
@@ -241,7 +244,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       await loss.evaluate(ext=>ext.loseContext());await p.locator('[data-scene-state="lost"]').waitFor({state:'attached'});await p.mouse.up();
       assert.ok(await at('drawing').isVisible());assert.ok(await opened(),'the preview is still there');await click('cancel');
       await loss.evaluate(ext=>ext.restoreContext());await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
-      await click('model');await bare();assert.ok(marked.equals(await canvas.screenshot()),'the picture came back with its selection');
+      await to3dView();await bare();assert.ok(marked.equals(await canvas.screenshot()),'the picture came back with its selection');
       await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa);
     }
     assert.deepEqual(errors,[]);console.log(width,home,...chapters,'in 3D passed',browser.version());
