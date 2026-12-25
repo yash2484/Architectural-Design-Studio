@@ -85,11 +85,18 @@ export const furnitureHitsWall=(item:Item,wallBoxes:readonly Box[])=>{
   return !liesFlat(item)&&wallBoxes.some(other=>overlap(box,other));
 };
 
+/** What each item is in the way of, by the items it was compared with. They never change in place, so a moving wall has nothing to compare again. */
+const CLASHES=new WeakMap<Plan['items'],Map<Item,readonly Item[]>>();
 /** The other items that this one is in the way of. */
-export function furnitureClashes(plan:Plan,item:Item):Item[]{
+export function furnitureClashes({items}:Pick<Plan,'items'>,item:Item):readonly Item[]{
+  const known=CLASHES.get(items)??new Map<Item,readonly Item[]>(),found=known.get(item)??clashesAmong(items,item);
+  CLASHES.set(items,known.set(item,found));
+  return found;
+}
+function clashesAmong(items:Plan['items'],item:Item):Item[]{
   const own=fit(item),box=furnitureBounds(item),[low,high]=furnitureHeights(item);
   if(own.flat)return [];
-  return plan.items.filter(other=>{
+  return items.filter(other=>{
     if(other.id===item.id||!overlap(box,furnitureBounds(other)))return false;
     const its=fit(other),[itsLow,itsHigh]=furnitureHeights(other);
     return low<itsHigh&&itsLow<high&&!(its.flat||own.tucks&&its.room||own.room&&its.tucks);

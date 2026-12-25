@@ -451,6 +451,16 @@ export function applyProposal(plan:Plan, edits:readonly Edit[], expectedRevision
   return previewProposal(plan, edits, expectedRevision).plan;
 }
 
+/** A drag previews many edits of one saved plan, which never changes in place, so that plan is analyzed once. */
+const PRIOR=new WeakMap<Plan,{analysis:ReturnType<typeof analyzePlan>;edges:TopologySegment[]}>();
+function analyzePrior(plan:Plan) {
+  const known=PRIOR.get(plan);
+  if (known) return known;
+  const edges:TopologySegment[]=[], prior={analysis:analyzePlan(plan,edges),edges};
+  PRIOR.set(plan,prior);
+  return prior;
+}
+
 /** Return both products of validation so a live preview need not re-run the face walk. */
 export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevision:number) {
   if (expectedRevision !== plan.revision) throw new Error("Stale revision");
@@ -475,8 +485,7 @@ export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevisi
   const updated=analyzePlan(next,checkContinuity ? newEdges : undefined), after=updated.view;
   let priorView:ReturnType<typeof analyze>|undefined;
   if (checkContinuity) {
-    const oldEdges:TopologySegment[]=[];
-    const previous=analyzePlan(plan,oldEdges);
+    const {analysis:previous,edges:oldEdges}=analyzePrior(plan);
     priorView=previous.view;
     const oldRuns=boundaries(oldEdges), newRuns=boundaries(newEdges);
     const shift=translation(oldRuns,newRuns);

@@ -128,7 +128,7 @@ function paint(){
 /** Another alternative keeps the camera when its outline is about the same, so that the two can be compared. */
 function showScene(){
   const {walls}=current(),outline=walls.length?extent(walls):undefined;
-  scene?.update(current());
+  scene?.update(current(),pending?.view??base);
   if(sceneBranch!==doc.active?!framed||!outline||!sameOutline(framed,outline):!framed&&outline){scene?.fit();framed=outline;}
   sceneBranch=doc.active;
   markScene();

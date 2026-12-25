@@ -15,7 +15,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Plan } from "../../packages/plan/model.ts";
 import { type Step, screenStep } from "./aim.ts";
-import { BuildingModel, HEIGHTS_MM } from "./building.ts";
+import { BuildingModel, HEIGHTS_MM, type View } from "./building.ts";
 import { Cutaway } from "./cutaway.ts";
 import { skyLight } from "./daylight.ts";
 import { BACKGROUND, GROUND_LINE } from "./finishes.ts";
@@ -28,8 +28,8 @@ export { HEIGHTS_MM } from "./building.ts";
 export type { SceneApp, Target } from "./hands.ts";
 
 export interface SceneHandle {
-  /** Replaces the meshes with another revision. The camera keeps its pose. Throws on an invalid plan. */
-  update(plan: Plan): void;
+  /** Replaces the meshes with another revision. The camera keeps its pose. Throws on an invalid plan. `view` is what the engine made of the plan, if that is known already. */
+  update(plan: Plan, view?: View): void;
   /** Releases the GPU context and removes the canvas. Later calls do nothing. */
   dispose(): void;
   /** Frames the whole level from the default oblique viewpoint, so that it stays in the picture at every turn. */
@@ -151,7 +151,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   scene.background = BACKGROUND;
   const ground = new Ground(GROUND_LINE);
   const marks = new Marks();
-  scene.add(model.root, ...model.furnishings.meshes, ground.mesh, marks.group);
+  scene.add(model.root, ...model.furnishings.meshes, model.shell.group, ground.mesh, marks.group);
 
   const sun = new DirectionalLight(0xfffaf3, 1.35);
   sun.castShadow = true;
@@ -343,9 +343,9 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   fit();
 
   return {
-    update(next: Plan) {
+    update(next: Plan, view?: View) {
       if (disposed) return;
-      if (!model.update(next)) return;
+      if (!model.update(next, view)) return;
       marks.refresh(model.building);
       stage();
       requestRender();

@@ -21,6 +21,9 @@ interface Run { lo: number; hi: number; readonly side: Side | undefined }
 /** A span of one long side of a wall box that a room looks at. */
 export interface Exposure { readonly lo: number; readonly hi: number; readonly edge: Edge }
 
+/** Whether two boxes share at least a point. */
+const meet = (a: Box, b: Box) => a[0] <= b[0] + b[2] && a[0] + a[2] >= b[0] && a[1] <= b[1] + b[3] && a[1] + a[3] >= b[1];
+
 /** Looks up which rooms and which other walls touch a wall, from the outlines and wall boxes the engine derives. */
 export class Edges {
   readonly #lines = new Map<string, Edge[]>();
@@ -32,8 +35,14 @@ export class Edges {
   readonly #level = new Set<Box>();
   /** The outside of each stretch of wall, by the pieces that make up the wall. */
   readonly #runs = new Map<Box, readonly Run[]>();
+  /** The same by line, with the pieces it was found for. */
+  readonly #lined = new Map<string, { readonly boxes: string; readonly runs: readonly Run[] }>();
+  /** Where every piece of wall and every edge of a room lies, by all that lookups can tell about it. */
+  readonly #places = new Map<string, Box>();
+  /** The places that are new since the previous revision, or gone. Everything is without one. */
+  readonly #changed: readonly Box[] | undefined;
 
-  constructor(plan: Pick<Plan, "walls" | "openings">, { faces, solids, cuts }: Pick<ReturnType<typeof analyze>, "faces" | "solids" | "cuts">) {
+  constructor(plan: Pick<Plan, "walls" | "openings">, { faces, solids, cuts }: Pick<ReturnType<typeof analyze>, "faces" | "solids" | "cuts">, previous?: Edges) {
     const pieces = new Map<string, Box[]>(plan.walls.map(({ id }) => [id, [...solids.get(id) ?? []]]));
     for (const { id, host } of plan.openings) pieces.get(host)?.push(cuts.get(id) as Box);
     this.#walls = [...pieces.values()].flat();
@@ -54,24 +63,38 @@ export class Edges {
         const start = turn(at(i - 1), p, q), end = turn(p, q, at(i + 2)), forward = dx + dy > 0;
         const key = `${horizontal} ${horizontal ? p.y : p.x}`, line = this.#lines.get(key) ?? [];
         this.#lines.set(key, line);
-        line.push({
-          face, into: (horizontal ? dx : -dy) as 1 | -1, corners: forward ? [start, end] : [end, start],
-          lo: horizontal ? Math.min(p.x, q.x) : Math.min(p.y, q.y), hi: horizontal ? Math.max(p.x, q.x) : Math.max(p.y, q.y),
-        });
+        const into = (horizontal ? dx : -dy) as 1 | -1, corners = forward ? [start, end] as const : [end, start] as const;
+        const lo = horizontal ? Math.min(p.x, q.x) : Math.min(p.y, q.y), hi = horizontal ? Math.max(p.x, q.x) : Math.max(p.y, q.y);
+        line.push({ face, into, corners, lo, hi });
+        this.#places.set(`${key} ${face} ${into} ${lo} ${hi} ${corners[0]} ${corners[1]}`, horizontal ? [lo, p.y, hi - lo, 0] : [p.x, lo, 0, hi - lo]);
       }
     });
+    // An outline can start at another corner after a change far away, which must not matter here.
+    for (const line of this.#lines.values()) line.sort((a, b) => a.lo - b.lo || a.face - b.face);
     // Walls on one axis that touch form a single run, whatever their thickness.
     const runs = new Map<string, Box[]>();
     for (const wall of plan.walls) {
       const { horizontal, at } = axis(wall), key = `${horizontal} ${at}`;
-      if (horizontal) for (const box of pieces.get(wall.id) as Box[]) this.#level.add(box);
+      for (const box of pieces.get(wall.id) as Box[]) {
+        if (horizontal) this.#level.add(box);
+        this.#places.set(`${horizontal} ${box.join()}`, box);
+      }
       runs.set(key, [...runs.get(key) ?? [], ...pieces.get(wall.id) as Box[]]);
     }
+    if (previous) this.#changed = [...[...this.#places].filter(([key]) => !previous.#places.has(key)), ...[...previous.#places].filter(([key]) => !this.#places.has(key))].map(([, box]) => box);
     for (const [key, boxes] of runs) {
-      const stretches = this.#sides(boxes, key.startsWith("true"));
+      const all = boxes.join(" "), before = previous ? previous.#lined.get(key) : undefined;
+      const stretches = before?.boxes === all && this.unchanged(boxes) ? before.runs : this.#sides(boxes, key.startsWith("true"));
+      this.#lined.set(key, { boxes: all, runs: stretches });
       for (const box of boxes) this.#runs.set(box, stretches);
     }
   }
+
+  /**
+   * Whether every wall and room that touches one of these boxes is as it was in the previous revision, so that `along`,
+   * `seen`, `across` and `between` answer the same there. `outside` also depends on the rest of the run.
+   */
+  unchanged(boxes: readonly Box[]): boolean { return this.#changed !== undefined && !this.#changed.some(place => boxes.some(box => meet(box, place))); }
 
   /** What the rooms see of a wall box on the side `into` points to. */
   along([x, y, w, d]: Box, horizontal: boolean, into: 1 | -1): Exposure[] {
