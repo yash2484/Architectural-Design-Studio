@@ -10,16 +10,21 @@
 
 **Banyan Apartment.** Five bedrooms, 18 rooms, 103 items, 243.6 m² net. New plan offers a blank plan, Willow House or Banyan Apartment and always adds an alternative.
 
-**Speed against the limits, by the authors.** i7-1265U, Intel Iris Xe, 1440 × 900, mains power, p95 per run.
+**Independent review at `176ceae`: FAIL, one blocking finding.** Changing a wall in 3D on Banyan was over 50 ms p95 in 18 of 27 runs, with run p95 between 47 and 81 ms. The author had measured Willow and a generated plan, never Banyan itself. The same review passed editing in 3D, data safety, Banyan as a plan, ground and light, resources and code. 232 drags in 3D saved the same plan as in Plan, and about 1,100 random gestures moved nothing by accident.
 
-| Measure | Result | Limit |
-| --- | --- | --- |
-| Wall preview in 3D, Willow, 4 runs of the final code | 33.4 to 34.6 ms | 50 ms, PASS |
-| The same with 90 items on three times the area, 3 runs | 38.8 to 42.9 ms | 50 ms, PASS |
-| Furniture drag in 3D, Willow and Banyan, 300 samples each | 33.4 and 40.1 ms | 50 ms, PASS |
-| Orbit from above, from a low angle and zoomed in | at most 17.0 ms | 33.4 ms, PASS |
+**Fixed after the review.** Rooms, walls and openings that an edit does not touch are kept, graphics buffers are reused, and the hidden plan is drawn only when it is shown. The author's 42 picture comparisons between a live edit and a fresh page differ in 0 pixels. The smaller findings are fixed too: the hint after Pan, a right click that ended a drag, and two gaps in the unit tests.
 
-One earlier wall run measured 48.1 ms in a slow minute of the laptop, so the margin is small. This ends the speed exception of the last merge.
+**Speed after the fix.** i7-1265U, Intel Iris Xe, 1440 × 900, mains power, visible Chromium, about 120 changes per run, p95 per run. Repeated by the integrator with the reviewer's script, old and new build taking turns.
+
+| Measure | `176ceae` | Now | Limit |
+| --- | --- | --- | --- |
+| Wall `hall-east` in Banyan | 50.1 and 56.2 ms | 37.0 to 41.3 ms, 5 runs | 50 ms, PASS |
+| Wall `facade-east` in Banyan | 52.1 and 57.6 ms | 38.8 and 38.9 ms | 50 ms, PASS |
+| Wall `living-dining` in Banyan | not repeated | 35.6 ms, 2 runs | 50 ms, PASS |
+| Partition in Willow | not repeated | 28.0 ms, 1 run | 50 ms, PASS |
+| Furniture drag in Banyan | not repeated | 35.9 ms, 1 run | 50 ms, PASS |
+
+The author measured all five walls of the review in 25 runs, with 43.4 ms as the worst run p95, also after 30 seconds of constant load. Orbit stays at most 16.8 ms. The 76 to 81 ms that the reviewer saw after long use did not come back with either build.
 
 **Local PASS.** Lint, types, build, unit tests, timing tests and all browser journeys. The journeys compare each action in 3D with the same action in Plan on both homes.
 
