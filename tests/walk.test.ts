@@ -303,6 +303,23 @@ test("a walk starts in the selected room, beside the selected object, or else in
   }
 });
 
+test("a walk through a small home that someone draws starts in its room, whichever wall has the way in", () => {
+  const bare = pair(), outside: string[] = [];
+  let homes = 0;
+  for (const w of [2000, 3000, 4000, 4500, 6000]) for (const h of [2000, 3000, 4500, 5000]) for (const side of ["north", "south", "west", "east"]) {
+    const walls = [wall("north", 0, 0, w, 0), wall("south", 0, h, w, h), wall("west", 0, 0, 0, h), wall("east", w, 0, w, h)], middle = (side === "north" || side === "south" ? w : h) / 2;
+    const ways: Opening[] = [{ id: "way", kind: "passage", host: side, offset: middle - 450, width: 900 }];
+    for (const swing of ["negative", "positive"] as const) for (const hinge of ["min", "max"] as const) for (const offset of [middle - 450, middle]) if (offset + 900 < 2 * middle - 100) ways.push({ id: "way", kind: "door", host: side, offset, width: 900, swing, hinge });
+    for (const way of ways) {
+      const floor = prepare({ ...bare, walls, openings: [way], rooms: [], items: [] }), { at } = floor.start("") ?? assert.fail(), spot = floor.spot("face:0") ?? assert.fail();
+      homes++;
+      if (floor.room(at) !== "face:0" || floor.room(spot.at) !== "face:0") outside.push(`${w} x ${h}, ${way.kind} ${side} at ${way.offset} ${way.swing} ${way.hinge}: ${at.x}, ${at.y}`);
+    }
+  }
+  assert.ok(homes > 500, `${homes}`);
+  assert.deepEqual(outside.slice(0, 5), [], `${outside.length} of ${homes} homes start outside`);
+});
+
 test("without a way outside a walk starts in the largest room, and a selected room that is full gives way", () => {
   const plan = pair();
   const uneven = prepare({ ...plan, walls: [...plan.walls.slice(0, 4), wall("middle", 3000, 0, 3000, 4000)] });

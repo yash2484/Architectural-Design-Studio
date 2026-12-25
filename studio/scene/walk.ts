@@ -48,7 +48,7 @@ const LONGEST_S = 0.5;
 const IN_FRONT = 250;
 const LABEL = "The home at eye level. W A S D or the arrow keys walk, Q and E turn, Escape leaves. Drag to look around, click the floor to walk there. Choose a room from the list to stand in it at once.";
 
-interface Press { readonly pointer: number; readonly slop: number; readonly startX: number; readonly startY: number; x: number; y: number; moved: boolean }
+interface Press { readonly pointer: number; readonly slop: number; readonly startX: number; readonly startY: number; x: number; y: number; moved: boolean; joined: boolean }
 
 /** A walk through the home at eye level. It moves the camera and nothing else, and gives it back as it was. */
 export class Walk {
@@ -294,18 +294,18 @@ export class Walk {
   readonly #pressed = (event: PointerEvent) => {
     this.#canvas.classList.remove("keyed");
     if (this.#press) {
-      // A second finger never looks or walks, and with it the first one no longer means a tap.
-      this.#press.moved = true;
+      // Two fingers never look or walk, also not when one of them stays.
+      this.#press.joined = true;
       return;
     }
     if (event.button !== 0) return;
     const { pointerId: pointer, clientX: x, clientY: y } = event;
-    this.#press = { pointer, slop: event.pointerType === "touch" ? TOUCH_SLOP_PX : SLOP_PX, startX: x, startY: y, x, y, moved: false };
+    this.#press = { pointer, slop: event.pointerType === "touch" ? TOUCH_SLOP_PX : SLOP_PX, startX: x, startY: y, x, y, moved: false, joined: false };
     this.#canvas.setPointerCapture(pointer);
   };
   readonly #moved = (event: PointerEvent) => {
     const press = this.#press, { clientX: x, clientY: y } = event;
-    if (event.pointerId !== press?.pointer) return;
+    if (event.pointerId !== press?.pointer || press.joined) return;
     if (!press.moved && Math.hypot(x - press.startX, y - press.startY) <= press.slop) return;
     press.moved = true;
     this.#steers = false;
@@ -322,7 +322,7 @@ export class Walk {
     const press = this.#press;
     if (event.pointerId !== press?.pointer) return;
     this.#lost();
-    if (!press.moved && event.button === 0) this.#click(event);
+    if (!press.moved && !press.joined && event.button === 0) this.#click(event);
   };
   readonly #lost = (event?: Event) => {
     if (event && (event as PointerEvent).pointerId !== this.#press?.pointer) return;

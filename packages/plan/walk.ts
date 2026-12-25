@@ -330,7 +330,8 @@ export function walkable(plan: Plan, view: View): Walkable {
       const area = areas[j * wide + i] as number, w = (xs[i + 1] as number) - (xs[i] as number), h = (ys[j + 1] as number) - (ys[j] as number), at = { x: (xs[i] as number) + w / 2, y: (ys[j] as number) + h / 2 };
       if (!area || !inside(at)) continue;
       sizes.set(area, (sizes.get(area) ?? 0) + w * h);
-      found.push({ area, at, corners: [at, ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a = 0, b = 0]) => ({ x: at.x + a * (w / 2 - 1), y: at.y + b * (h / 2 - 1) }))] });
+      // A cell can reach through a doorway, so its corners may lie in another room or outside.
+      found.push({ area, at, corners: [at, ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a = 0, b = 0]) => ({ x: at.x + a * (w / 2 - 1), y: at.y + b * (h / 2 - 1) })).filter(inside)] });
     }
     const main = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0], close = blocks.filter(b => b[0] < right && b[2] > left && b[1] < bottom && b[3] > top);
     const room = ({ x, y }: Point) => close.reduce((least, b) => Math.min(least, Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]))), Infinity);
