@@ -1,5 +1,5 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d or switches3d. Without it, every part runs.
+// An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
@@ -209,6 +209,7 @@ const parts={
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
   willow3d:edited('willow'),banyan3d:edited('banyan'),switches3d:browser=>require('./scene.cjs')(browser,url,1280,800,'willow',['resources']),
+  walk:browser=>require('./walk.cjs')(browser,url,['moving','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady']),
 };
 const part=process.argv[3];
 assert.ok(!part||Object.hasOwn(parts,part),`unknown part ${part}`);

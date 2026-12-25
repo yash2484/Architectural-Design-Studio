@@ -11,6 +11,7 @@ The first view shows a furnished plan at a scale that leaves room for measuremen
 - A notice about saving, opening or 3D sits above Properties in clay on `#fff1e9`, with its recovery buttons. It never covers or resizes the drawing. It stays until its own problem is settled, while an error about the current selection clears with the selection.
 - The furniture panel takes the place of Properties. Its list scrolls while the selected element stays docked below with its fields and warnings. Pictures are the plan symbols, scaled so that a stool looks smaller than a sofa and still reads. The size in millimetres stands under every name.
 - Finishes sit below Apply, because a click on a swatch saves at once and Apply belongs to the fields. A swatch always has its name beside it. A tick, a blue ring and heavier type mark the chosen one. Floors and symbols take a paler tone of the material in 3D, so that labels and lines stay readable. A selected room keeps the pattern of a floor someone chose, under a light blue tint and an outline.
+- During a walk a white bar at the top of the picture holds the list of rooms, the way to leave and one line about the controls. Properties fades and rests, because nothing can be edited until the walk ends. The status line names the room. In a narrow window, which has no status line, the bar also says when no way leads somewhere.
 
 ## Review boundary
 
