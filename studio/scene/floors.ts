@@ -1,12 +1,12 @@
 import { type BufferGeometry, Color } from "three";
 import type { Box, Point } from "../../packages/plan/model.ts";
-import { Floats, trianglesOf } from "./buffers.ts";
+import { Floats, trianglesOf, Wholes } from "./buffers.ts";
 
 /** Height of the shading above the floor. Models start 1.25 mm up. */
 const LIFT = 0.6;
 const SHADE = new Color(0x3a322a);
 /** Polygons that were drawn before, to draw them again as they were. Indices count from their first vertex. */
-export interface Drawing { readonly positions: Float32Array; readonly shades: Float32Array; readonly indices: readonly number[] }
+export interface Drawing { readonly positions: Float32Array; readonly shades: Float32Array; readonly indices: Uint32Array }
 type Corner = readonly [x: number, y: number, shade: number];
 
 /** An orthogonal outline as rectangles, cut at every corner. */
@@ -82,8 +82,8 @@ class Shading {
   height: number;
   readonly #positions = new Floats();
   readonly #shades = new Floats();
-  readonly #indices: number[] = [];
-  readonly owners: number[] = [];
+  readonly #indices = new Wholes();
+  readonly #owners = new Wholes();
 
   constructor(heightMm: number) { this.height = heightMm / 1000; }
 
@@ -92,10 +92,12 @@ class Shading {
     const next = new Shading(this.height * 1000);
     next.#positions.many(this.#positions.values);
     next.#shades.many(this.#shades.values);
-    for (const index of this.#indices) next.#indices.push(index);
-    for (const owner of this.owners) next.owners.push(owner);
+    next.#indices.many(this.#indices.values, 0);
+    next.#owners.many(this.owners, 0);
     return next;
   }
+
+  get owners(): Uint32Array { return this.#owners.values; }
 
   #vertex([x, y, shade]: Corner) {
     this.#positions.three(x / 1000, this.height, y / 1000);
@@ -107,8 +109,8 @@ class Shading {
     const base = this.#shades.length;
     for (const corner of corners) this.#vertex(corner);
     for (let i = 2; i < corners.length; i++) {
-      this.#indices.push(base, base + i, base + i - 1);
-      this.owners.push(owner);
+      this.#indices.three(base, base + i, base + i - 1);
+      this.#owners.same(owner, 1);
     }
   }
 
@@ -121,8 +123,9 @@ class Shading {
       (!outline && x - reach >= left && y - reach >= top && x + w + reach <= left + width && y + d + reach <= top + depth)) {
       for (const corner of corners) this.#vertex(corner);
       for (const [i, j, k, l] of FACETS) {
-        this.#indices.push(base + i, base + k, base + j, base + i, base + l, base + k);
-        this.owners.push(owner, owner);
+        this.#indices.three(base + i, base + k, base + j);
+        this.#indices.three(base + i, base + l, base + k);
+        this.#owners.same(owner, 2);
       }
       return;
     }
@@ -141,15 +144,15 @@ class Shading {
 
   /** A copy of everything drawn since `end` was read. */
   since([vertices, indices]: readonly [number, number]): Drawing {
-    return { positions: this.#positions.values.slice(vertices * 3), shades: this.#shades.values.slice(vertices), indices: this.#indices.slice(indices).map(index => index - vertices) };
+    return { positions: this.#positions.values.slice(vertices * 3), shades: this.#shades.values.slice(vertices), indices: this.#indices.values.slice(indices).map(index => index - vertices) };
   }
 
   repeat(owner: number, { positions, shades, indices }: Drawing) {
     const base = this.#shades.length;
     this.#positions.many(positions);
     this.#shades.many(shades);
-    for (let i = 0; i < indices.length; i++) this.#indices.push((indices[i] as number) + base);
-    for (let i = 0; i < indices.length; i += 3) this.owners.push(owner);
+    this.#indices.many(indices, base);
+    this.#owners.same(owner, indices.length / 3);
   }
 
   /** A shade is the opacity of `colour`, or how far an opaque `colour` is darkened. */
@@ -163,7 +166,7 @@ class Shading {
       colors[to + 2] = b * left;
       colors[to + 3] = opaque ? 1 : shade;
     }
-    return trianglesOf(this.#positions.values, this.#indices, { color: [colors, 4] });
+    return trianglesOf(this.#positions.values, this.#indices.values, { color: [colors, 4] });
   }
 }
 
@@ -187,7 +190,7 @@ export class ContactShade {
   }
 
   /** Floor of each triangle. */
-  get owners(): readonly number[] { return this.#shading.owners; }
+  get owners(): Uint32Array { return this.#shading.owners; }
 
   /**
    * Shades a box and fades out over `reach` around it. `drawn` keeps the result by the floor within that reach, for

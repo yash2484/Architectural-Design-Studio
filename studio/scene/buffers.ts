@@ -47,8 +47,49 @@ export class Floats {
   }
 }
 
+/** The same for whole numbers that name vertices or pieces. */
+export class Wholes {
+  #values: Uint32Array;
+  length = 0;
+
+  constructor(room = 192) { this.#values = new Uint32Array(room); }
+
+  /** Everything added so far. Read it before the next addition, which may move the numbers. */
+  get values(): Uint32Array { return this.#values.subarray(0, this.length); }
+
+  #next(count: number): number {
+    const at = this.length;
+    this.length += count;
+    if (this.length > this.#values.length) {
+      const grown = new Uint32Array(Math.max(this.#values.length * 2, this.length));
+      grown.set(this.#values);
+      this.#values = grown;
+    }
+    return at;
+  }
+
+  /** Adds `count` times the same number. */
+  same(value: number, count: number) {
+    const at = this.#next(count);
+    this.#values.fill(value, at, at + count);
+  }
+
+  /** Adds numbers that count from `first`. */
+  many(values: Uint32Array, first: number) {
+    const at = this.#next(values.length), all = this.#values;
+    for (let i = 0; i < values.length; i++) all[at + i] = (values[i] as number) + first;
+  }
+
+  three(a: number, b: number, c: number) {
+    const at = this.#next(3);
+    this.#values[at] = a;
+    this.#values[at + 1] = b;
+    this.#values[at + 2] = c;
+  }
+}
+
 /** The bounds and index of a geometry. `positions` are the vertices it draws, which start at `base` in its attributes. */
-function finished(geometry: BufferGeometry, positions: Float32Array, indices: readonly number[], base = 0): BufferGeometry {
+function finished(geometry: BufferGeometry, positions: Float32Array, indices: Uint32Array, base = 0): BufferGeometry {
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let axis = 0; axis < 3; axis++) {
     let least = Infinity, most = -Infinity;
@@ -69,14 +110,14 @@ function finished(geometry: BufferGeometry, positions: Float32Array, indices: re
 }
 
 /** A geometry with its bounds set. It takes over the arrays, so they must not change afterwards. */
-export function trianglesOf(positions: Float32Array, indices: readonly number[], attributes: Readonly<Record<string, readonly [values: Float32Array, size: number]>>): BufferGeometry {
+export function trianglesOf(positions: Float32Array, indices: Uint32Array, attributes: Readonly<Record<string, readonly [values: Float32Array, size: number]>>): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(positions, 3));
   for (const [name, [values, size]] of Object.entries(attributes)) geometry.setAttribute(name, new BufferAttribute(values, size));
   return finished(geometry, positions, indices);
 }
 
-interface Shared { readonly positions: Float32Array; readonly normals: Float32Array; readonly uvs: Float32Array; readonly indices: readonly number[] }
+interface Shared { readonly positions: Float32Array; readonly normals: Float32Array; readonly uvs: Float32Array; readonly indices: Uint32Array }
 /**
  * One geometry per part, all on the same vertex buffers. Uploading a buffer costs about as much whether it is long or
  * short, so a home with many finishes updates as fast as a white one. The geometries have to be disposed together.

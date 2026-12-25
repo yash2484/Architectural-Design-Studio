@@ -151,7 +151,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   scene.background = BACKGROUND;
   const ground = new Ground(GROUND_LINE);
   const marks = new Marks();
-  scene.add(model.root, ...model.furnishings.meshes, ground.mesh, marks.group);
+  scene.add(model.root, ...model.furnishings.meshes, model.shell.group, ground.mesh, marks.group);
 
   const sun = new DirectionalLight(0xfffaf3, 1.35);
   sun.castShadow = true;

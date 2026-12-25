@@ -1,6 +1,6 @@
 import { type BufferGeometry, Color, ShapeUtils, Vector2 } from "three";
 import type { Box, Point } from "../../packages/plan/model.ts";
-import { Floats, trianglesOf, trianglesSharing } from "./buffers.ts";
+import { Floats, Wholes, trianglesOf, trianglesSharing } from "./buffers.ts";
 import { isFloor, isPaint, isWood, type Surface } from "./finishes.ts";
 import { TONE_M } from "./textures.ts";
 
@@ -53,8 +53,8 @@ class Bucket {
   readonly #positions: Floats;
   readonly #normals: Floats;
   readonly #uvs: Floats;
-  readonly indices: number[] = [];
-  readonly owners: number[] = [];
+  readonly #indices: Wholes;
+  readonly #owners: Wholes;
   /** Vertex runs of the pieces that a lowered outside wall takes with it. */
   readonly cuts: Cut[] = [];
 
@@ -92,8 +92,8 @@ class Bucket {
     this.#positions.many(other.positions);
     this.#normals.many(other.normals);
     this.#uvs.many(other.uvs);
-    for (const index of other.indices) this.indices.push(base + index);
-    for (const owner of other.owners) this.owners.push(first + owner);
+    this.#indices.many(other.indices, base);
+    this.#owners.many(other.owners, first);
     for (const { start, end, side, from, upright } of other.cuts) this.#mark(base + start, base + end, side, from, upright);
   }
 
@@ -105,6 +105,9 @@ class Bucket {
     this.#positions = new Floats(room * 3);
     this.#normals = new Floats(room * 3);
     this.#uvs = new Floats(room * 2);
+    // Nearly all is made of rectangles, with two triangles on four vertices.
+    this.#indices = new Wholes(room * 1.5);
+    this.#owners = new Wholes(room / 2);
     this.#layout = isPaint(surface) ? "paint" : surface === "wall-tile" ? "tile" : isFloor(surface) ? "floor" : isWood(surface) ? "wood" : undefined;
     this.#floor = floor;
   }
@@ -114,10 +117,21 @@ class Bucket {
     for (const { normal: [nx, ny, nz], corners } of faces) {
       const base = this.count;
       for (const [x, y, z] of corners) this.vertex(x ? x1 : x0, y ? y1 : y0, z ? z1 : z0, nx, ny, nz, clear[nx ? z : x]);
-      this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      this.owners.push(owner, owner);
+      this.#indices.three(base, base + 1, base + 2);
+      this.#indices.three(base, base + 2, base + 3);
+      this.#owners.same(owner, 2);
     }
   }
+
+  /** A triangle between three vertices that are there already. */
+  triangle(owner: number, a: number, b: number, c: number) {
+    this.#indices.three(a, b, c);
+    this.#owners.same(owner, 1);
+  }
+
+  get indices(): Uint32Array { return this.#indices.values; }
+  /** The piece of each triangle. */
+  get owners(): Uint32Array { return this.#owners.values; }
 
   get normals(): Float32Array { return this.#normals.values; }
   get uvs(): Float32Array { return this.#uvs.values; }
@@ -201,8 +215,7 @@ export class Solids {
     for (const triangle of ShapeUtils.triangulateShape(outline.map(p => new Vector2(p.x, p.y)), [])) {
       const [i, j, k] = triangle as [number, number, number], a = outline[i] as Point, b = outline[j] as Point, c = outline[k] as Point;
       const up = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) >= 0;
-      bucket.indices.push(base + i, base + (up ? j : k), base + (up ? k : j));
-      bucket.owners.push(owner);
+      bucket.triangle(owner, base + i, base + (up ? j : k), base + (up ? k : j));
     }
   }
 }

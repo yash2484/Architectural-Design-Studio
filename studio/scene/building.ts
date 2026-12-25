@@ -11,6 +11,7 @@ import { Furnishings, type Shown } from "./furnishings.ts";
 import { furnitureModel, type Part } from "./models/index.ts";
 import { casing, furnishOpening, type OpeningPart, paneLine, SKIRTING } from "./openings.ts";
 import { CORNER_M } from "./textures.ts";
+import { Shell } from "./shell.ts";
 import { type Clear, type Drawn, type Heights, type Side, slice, Solids, type Stretch, UPRIGHTS } from "./solids.ts";
 
 /**
@@ -181,7 +182,7 @@ export class Building {
   /** Rooms, then walls, then openings, by name. */
   readonly #sections = new Map<string, Section>();
   readonly #edges: Edges;
-  #coated: Mesh[] = [];
+  #coated: Mesh<BufferGeometry, Material>[] = [];
   #paint = "";
   #placed: ReadonlyMap<string, Placed> = new Map();
   #items: Plan["items"] = [];
@@ -194,8 +195,8 @@ export class Building {
   /** The building without its furniture. */
   readonly #shell = new Box3();
   /** The shading along walls and around furniture. */
-  #contact: Mesh | undefined;
-  readonly #owners = new Map<Mesh, readonly number[]>();
+  #contact: Mesh<BufferGeometry, Material> | undefined;
+  readonly #owners = new Map<Mesh<BufferGeometry, Material>, Uint32Array>();
   readonly #furnitureOwners=new Map<Mesh,number>();
   /** What hangs on an outside wall, by side, and how high it reaches. */
   #hung:{readonly object:Group;readonly side:number;readonly high:number}[]=[];
@@ -273,17 +274,15 @@ export class Building {
         beside.set(opening, [0, 0]);
         return { opening, cut: [x, y, w, d] as Box, solid: kind !== "window", lo: along ? x : y, hi: along ? x + w : y + d };
       });
-      const stretches = boxes.map(box => {
+      boxes.forEach((box, index) => {
         const [start, end] = along ? [box[0], box[0] + box[2]] : [box[1], box[1] + box[3]];
         const before = spans.find(span => span.hi === start), after = spans.find(span => span.lo === end);
         // Two openings share the wall between them, so neither casing passes its middle.
         const room = before && after ? (end - start) / 2 : end - start;
         if (before) (beside.get(before.opening) as [number, number])[1] = room;
         if (after) (beside.get(after.opening) as [number, number])[0] = room;
-        return { box, before, after, room, sides: edges.outside(box, along) };
-      });
-      section(`wall ${id}`, [along, stretches], [...boxes, ...spans.map(({ cut }) => cut)], drawn => {
-        for (const { box, before, after, room, sides } of stretches) {
+        const sides = edges.outside(box, along);
+        section(`wall ${index} ${id}`, [along, box, before, after, room, sides], [box, ...before ? [before.cut] : [], ...after ? [after.cut] : []], drawn => {
           const owner = drawn.own("wall", id);
           sides.forEach((half, i) => {
             drawn.backing.push(half);
@@ -294,7 +293,7 @@ export class Building {
             wall(drawn, owner, half.box, base, top, ended(half.box, along, first, last), half.side);
           });
           foot(drawn, id, box, along, [before?.solid ? room : undefined, after?.solid ? room : undefined]);
-        }
+        });
       });
     }
     // Each opening span keeps a solid strip below its sill and above its head.
@@ -348,7 +347,7 @@ export class Building {
     const thickest = Math.max(0, ...plan.walls.map(({ thickness }) => thickness));
     const ground = groundShade(view.faces.map(face => face.outline), thickest, elevation + base + 1, GROUND);
     // The ground belongs to nothing in the plan, so a ray passes its shade.
-    if (ground) this.#mesh("ground", ground, []).raycast = () => {};
+    if (ground) this.#mesh("ground", ground, new Uint32Array()).raycast = () => {};
     this.#coat(view.faces);
     this.#shell.copy(this.bounds);
     this.#furnish(plan, owners, previous);
@@ -433,15 +432,15 @@ export class Building {
     return true;
   }
 
-  #drop(mesh: Mesh) {
+  #drop(mesh: Mesh<BufferGeometry, Material>) {
     mesh.removeFromParent();
     mesh.geometry.dispose();
     this.#owners.delete(mesh);
     this.#ownedGeometry.delete(mesh.geometry);
   }
 
-  #mesh(surface: keyof Surfaces, geometry: BufferGeometry, owners: readonly number[]) {
-    const mesh = new Mesh(geometry, this.#surfaces[surface]);
+  #mesh(surface: keyof Surfaces, geometry: BufferGeometry, owners: Uint32Array) {
+    const mesh: Mesh<BufferGeometry, Material> = new Mesh(geometry, this.#surfaces[surface]);
     mesh.name = surface;
     mesh.castShadow = isWall(surface) || surface === "cut" || surface === "trim" || surface === "joinery" || surface === "door";
     mesh.receiveShadow = surface !== "contact" && surface !== "ground";
@@ -453,7 +452,7 @@ export class Building {
     return mesh;
   }
 
-  #add(solids: Solids): Mesh[] {
+  #add(solids: Solids): Mesh<BufferGeometry, Material>[] {
     return solids.drawn().map(part => {
       const { surface, geometry, bucket } = part;
       if (bucket.cuts.length) this.#sliced.push(part);
@@ -517,6 +516,16 @@ export class Building {
     }
   }
 
+  /** Everything but the furniture, in lists that share their vertices. */
+  get shell(): ReadonlyMap<string, readonly Mesh<BufferGeometry, Material>[]> {
+    const lists = new Map<string, Mesh<BufferGeometry, Material>[]>(), coated = new Set(this.#coated);
+    for (const mesh of this.#owners.keys()) {
+      const alone = mesh.name === "glazing" || mesh.name === "ground" || mesh.name === "contact", name = alone ? mesh.name : coated.has(mesh) ? "coated" : "solid";
+      lists.set(name, [...lists.get(name) ?? [], mesh]);
+    }
+    return lists;
+  }
+
   /** Every item, in the order of the plan. */
   get items(): readonly Shown[] { return [...this.#placed.values()]; }
 
@@ -530,12 +539,14 @@ export class Building {
   triangles(id: string): ReadonlyMap<Piece["kind"], readonly number[]> {
     const own = new Map(this.pieces.flatMap((piece, i) => piece.id === id && piece.kind !== "furniture" ? [[i, piece.kind] as const] : []));
     const found = new Map<Piece["kind"], number[]>();
+    const first = Math.min(...own.keys()), last = Math.max(...own.keys());
     if (own.size) for (const [mesh, owners] of this.#owners) {
       if (mesh.name === "contact" || mesh.name === "ground") continue;
       const { index, attributes: { position } } = mesh.geometry;
       if (!index || !position) continue;
       owners.forEach((owner, face) => {
-        const kind = own.get(owner);
+        // Most triangles are of something else, and the pieces of one element lie close together.
+        const kind = owner < first || owner > last ? undefined : own.get(owner);
         if (kind === undefined) return;
         const at = [0, 1, 2].flatMap(corner => { const i = index.getX(face * 3 + corner); return [position.getX(i), position.getY(i), position.getZ(i)]; });
         // What a lowered wall took away is still there as a triangle without height.
@@ -552,7 +563,7 @@ export class Building {
 
   /** Maps a raycast hit on this building back to the plan entity it belongs to. */
   pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
-    const object=hit.object as Mesh;
+    const object=hit.object as Mesh<BufferGeometry,Material>;
     const owners = this.#owners.get(object);
     const furnitureOwner=this.#furnitureOwners.get(object);
     if(furnitureOwner!==undefined)return this.pieces[furnitureOwner];
@@ -589,14 +600,18 @@ export class BuildingModel {
   // An item can stand a quarter millimetre in front of a wall it overlaps, less than the depth buffer resolves from afar.
   // The offset keeps the item, and its warning, in front. A slope factor would pull edge-on legs and doors through thin tops.
   readonly #finishes = createFinishes({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
-  /** Draws the furniture of the building. Add its meshes to the scene next to `root`, which only answers rays for furniture. */
+  /** Draws the furniture of the building. Add its meshes to the scene next to `root`, which only answers rays. */
   readonly furnishings = new Furnishings(this.#finishes, this.#surfaces.grain, this.#surfaces.surfaces.contact);
+  /** Draws everything else of the building in the same way. */
+  readonly shell = new Shell();
   #plan: Plan | undefined;
   #building: Building | undefined;
   #heights = FULL;
 
   constructor() {
     this.root.name = "plan";
+    // It answers rays, which ignore this. `shell` and `furnishings` draw it.
+    this.root.visible = false;
   }
 
   get building(): Building | undefined {
@@ -606,7 +621,10 @@ export class BuildingModel {
   /** Every material the building has used so far, also those it does not show now. */
   get materials(): readonly Material[] { return [...this.#surfaces.made, ...Object.values(this.#finishes), this.furnishings.material]; }
 
-  #show() { this.furnishings.show(this.#building?.items ?? [], this.#plan?.level.elevation ?? 0); }
+  #show() {
+    this.shell.show(this.#building?.shell ?? new Map());
+    this.furnishings.show(this.#building?.items ?? [], this.#plan?.level.elevation ?? 0);
+  }
 
   /** Returns whether the meshes changed. Throws on an invalid plan. `view` is what the engine made of the plan, if that is known already. */
   update(plan: Plan, known?: View): boolean {
@@ -650,6 +668,7 @@ export class BuildingModel {
     this.#building = undefined;
     this.#plan = undefined;
     this.furnishings.dispose();
+    this.shell.dispose();
     for (const material of this.materials) material.dispose();
   }
 }

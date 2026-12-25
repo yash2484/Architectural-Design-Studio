@@ -80,12 +80,12 @@ function report(plan:Plan,view:View,base:View,selected:string){
   const rows=spaces.map(({name,diff,cls,size})=>`<div><span>${name}</span><b>${size}${diff?`<small class="${cls}">${change(diff)}</small>`:''}</b></div>`);
   rows.push(`<div><strong>Net area</strong><strong>${area(view.netAreaMm2)}</strong></div>`);
   /** What stops a door, by its ID. */
-  const stopped=new Map<string,'wall'|'furniture'>();
+  const stopped=new Map<string,'wall'|'furniture'>(),inTheWay=plan.items.filter(blocksDoors).map(furnitureBounds);
   for(const o of plan.openings){
     const cut=view.cuts.get(o.id),host=plan.walls.find(w=>w.id===o.host);
     if(!cut||!host||o.kind!=='door')continue;
     const door=doorGeometry(o,cut,axis(host).horizontal);
-    const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':plan.items.some(item=>blocksDoors(item)&&intersectsSwing(door,furnitureBounds(item)))?'furniture':undefined;
+    const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':inTheWay.some(b=>intersectsSwing(door,b))?'furniture':undefined;
     if(obstruction){
       stopped.set(o.id,obstruction);
       warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
