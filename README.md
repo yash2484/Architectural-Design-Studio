@@ -2,7 +2,7 @@
 
 A desktop browser studio for planning a home. Start with household requirements, compare editable layouts, move walls, check furniture fit and explore the result in 3D.
 
-Open **[Workspace](studio/workspace.html)** at `/workspace.html` on the dev server. Start with Willow House or create a blank single-level plan. The older single-wall and DXF studies remain available separately.
+Open **[Workspace](studio/workspace.html)** at `/workspace.html` on the dev server. Start with Willow House. **New plan** adds an alternative beside it: a blank single-level plan, another Willow House or the five-bedroom Banyan Apartment. The older single-wall and DXF studies remain available separately.
 
 The [plan engine](packages/plan/README.md) derives room outlines and net and gross areas from connected walls. Run `npm run bench:plan` to measure a 200-wall edit locally.
 

@@ -19,7 +19,7 @@
   <section id="canvas" aria-label="Drawing area">
     <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the drawing owns keyboard movement and cancellation -->
       <svg id="drawing" tabindex="0" aria-label="Plan. Select an element and use arrow keys to move, Enter to apply or Escape to cancel.">
-       <title>Editable ground floor</title>
+       <title>Editable floor plan</title>
       <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="guide" pointer-events="none"></g>
     </svg>
     <div id="scene" hidden></div>
@@ -35,7 +35,7 @@
       <div id="furniture-empty" hidden><p id="furniture-unmatched"></p><button type="button" id="furniture-all">Show all furniture</button></div>
       <div id="catalog"></div>
     </section>
-    <div class="heading">Properties <small>Ground floor</small></div>
+    <div class="heading">Properties <small>Floor plan</small></div>
     <div class="block" id="selection"><select id="element" aria-label="Select element"></select><div id="fields"></div>
       <div id="error" role="alert"></div><div id="warnings" role="status"></div>
       <div id="commit"><button type="button" id="cancel">Cancel</button><button type="button" id="apply">Apply change</button></div>
@@ -46,5 +46,5 @@
   </aside>
 </main>
 <footer><span id="hint" role="status"></span><span>Concept plan · mm</span></footer>
-<dialog id="dialog"><form method="dialog"><h1 id="title">Project files</h1><label id="nameLabel">Name<input maxlength="60" id="name" required></label><div id="transfer"><button type="button" id="download">Download project</button><label>Import alternatives and history as copies<input type="file" id="upload" accept=".json"></label><div id="kept"></div></div><p id="problem" role="alert"></p><button type="submit" id="confirm" value="ok">Create</button><button type="submit" formnovalidate value="cancel">Close</button></form></dialog>
+<dialog id="dialog"><form method="dialog"><h1 id="title">Project files</h1><fieldset id="start" class="starts"><legend>Start from</legend><div id="starts"></div></fieldset><label id="nameLabel">Name<input maxlength="60" id="name" required></label><div id="transfer"><button type="button" id="download">Download project</button><label>Import alternatives and history as copies<input type="file" id="upload" accept=".json"></label><div id="kept"></div></div><p id="problem" role="alert"></p><button type="submit" id="confirm" value="ok">Create</button><button type="submit" formnovalidate value="cancel">Close</button></form></dialog>
 </body></html>

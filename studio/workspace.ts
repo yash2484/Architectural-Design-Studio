@@ -16,6 +16,7 @@ import {partsIn} from './plan/parts.ts';
 import {caption,explain,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {itemName} from './plan/names.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
+import {freeName,STARTS,startFrom} from './projects/starts.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
@@ -601,10 +602,17 @@ document.addEventListener('keydown',e=>{
 });
 
 const dialog=el<HTMLDialogElement>('dialog');
+el('starts').innerHTML=STARTS.map(({id,name,about})=>`<label><input type="radio" name="start" value="${id}"><span>${name}<small>${about}</small></span></label>`).join('');
+const chosenStart=()=>startFrom(el('starts').querySelector<HTMLInputElement>(':checked')?.value);
+// The name follows the choice until someone types their own.
+let named=false;
+const suggestName=()=>{if(!named)input('name').value=freeName(chosenStart().name,doc.branches.map(branch=>branch.name));};
+input('name').oninput=()=>{named=input('name').value!=='';};
+el('starts').onchange=suggestName;
 for(const action of ['new','copy','files'])button(action).onclick=()=>{
   const files=action==='files';
-  el('title').textContent=files?'Project files':action==='new'?'New blank plan':'Duplicate alternative';
-  el('transfer').hidden=!files;el('nameLabel').hidden=button('confirm').hidden=files;
+  el('title').textContent=files?'Project files':action==='new'?'New plan':'Duplicate alternative';
+  el('transfer').hidden=!files;el('start').hidden=action!=='new';el('nameLabel').hidden=button('confirm').hidden=files;
   el('kept').replaceChildren();
   if(files)store?.listAside().then(copies=>el('kept').replaceChildren(...copies.map(({key,date})=>{
     const b=document.createElement('button');b.type='button';
@@ -612,13 +620,18 @@ for(const action of ['new','copy','files'])button(action).onclick=()=>{
     b.onclick=()=>store?.readAside(key).then(raw=>deliver(JSON.stringify(raw),'plan-studio-stored-copy.json')).catch(unlisted);
     return b;
   }))).catch(unlisted);
-  input('name').value='';input('name').disabled=files;el('problem').textContent='';input('upload').value='';
+  input('name').value='';named=false;input('name').disabled=files;
+  if(action==='new'){
+    const [first]=el('starts').querySelectorAll('input');
+    if(first)first.checked=true;
+    suggestName();
+  }
+  el('problem').textContent='';input('upload').value='';
   dialog.onsubmit=e=>{
     if(e.submitter!==button('confirm'))return;
     e.preventDefault();
     try{
-      const blank={revision:0,level:willowPlan.level,walls:[],openings:[],rooms:[],items:[]};
-      save(fork(doc,input('name').value,action==='new'?blank:doc.plan));dialog.close();showPlan();fit();
+      save(fork(doc,input('name').value,action==='new'?chosenStart().plan:doc.plan));dialog.close();showPlan();fit();
     }catch(e){el('problem').textContent=message(e);}
   };
   dialog.showModal();

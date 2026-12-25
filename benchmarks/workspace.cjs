@@ -1,5 +1,5 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, recovery, 1280, 1440 or finishes. Without it, every part runs.
+// An optional second argument runs one part: view, starts, recovery, 1280, 1440 or finishes. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
@@ -148,6 +148,54 @@ async function recovery(browser){
     assert.deepEqual(errors,[]);console.log('view passed',browser.version());
   }finally{await context.close();}
 }
+// A new plan can start from an example home. It is an alternative beside the open one, which stays as it was.
+async function starts(browser,width,height){
+  const context=await browser.newContext({viewport:{width,height}}),errors=[];
+  try{
+    const p=await context.newPage(),at=id=>p.locator(`#${id}`);p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
+    const saved=()=>p.getByText('Saved locally',{exact:true}).waitFor();
+    const names=()=>p.locator('#project option').allTextContents();
+    const drawn=async()=>{await at('element').selectOption('');return p.evaluate(()=>['floors','lines','areas'].map(id=>document.getElementById(id).innerHTML));};
+    const start=()=>p.locator('#starts input:checked').getAttribute('value'),name=()=>at('name').inputValue();
+    await p.goto(url);await at('delta').waitFor();
+    assert.deepEqual(await names(),['Willow House'],'a new visitor sees Willow House');
+    await at('delta').fill('100');await at('apply').click();await saved();
+    const willow=await drawn();
+
+    await at('new').click();
+    await p.getByRole('group',{name:'Start from'}).waitFor();
+    assert.equal(await p.getByRole('radio').count(),3);
+    assert.deepEqual([await start(),await name()],['blank','Blank plan']);
+    assert.equal(await p.evaluate(()=>document.activeElement.value),'blank','the keyboard starts at the choice');
+    await p.keyboard.press('ArrowDown');assert.deepEqual([await start(),await name()],['willow','Willow House 2']);
+    await p.keyboard.press('ArrowDown');assert.deepEqual([await start(),await name()],['banyan','Banyan Apartment']);
+    await at('name').fill('Our flat');
+    await p.getByRole('radio',{name:/Willow House/}).check();assert.equal(await name(),'Our flat','a typed name stays');
+    if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/starts-${width}.png`});
+    await p.getByRole('button',{name:'Close',exact:true}).click();
+    assert.deepEqual(await names(),['Willow House'],'closing adds nothing');
+    await at('copy').click();assert.ok(await at('start').isHidden());assert.equal(await name(),'');await p.keyboard.press('Escape');
+
+    await at('new').click();assert.deepEqual([await start(),await name()],['blank','Blank plan'],'each new plan begins afresh');
+    await p.keyboard.press('ArrowUp');assert.equal(await start(),'banyan');
+    await p.keyboard.press('Enter');await saved();
+    assert.deepEqual(await names(),['Willow House','Banyan Apartment']);
+    assert.equal(await at('project').inputValue(),'1');
+    assert.equal(await p.locator('#floors polygon').count(),18);
+    assert.equal(await p.locator('#lines .colliding').count(),0);assert.equal(await at('warnings').innerText(),'');
+    for(const room of ['Master bedroom','Bedroom 2','Bedroom 3','Bedroom 4','Bedroom 5 (study)','Kitchen'])assert.ok((await at('areas').innerText()).includes(room),room);
+    const banyan=await drawn();
+    await at('element').selectOption('living-dining');await at('delta').fill('150');await at('apply').click();await saved();
+    const moved=await drawn();assert.notDeepEqual(moved,banyan);
+    await at('undo').click();await saved();await at('redo').click();await saved();
+    await p.reload();await at('element').waitFor();await p.locator('#floors polygon').nth(17).waitFor();
+    assert.deepEqual(await drawn(),moved,'the apartment is saved');
+    await at('model').click();await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});await p.locator('#scene canvas').waitFor();
+    await at('plan').click();
+    await at('project').selectOption('0');assert.deepEqual(await drawn(),willow,'Willow House is unchanged');
+    assert.deepEqual(errors,[]);console.log(width,'starts passed',browser.version());
+  }finally{await context.close();}
+}
 // Each part has its own browser, so the parts can run at the same time. Name one to run it alone.
 const sized=(width,height)=>async browser=>{
   await run(browser,width,height,true);
@@ -155,6 +203,7 @@ const sized=(width,height)=>async browser=>{
 };
 const parts={
   view:recovery,recovery:browser=>require('./recovery.cjs')(browser,url),
+  starts:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await starts(browser,w,h);},
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
 };
