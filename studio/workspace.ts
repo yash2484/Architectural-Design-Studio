@@ -7,6 +7,7 @@ import {furnitureCollides,furnitureObstacleBoxes,resizeFurniture,rotateFurniture
 import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
+import {roomId} from '../packages/plan/walk.ts';
 import type {Opening,Plan,Point} from '../packages/plan/model.ts';
 import {type FurnitureCatalogEntry,furnitureArtDefinitions,furnitureName,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
@@ -20,7 +21,7 @@ import {snapWall,type SnapResult} from './plan/snap.ts';
 import {freeName,STARTS,startFrom} from './projects/starts.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
-import type {SceneApp} from './scene/index.ts';
+import type {SceneApp,WalkApp} from './scene/index.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
 const button=(id:string)=>el<HTMLButtonElement>(id);
@@ -41,6 +42,8 @@ let store:Awaited<ReturnType<typeof openStore>>|undefined,saving=false;
 let stored=doc;
 let scene:ReturnType<typeof import('./scene/index.ts').mountScene>|undefined;
 let model=false,viewRequest=0;
+/** Someone walks through the home at eye level. Nothing edits the plan until that ends. */
+let walking=false;
 let sceneBranch=-1;
 /** The home that the 3D camera was last placed for. An empty plan has none. */
 let framed:Outline|undefined;
@@ -127,6 +130,7 @@ function paint(){
 }
 /** Another alternative keeps the camera when its outline is about the same, so that the two can be compared. */
 function showScene(){
+  if(walking){if(base.faces.length)listRooms();else endWalk();}
   const {walls}=current(),outline=walls.length?extent(walls):undefined;
   scene?.update(current(),pending?.view??base);
   if(sceneBranch!==doc.active?!framed||!outline||!sameOutline(framed,outline):!framed&&outline){scene?.fit();framed=outline;}
@@ -157,12 +161,13 @@ function previewItemChange(item:Plan['items'][number]){
 }
 input('draft').onchange=input('art').onchange=paint;
 function showPlan(){
-  viewRequest++;
+  viewRequest++;endWalk();
   // A drag in the picture ends with its preview still open.
   if(model){model=false;scene?.release();if(drag)dropItem();}
   showDrawing();
   sceneBox.hidden=true;svg.style.display='';
   for(const id of ['out','in','scale'])el(id).hidden=false;
+  button('walk').hidden=true;
   button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
   if(unfitted)fit();else camera();
   if(placing)hintPlacing(placing);
@@ -195,12 +200,14 @@ button('model').onclick=async()=>{
     scene??=mountScene(sceneBox,current(),hands);scene.pan(tool==='Pan');
     showScene();
     for(const id of ['out','in','scale'])el(id).hidden=true;
+    button('walk').hidden=false;
     button('model').setAttribute('aria-pressed','true');button('plan').setAttribute('aria-pressed','false');
     hintScene();
   }catch(e){if(request===viewRequest){showPlan();error(`3D unavailable. ${message(e)}`);}}
 };
 /** What the mouse and the keys do in 3D with the present selection. */
 function hintScene(){
+  if(walking){hint(whereabouts());return;}
   if(tool==='Pan'){hint(PAN_HINT);return;}
   const item=current().items.find(({id})=>id===selected),turn='Drag to orbit · Scroll to zoom';
   if(placing)hintPlacing(placing);
@@ -209,6 +216,73 @@ function hintScene(){
   else if(item)hint('Drag the selected furniture to move it · Drag elsewhere to orbit · R rotates · Delete removes · Esc clears');
   else if(selected)hint(`Edit the selection in Properties · Click to select · ${turn}`);
   else hint(`Click to select · ${turn} · Right-drag to pan`);
+}
+
+const walkRoom=el<HTMLSelectElement>('walk-room');
+/** The room someone walks in, and the one last named in the status line. Empty means outside. */
+let here='',told='',telling=0;
+/** The room chosen from the list, until the way there ends. */
+let heading='';
+const roomName=(id:string)=>[...walkRoom.options].find(option=>option.value===id)?.text??'';
+const whereabouts=()=>here?`You are in ${roomName(here)}`:'You are outside the home';
+/** The status line is hidden in a narrow window, so the bar says it there. */
+const tell=(text:string)=>{hint(text);el('walk-note').textContent=text;};
+function listRooms(){
+  const names=base.faces.map((face,i)=>[roomId(face,i),face.room?.name??`Space ${i+1}`] as const);
+  const outside=new Option('Outside','');outside.hidden=true;
+  walkRoom.replaceChildren(outside,...names.map(([id,name])=>new Option(name,id)));
+  walkRoom.value=heading||here;
+}
+const walker:WalkApp={
+  room(id,going){
+    here=id;
+    if(!going)heading='';
+    walkRoom.value=heading||here;
+    el('walk-note').textContent='';
+    // Someone who only cuts a corner is not told about every room on the way.
+    clearTimeout(telling);
+    telling=window.setTimeout(()=>{if(walking&&told!==here){told=here;hint(whereabouts());}},300);
+  },
+  way(end){if(end==='cut off')tell('No way leads there on foot, so this is the nearest spot. The room list goes straight to any room.');},
+};
+function showWalk(on:boolean){
+  walking=on;
+  button('walk').setAttribute('aria-pressed',String(on));
+  el('walk-bar').hidden=!on;button('fit').hidden=on;
+  (document.querySelector('aside') as HTMLElement).inert=on;
+}
+function startWalk(){
+  if(!scene||!model)return;
+  if(unfinished()){hint('Apply or cancel the current preview first.');return;}
+  if(furniture.open||placing){furniture.hide();setTool('Select');}
+  error('');here='';heading='';el('walk-note').textContent='';listRooms();showWalk(true);
+  const began=scene.walk(selected,walker);
+  if(!began){showWalk(false);hint(base.faces.length?'No room has a free spot to stand in.':'Enclose a room before walking through the home.');return;}
+  told=here;
+  hint(began==='instead'?`There is no free spot by the selection. ${whereabouts()}`:whereabouts());
+  focusDrawing();
+}
+function endWalk(){
+  if(!walking)return;
+  const inBar=el('walk-bar').contains(document.activeElement);
+  clearTimeout(telling);showWalk(false);scene?.leave();
+  if(inBar)button('walk').focus();
+  if(model)hintScene();
+}
+button('walk').onclick=()=>{if(walking)endWalk();else startWalk();};
+button('walk-end').onclick=endWalk;
+walkRoom.onchange=()=>{
+  const room=walkRoom.value;heading=room;
+  if(scene?.goTo(room))return;
+  heading='';walkRoom.value=here;
+  tell(`${roomName(room)} has no free spot to stand in.`);
+};
+/** After a choice with the mouse the letters walk again. With the keyboard they stay with the list, to choose another entry. */
+for(const list of [walkRoom,projects]){
+  let pointed=false;
+  list.addEventListener('pointerdown',()=>{pointed=true;});
+  list.addEventListener('keydown',()=>{pointed=false;});
+  list.addEventListener('change',()=>{if(walking&&pointed)focusDrawing();});
 }
 
 const PAN_HINT='Drag to pan · Scroll to zoom';
@@ -224,7 +298,7 @@ for(const key of Object.keys(icons) as Tool[]){
   b.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${key}`;
   b.onclick=()=>{
     if(pending){hint('Apply or cancel the current preview first.');return;}
-    furniture.hide();
+    furniture.hide();endWalk();
     // Selecting and panning work in both views. The others draw in Plan.
     if(key!=='Select'&&key!=='Pan'||!model)showPlan();
     select('');if(!model||key==='Pan')setTool(key);
@@ -442,7 +516,7 @@ function hintPlacing(entry:FurnitureCatalogEntry){hint(`Click ${model?'a floor':
 function arm(entry?:FurnitureCatalogEntry){placing=entry;furniture.mark(entry);markScene();}
 function openFurniture(){
   if(pending){hint('Apply or cancel the current preview first.');return;}
-  furniture.show();select('');
+  endWalk();furniture.show();select('');
   hint('Choose an object, then click inside a room · Esc closes the furniture panel');
 }
 function closeFurniture(){furniture.hide();setTool('Select');button('Furnish').focus();}
@@ -653,6 +727,12 @@ document.addEventListener('keydown',e=>{
   // A text field undoes its own typing. Checkboxes and swatches have none.
   if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&!(e.target instanceof HTMLInputElement&&!['checkbox','radio'].includes(e.target.type))){
     e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;
+  }
+  // The keys that walk are heard by the scene.
+  if(walking){
+    if(e.key==='Escape')endWalk();
+    else if(e.key.toLowerCase()==='d'&&(e.ctrlKey||e.metaKey))e.preventDefault();
+    return;
   }
   if(e.key==='Escape'){
     if(drag)cancel();

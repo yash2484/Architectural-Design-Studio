@@ -23,7 +23,11 @@
       <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="guide" pointer-events="none"></g>
     </svg>
     <div id="scene" hidden></div>
-    <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button></div>
+    <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button><button type="button" id="walk" aria-pressed="false" title="Walk through the home at eye level" hidden>Walk</button></div>
+    <section id="walk-bar" aria-label="Walk" hidden>
+      <label class="walk-label" for="walk-room">Room</label><select id="walk-room" title="Choose a room to go there"></select><button type="button" id="walk-end">Leave walk</button>
+      <p class="walk-keys"><span class="by-mouse">Drag to look around · Click the floor or use W A S D to walk · Q and E turn · Esc leaves</span><span class="by-touch">Drag to look around · Tap the floor to walk</span></p><p id="walk-note" role="status"></p>
+    </section>
   </section>
   <div id="notices" role="alert" aria-atomic="false"></div>
   <aside>

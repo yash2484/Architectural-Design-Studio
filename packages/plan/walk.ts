@@ -93,8 +93,8 @@ export function walkable(plan: Plan, view: View): Walkable {
     if (opening.kind === "door") leaves.push(doorGeometry(opening, cut, hosts.get(opening.host) === true).leaf);
   }
   const standing = plan.items.filter(item => !liesFlat(item) && furnitureHeights(item)[0] < BODY_MM.head);
-  /** What hides the view of someone standing. */
-  const tall = [...walls, ...leaves, ...standing.filter(item => furnitureHeights(item)[1] > BODY_MM.eye).map(furnitureBounds)];
+  /** What ends the view of a room for someone standing in it. The next room behind a door is no part of that. */
+  const tall = [...walls, ...view.cuts.values(), ...leaves, ...standing.filter(item => furnitureHeights(item)[1] > BODY_MM.eye).map(furnitureBounds)];
   const solid = [...walls, ...leaves, ...standing.map(furnitureBounds)], blocks = solid.map(box => grown(box, REACH));
 
   // The edges of all obstacles cut the level into cells, and each cell is free or blocked as a whole.
@@ -289,7 +289,7 @@ export function walkable(plan: Plan, view: View): Walkable {
     return { path: rounded(corners(start, goal, area)), end: here === area ? "there" : open && areaAt(open) === area ? "beside" : "cut off" };
   };
 
-  /** Looks from a point to where the view is widest. */
+  /** Looks from a point to where its room is widest. */
   const ahead = (at: Point): Point => {
     const { turns, far, towards } = LEVEL, ways = Array.from({ length: turns }, (_, i) => ({ x: Math.cos(i / turns * 2 * Math.PI), y: Math.sin(i / turns * 2 * Math.PI) }));
     const depths = ways.map(way => tall.reduce((least, box) => { const met = crossing(at, way, grown(box, 0)); return met ? Math.min(least, Math.max(0, met.enter)) : least; }, far));

@@ -127,3 +127,18 @@ aside.furnishing>#selection{display:flex;flex-direction:column;max-height:calc(1
 aside.furnishing>#selection>*{flex:none}
 aside.furnishing>#selection>#finishes{flex:0 1 auto;min-height:76px;overflow:auto;margin:10px -16px 0;padding:0 16px 6px}
 aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
+
+/* Walking through the home. The bar lies over the picture, and Properties rests until the walk ends. */
+#walk-bar{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 8px;width:max-content;max-width:calc(100% - 24px);padding:6px 8px 7px 12px;background:white;border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 5px #18243a0d}
+#walk-bar[hidden],.by-touch{display:none}
+.walk-label{margin:0}
+#walk-room{justify-content:start;border:1px solid #7f8791;text-overflow:ellipsis}
+#walk-end{border:1px solid var(--line)}
+.walk-keys{grid-column:1/-1;font-size:12px;text-align:center}
+#walk-note{grid-column:1/-1;width:0;min-width:100%;color:#23282f;font-size:12px;text-align:center}
+@media(min-width:741px){#walk-note{display:none}}
+aside[inert]{opacity:.45}
+@media(pointer:coarse){
+  .by-mouse{display:none}.by-touch{display:inline}
+  #walk-bar :is(select,button),#zoom:has(#walk:not([hidden])) button{height:44px;min-width:44px}
+}

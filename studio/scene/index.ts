@@ -13,9 +13,11 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { analyze } from "../../packages/plan/engine.ts";
 import type { Plan } from "../../packages/plan/model.ts";
+import { walkable } from "../../packages/plan/walk.ts";
 import { type Step, screenStep } from "./aim.ts";
-import { BuildingModel, HEIGHTS_MM, type View } from "./building.ts";
+import { BuildingModel, FULL, HEIGHTS_MM, type View } from "./building.ts";
 import { Cutaway } from "./cutaway.ts";
 import { skyLight } from "./daylight.ts";
 import { BACKGROUND, GROUND_LINE } from "./finishes.ts";
@@ -23,9 +25,11 @@ import { frameEveryTurn } from "./framing.ts";
 import { Ground, groundReach } from "./ground.ts";
 import { mountHands, type SceneApp } from "./hands.ts";
 import { type Marked, Marks } from "./marks.ts";
+import { Walk, type WalkApp } from "./walk.ts";
 
 export { HEIGHTS_MM } from "./building.ts";
 export type { SceneApp, Target } from "./hands.ts";
+export type { WalkApp } from "./walk.ts";
 
 export interface SceneHandle {
   /** Replaces the meshes with another revision. The camera keeps its pose. Throws on an invalid plan. `view` is what the engine made of the plan, if that is known already. */
@@ -44,6 +48,12 @@ export interface SceneHandle {
   direction(key: string): Step | undefined;
   /** Ends a drag in the picture without telling the app. */
   release(): void;
+  /** Stands someone in the home at eye level, in or beside the selected element. Returns `instead` when that has no room and the walk starts elsewhere, and nothing when nobody can stand anywhere. */
+  walk(selected: string, app: WalkApp): "here" | "instead" | undefined;
+  /** Goes to a room during a walk. Returns false when it has no place to stand. */
+  goTo(room: string): boolean;
+  /** Ends a walk. The view of the whole home comes back as it was. */
+  leave(): void;
 }
 
 /** Context state reported on the container as a `scene-context` event and on the canvas. */
@@ -202,9 +212,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     }
     if (cutaway.moving) requestRender();
   };
-  const render = () => {
-    frame = 0;
-    if (lost || disposed) return;
+  const orbit = () => {
     // Coasting on after a drag is motion too.
     controls.enableDamping = !still.matches;
     // While damping settles, update() reports a change and requests the next frame.
@@ -213,6 +221,11 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     // Keep depth precision where the view is, whether it frames the house or one tap.
     const distance = camera.position.distanceTo(controls.target);
     camera.near = Math.max(0.02, Math.min(0.5, distance / 40));
+  };
+  const render = () => {
+    frame = 0;
+    if (lost || disposed) return;
+    if (!walk.on) orbit();
     camera.far = camera.position.distanceTo(sphere.center) + groundReach(sphere.radius);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
@@ -224,6 +237,26 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
 
   const mark = (ids: Marked) => { if (marks.choose(model.building, ids)) requestRender(); };
   const hands = mountHands(canvas, camera, controls, model, app, hovered => mark({ hovered }), () => camera.position.distanceTo(sphere.center) + sphere.radius * 3);
+
+  const walk = new Walk(canvas, camera, model, {
+    draw() {
+      if (frame) win.cancelAnimationFrame(frame);
+      render();
+    },
+    request: requestRender, still: () => still.matches, reach: () => camera.position.distanceTo(sphere.center) + sphere.radius * 3,
+  });
+  /** What the 3D view shows now, for finding out where one can walk. */
+  let shown: { readonly plan: Plan; readonly view: View | undefined } = { plan, view: undefined };
+  const floor = () => walkable(shown.plan, shown.view ?? analyze(shown.plan));
+  /** Another home was framed during a walk, so that waits until the walk ends. */
+  let refit = false;
+  /** Changes the look of the scene when a walk starts and ends. */
+  const inside = (on: boolean) => {
+    model.lower(on || !cutaway ? FULL : cutaway.heights);
+    marks.group.visible = !on;
+    marks.refresh(model.building);
+    renderer.shadowMap.needsUpdate = true;
+  };
 
   const stage = () => {
     const bounds = model.building?.bounds;
@@ -266,6 +299,10 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   };
   const fit = () => {
     if (disposed) return;
+    if (walk.on) {
+      refit = true;
+      return;
+    }
     const bounds = model.building?.bounds;
     const home = bounds && !bounds.isEmpty() ? bounds : new Box3(new Vector3(-5, 0, -5), new Vector3(5, 3, 5));
     const center = home.getCenter(new Vector3()), size = home.getSize(new Vector3());
@@ -296,7 +333,8 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     marks.size.set(width, height);
-    aside();
+    if (walk.on) walk.resize();
+    else aside();
     camera.updateProjectionMatrix();
     requestRender();
   };
@@ -310,7 +348,8 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   // happen again on the next frame, so the view only needs a fresh shadow map and a render.
   const onLost = () => {
     lost = true;
-    hands.release();
+    if (walk.on) walk.halt();
+    else hands.release();
     // Every upload belongs to the lost context. Freeing one after the restore would be an error.
     // Whatever is still in use goes up again with the next frame.
     scene.traverse(object => {
@@ -345,7 +384,10 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   return {
     update(next: Plan, view?: View) {
       if (disposed) return;
-      if (!model.update(next, view)) return;
+      const changed = model.update(next, view);
+      shown = { plan: next, view };
+      if (!changed) return;
+      if (walk.on) walk.change(floor(), next.level.elevation);
       marks.refresh(model.building);
       stage();
       requestRender();
@@ -372,9 +414,34 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       return screenStep({ x, z }, key);
     },
     release: hands.release,
+    walk(selected, app) {
+      if (disposed || lost || walk.on) return undefined;
+      const ground = floor(), stand = ground.start(selected);
+      if (!stand) return undefined;
+      hands.pause(true);
+      // Walls that are still on their way get there first, so that the view comes back the same.
+      lowerWalls(true);
+      inside(true);
+      walk.start(ground, stand, shown.plan.level.elevation, app);
+      return stand.instead ? "instead" : "here";
+    },
+    goTo: room => walk.on && walk.go(room),
+    leave() {
+      if (disposed || !walk.on) return;
+      walk.stop();
+      inside(false);
+      hands.pause(false);
+      aside();
+      if (refit) {
+        refit = false;
+        fit();
+      }
+      requestRender();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      walk.stop();
       if (frame) win.cancelAnimationFrame(frame);
       frame = 0;
       observer.disconnect();

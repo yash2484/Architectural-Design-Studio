@@ -238,6 +238,9 @@ test("every room of both homes has a place to stand, from where the walk looks a
       assert.equal(floor.room(stand.at), id);
       const { x, y } = { x: stand.towards.x - stand.at.x, y: stand.towards.y - stand.at.y };
       assert.ok(Math.hypot(x, y) > 100, id);
+      // A step that way stays in the room, so it does not look out of a door.
+      const on = floor.step(stand.at, { x: x * 0.3, y: y * 0.3 });
+      assert.equal(floor.room(on), id);
     }
   }
 });
