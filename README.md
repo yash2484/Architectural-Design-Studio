@@ -1,71 +1,116 @@
 # Architectural Design Studio
 
-A desktop browser studio for planning a home. Start with household requirements, compare editable layouts, move walls, check furniture fit and explore the result in 3D.
+Draw a home in your browser, furnish it, edit it in 3D and walk through it at eye level. You work on one plan, and both views show it.
 
-Open **[Workspace](studio/workspace.html)** at `/workspace.html` on the dev server. Start with Willow House. **New plan** adds an alternative beside it: a blank single-level plan, another Willow House or the five-bedroom Banyan Apartment. The older single-wall and DXF studies remain available separately.
+![Banyan Apartment in the 3D view, with a sofa selected](design/pictures/banyan-3d.webp)
 
-The [plan engine](packages/plan/README.md) derives room outlines and net and gross areas from connected walls. Run `npm run bench:plan` to measure a 200-wall edit locally.
+The studio is in development and runs on your own computer. It needs no account, and your projects stay in your browser.
 
-## Run Willow House
+## Try it
 
-Use Node.js 24.22.3 and npm from the repository root.
+You need Node.js 24.22.3 and npm.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by the dev server. Use the slider or arrow keys. At +300 mm the wall overlaps the second bed by 50 mm. At −200 mm the door falls 50 mm short of the study's side clearance. Restore original returns the rooms to 12.92 and 13.94 m². Changes are temporary.
+Open <http://localhost:5173/workspace.html>. Vite prints another port if 5173 is taken.
 
-## Edit a plan
+Then take a short tour:
 
-Open `/workspace.html` and duplicate Willow House to try an alternative. Select an element on the plan or in Properties. Click a blue measurement to edit its value. Use **Apply change** or press Enter in a text field to keep the preview. Escape cancels it.
+1. **Open a home.** You start in Willow House, with two bedrooms and 82 m². Choose **New plan** and **Banyan Apartment** for a home with five bedrooms and 244 m², or start from a blank plan.
+2. **Change a wall.** In Plan, drag a wall or type its length. Check the new floor areas, then press Enter to keep the change or Escape to drop it.
+3. **Switch to 3D view.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
+4. **Pick finishes.** Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop.
+5. **Walk through it.** Choose **Walk** in the 3D view. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave.
 
-- **Walls.** Select the partition between the bedrooms. Keep the top fixed and change its length from 3550 to 3350 mm. Check the dashed outlines and floor areas before applying. The length runs between centerline endpoints. To move a wall or opening, drag it or use the arrow keys on the drawing for 10 mm steps (Shift for 100 mm).
-- **Rooms.** Select a named rectangular room to edit its name, clear width or depth. Choose which side stays fixed. Clear sizes run between finished faces and may include a half millimetre. Walls move in whole millimetres. For irregular rooms, edit the walls directly.
-- **Openings.** Choose Window, Door or Passage and click a solid section of wall. Measure the offset from the end shown in Properties to the first jamb. For doors, choose the hinge and opening direction. Inspect the same preview in **3D view**. Drag to orbit and scroll to zoom. Heights are fixed. Check door swings against walls and modeled furniture footprints. The narrow-door warning below 700 mm is a design advisory. Concept designs require professional review.
-- **Drawing.** Choose Wall and click two points. Watch the guide for endpoints, wall axes, alignments and the 50 mm grid. Hold Alt to release snapping. Scroll to zoom around the pointer or hold Space over the drawing and drag to pan. Use Room to name an enclosed space. Release a name before merging named rooms. Remove hosted openings before deleting their wall.
-- **Furniture.** Choose **Furnish** in the tool rail to open the furniture panel in the place of Properties. It offers 34 objects in six groups: Sleeping, Living, Dining, Kitchen, Bath and Work. Search by name, group or another common word, such as couch. Choose an object, click inside an enclosed room and apply it. Its dimensions and warnings appear below the list, so you can choose the next object straight away. In the 3D view, choosing an object returns you to Plan to place it. Drag the selected item, use the arrow keys for 10 mm steps (Shift for 100 mm), press R or choose Rotate 90°, and edit its dimensions in the sidebar. Overlap with walls, other furniture or door swings is shown as feedback and remains editable; it is not a plan-validation failure. Apply, Escape, undo/redo and JSON backup include furniture changes.
+The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 
-For keyboard placement, type in the search field and press Enter to pick the object named below it, or press the down arrow and move through the list with the arrow keys. Then use the arrows to choose a room and press Enter to preview. Nudge the preview with the arrows and press Enter to apply it. Press F on the drawing to return to the search field, and Escape to cancel a preview or close the panel. Width and depth follow the drawing axes. A quarter turn or resize keeps the centre fixed. The 3D view shows a simple model of each object at the size in the plan. In new Willow projects every piece of furniture is a real object. Older projects keep their nightstands, chairs, stools and kitchen details as fixed illustrations, which stay in place when you move furniture and do not count toward fit warnings. **Furniture reference** hides them.
+| Plan | Walk |
+| --- | --- |
+| ![Willow House as a dimensioned floor plan](design/pictures/willow-plan.webp) | ![The Banyan dining room at eye level](design/pictures/banyan-walk.webp) |
 
-- **Editing in 3D.** With Select, click a wall, opening, room or object to select it. Drag the selected furniture to move it, or drag anywhere else to orbit. The arrows move selected furniture, R rotates it and Delete removes it. **Duplicate**, or Ctrl+D (Cmd+D on a Mac), places a copy beside the original in either view. Apply or cancel the preview as in Plan. Walls and openings are dragged in Plan; in 3D, edit their numbers in Properties.
+## What works today
 
-- **Finishes.** Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop. The swatches are in Properties, in Plan and in 3D. A click saves at once and is one step for Undo. With the keyboard, press Tab to reach a group and use the arrows to choose. Apply or cancel a changed dimension first. In 3D, click the room or object, or choose it from the list in Properties. A space needs a name before it can keep a finish.
+| Area | What you can do |
+| --- | --- |
+| Plan | Draw and move walls, add doors, windows and passages, name rooms, and set clear room sizes in millimetres |
+| Furniture | Place 34 kinds of object, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
+| 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
+| Walk | Explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home |
+| Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |
+| Projects | Keep several alternatives, undo and redo after a reload, and save or import a JSON backup |
+| CAD | Export the older bedroom study as DXF, and view the lines of another DXF file as a reference |
 
-The browser saves each alternative and its undo/redo history at this origin. Use **Files** to download a JSON backup or import alternatives as copies. If another tab saves first, download your work before reloading. If a save fails or the stored project cannot be opened, a notice above Properties explains what happened and what you can do. A backup too large to import again leaves out the oldest undo steps and tells you.
+## What comes next
 
-For browser checks, install Chromium once with `npx playwright install chromium`, then run `npm run build` and `npm run journeys`. CI runs the same checks on the production build. To check a running dev server instead, use `node benchmarks/workspace.cjs http://127.0.0.1:5199` with your dev URL. Both commands run the [editing checks](benchmarks/editing.cjs), [furniture journey](benchmarks/furniture.cjs), [finishes journey](benchmarks/finishes.cjs), [workspace journey](benchmarks/workspace.cjs) and [recovery checks](benchmarks/recovery.cjs) in separate browsers. The first three run at 1280 × 800 and 1440 × 900. Set `SHOTS` to an existing directory for screenshots. See [renderer replay](design/RENDERER-REPLAY.md) for the synthetic comparison.
+1. Suggested layouts from a size and a list of rooms
+2. Changes asked for in words, which you see before you accept them
+3. Two versions side by side, a printable sheet and a DXF export of your own plan
 
-## Try the Phase 2.1 prototype
+[PROJECT.md](PROJECT.md#order-of-the-next-features) has the full order, including realistic pictures, a new outside view and homes with two levels.
 
-Click **Open editor prototype** below the drawing or open `/editor.html`. In Willow House, drag the blue wall to +300 mm, type `200` in the offset field and press Escape. The preview should go from a 50 mm bed overlap to a 50 mm gap and back to the starting plan. Click **Select wall (V)** to focus the wall, then use the arrow keys (10 mm), Shift + arrow (1 mm), Home or End. Apply records an offset for this session. History lets you preview it again. Reloading clears the session.
+## How it works
 
-Switch to Studio Office from the project menu to try the same divider control with two desk groups. The catalog and design suggestion are examples. The prototype edits one wall per example, uses the plan engine for geometry and performs fixture-specific clearance checks. It does not save project files. The separate DXF study uses its own original plan and offsets.
+```mermaid
+flowchart LR
+  A[Edit in Plan or 3D] --> B[Plan engine]
+  B -->|valid| C[Preview in both views]
+  B -->|invalid| D[Message, plan unchanged]
+  C -->|Apply| E[Project history in the browser]
+  E --> F[JSON backup]
+```
 
-## Exchange 2D drawings
+The [plan engine](packages/plan/README.md) stores walls, openings, rooms and furniture in millimetres. It finds the rooms from the connected walls and checks each edit before you can apply it. Edits in 3D go through the same engine, so moving a sofa there saves the same plan as moving it in Plan.
 
-**Export DXF** downloads the current plan at 1:1 in millimetres. All four layers are included even when hidden in the preview. Walls are outlines, openings show glazing and door leaves, furniture uses bounding rectangles, and dimensions are guide lines. Labels, native CAD dimension objects, materials and edit history are omitted. Some R12 readers may ignore unit metadata. Verify the 11,200 mm inside span and a 900 mm bedroom door before using the drawing.
+- **TypeScript and Vite** for the app, with no interface framework.
+- **SVG** for the plan and **Three.js** for the 3D view. Code generates the furniture models and textures, so there are no model files to download.
+- **IndexedDB** for projects and their history.
 
-**Import DXF** opens a separate read-only reference in the browser. Choose an ASCII DXF up to 4 MiB with at most 128 visible line layers. Only LINE entities appear, projected onto the XY plane. The preview reports skipped entities, including blocks, polylines, arcs and text. Choose units explicitly if the file has no usable scale. Return to Willow House to resume the original edit. DWG and conversion into editable walls are future work.
+### Speed
+
+We measured the 3D view at 1440 × 900 on a laptop with an i7-1265U and Intel Iris Xe graphics, in Chromium. The values are 95th percentiles for the larger home, Banyan.
+
+| Action | Measured | Limit |
+| --- | --- | --- |
+| Change a wall in 3D | 36 to 41 ms | 50 ms |
+| Drag a sofa in 3D | 36 ms | 50 ms |
+| Turn the view | 17 ms per frame | 33.4 ms |
+| Walk | 17 ms per frame | 33.4 ms |
+
+[PROGRESS.md](PROGRESS.md) records each measurement with its conditions, including the reviews that failed.
+
+## Check a change
+
+```sh
+npm run check       # lint, types, tests, speed limits and build
+npx playwright install chromium   # once
+npm run journeys    # drives the built app in real browsers
+```
+
+Run `npm run build` before the journeys if you skip the first command. GitHub runs the same checks on each pull request. Close other heavy programs if a speed limit fails.
 
 ## Repository map
 
-| Path | Responsibility |
+| Path | Contents |
 | --- | --- |
-| [studio/](studio/) | Browser tools, 2D and 3D views, project storage and export |
-| [server/](server/) | Optional natural-language interpretation service |
-| [packages/plan/](packages/plan/) | Spatial model and validated edits |
-| [packages/document/](packages/document/) | Project format, history and migrations |
-| [packages/layout/](packages/layout/) | Candidate generation and ranking |
-| [assets/](assets/) | Catalog files and licensing records |
-| [fixtures/](fixtures/) | Shared example plans and geometry cases |
-| [eval/](eval/) | Evaluation cases for generation and language interpretation |
-| [tests/](tests/) | Cross-package and browser journeys |
-| [design/](design/) | Decision brief, visual studies and disposable experiments |
+| [studio/](studio/) | The app: plan, 3D view, furniture, finishes and storage |
+| [packages/plan/](packages/plan/) | The plan engine |
+| [packages/document/](packages/document/) | Project format and history |
+| [fixtures/](fixtures/) | Willow House, Banyan Apartment and test cases |
+| [tests/](tests/) and [benchmarks/](benchmarks/) | Unit tests, browser journeys and measurements |
+| [design/](design/) | Decisions, visual studies and experiments |
+| [server/](server/), [packages/layout/](packages/layout/), [eval/](eval/), [assets/](assets/) | Reserved for planned features, no working code yet |
 
-## Check the workspace
+Read [PROJECT.md](PROJECT.md) for scope, [PRODUCT.md](PRODUCT.md) for goals, [CONTEXT.md](CONTEXT.md) for terms and the [decision brief](design/DECISION-BRIEF.md) for the reasoning behind the design.
 
-Run `npm run check` for lint, strict type checking, tests and a production build. Use `npm test` for just the tests. The speed limits run last and on their own (`npm run test:timing`), so close other heavy programs if one fails. The [decision brief](design/DECISION-BRIEF.md) describes how to reproduce the earlier design experiments.
+## Limits
 
-See [project scope](PROJECT.md), [product goals](PRODUCT.md), [domain terminology](CONTEXT.md) and [current progress](PROGRESS.md).
+- Homes have one level, without a roof or a designed outside.
+- We test in Chromium on Windows and Linux, with touch simulated at phone size. Real phones and tablets, Firefox and Safari have had little testing.
+- The plans are concepts. Ask a qualified professional before you build from one.
+
+## License
+
+[MIT](LICENSE). You may use, change and share the code if you keep the copyright notice.

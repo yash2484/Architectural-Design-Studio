@@ -36,7 +36,8 @@ Realistic still images stay in a later phase. The [order of the next features](.
 
 | Question | Decision |
 | --- | --- |
-| How it starts | A **Walk** button in the 3D view. It starts in the selected room or beside the selected object. With nothing selected it starts just inside a door that leads outside, and otherwise in the largest room |
+| How it starts | A **Walk** button in the 3D view. It starts in the selected room, or beside the selected furniture or opening. Otherwise, and when a wall is selected, it starts just inside a door that leads outside, or else in the largest room |
+| First view | In each room, the place and direction that show the most furniture, windows and distance, a little downwards, with no wall, open door or tall object right in front |
 | How it ends | Escape or the same button. The orbit view comes back exactly as it was |
 | Moving | W A S D or the arrow keys walk, a drag looks around, and a click or tap on the floor walks there through the doors. A list of rooms stands you in any room at once, so a big home is quick to look through and a room without a door can be seen too |
 | Screen | The picture fills the window under the header. Drawing tools and Properties come back when the walk ends |

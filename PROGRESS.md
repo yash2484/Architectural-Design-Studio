@@ -1,5 +1,35 @@
 # Project progress
 
+## 2026-12-26 — Walk at eye level, new README and license
+
+**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. Waiting for GitHub, an independent review and Yash.
+
+**Walking.** **Walk** in the 3D view starts it, with keys, mouse or touch. The picture fills the window, and a list goes to any room at once. Walls, windows, open doors and furniture stop the walker. The plan never changes. The header no longer overlaps on phones.
+
+**Seen from inside.** Ceilings, daylight that is worked out per room when the plan changes, sun through the windows, a calm horizon, and finer wood and fabric up close. The orbit view changed only in the grain at the ends of wide cabinets and similar pieces, in at most 0.5 % of the pixels.
+
+**Found while combining.** The first view of most rooms was a bare wall, so each room now opens with the view that shows the most of it. After an edit in another room the shade around furniture was wrong until the walk started again. The graphics card did not take over the smaller levels of a 3D texture that was written a second time, so it now gets a new texture. A test covers both.
+
+**Local PASS.** Lint, types, build, 421 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
+
+**Speed.** i7-1265U, Intel Iris Xe, 1440 × 900, headless Chromium on the graphics card.
+
+| Measure | Result | Limit |
+| --- | --- | --- |
+| Walking and turning in Willow and Banyan, 636 frames each | 16.7 ms p95 | 33.4 ms, PASS |
+| The same in Banyan at pixel ratio 2, 624 frames | 16.8 ms p95, one frame of 66.7 ms | 33.4 ms, PASS |
+| Starting a walk, first and later | 183 to 212 ms, then 37 to 101 ms | none set |
+| Going to a room, 180 times in Banyan | 23 ms p95, 62 ms at most | none set |
+| Walls `hall-east` and `facade-east` in orbit, one run each | 39.3 and 41.1 ms p95 | 50 ms, PASS |
+| Sofa drag in orbit, one run | 35.7 ms p95 | 50 ms, PASS |
+| Orbit in Banyan from three heights | 16.8 ms p95 | 33.4 ms, PASS |
+
+One room change in an earlier run took 3.2 s. It did not come back in the 180 repeats, where our own code took 60 ms at most. The cause is unknown.
+
+**README and license.** The README shows the app first and says what works and what is planned. The instructions moved to [studio/GUIDE.md](studio/GUIDE.md). Yash chose the MIT license.
+
+**Known gaps.** Not tested on a real phone, in Safari or in Firefox. Views from the windows are plain until the outside is designed. From Banyan's kitchen one sees the home's own bare outside walls.
+
 ## 2026-12-25 — Ground, editing in 3D and a second home
 
 **Merged.** PR 10 is in `main` as `78fd46d`: steps 4 and 5 of [Furnished 3D](design/FURNISHED-3D.md#steps) and the Banyan Apartment. Yash tried it on 2026-12-26, said that selecting and moving work fine, and asked for the merge. Fine detail is refined later. The eye level walk is next, before the realistic pictures. Its decisions are in [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6).
