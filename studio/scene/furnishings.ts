@@ -1,0 +1,216 @@
+import { BufferAttribute, BufferGeometry, Color, type Group, type Material, Mesh, MeshStandardMaterial, type Texture, Vector4 } from "three";
+import { type Finish, type Finishes, PALETTE } from "./finishes.ts";
+import { type Halo, type Rug, rugShade } from "./floors.ts";
+import { GRAIN_MEAN } from "./textures.ts";
+
+/** What the furniture needs to know about one item in the scene. */
+export interface Shown {
+  /** Where the item stands, with one mesh per part. They answer rays and carry the material, but are not drawn. */
+  readonly object: Group;
+  readonly parts: readonly { readonly mesh: Mesh<BufferGeometry, Material> }[];
+  readonly rug?: Rug;
+  readonly halo?: Halo;
+}
+
+type Shine = keyof typeof PALETTE;
+const NAMES = Object.keys(PALETTE) as Shine[], INDEX = new Map<string, number>(NAMES.map((name, i) => [name, i]));
+/** How strongly the grain shows on each wood. Paint hides nearly all of it. */
+const GRAIN: Partial<Record<Finish, number>> = { oak: 1, walnut: 1.25, black: 0.4 };
+
+/**
+ * One material for every solid finish, which each vertex names. It has the colours and roughness of the finishes, the
+ * grain of wood, and less light from the sky near the floor and underneath, where other things are in its way.
+ * The height is read inside each triangle (`centroid`). At the middle of a pixel, a face a few millimetres high would
+ * already count as standing high above the rug it belongs to.
+ */
+function furnitureMaterial(grain: Texture, finishes: Finishes, floor: { value: number }) {
+  const { polygonOffset, polygonOffsetFactor, polygonOffsetUnits } = finishes.oak;
+  const material = new MeshStandardMaterial({ name: "furniture", polygonOffset, polygonOffsetFactor, polygonOffsetUnits });
+  const looks = NAMES.map(name => {
+    const { roughness, metalness = 0, emissiveIntensity = 0 } = PALETTE[name] as { roughness: number; metalness?: number; emissiveIntensity?: number };
+    return new Vector4(roughness, metalness, GRAIN[name] ?? 0, emissiveIntensity);
+  });
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {
+      grain: { value: grain }, floorHeight: floor, tints: { value: NAMES.map(name => new Color(PALETTE[name].color)) }, looks: { value: looks }, glow: { value: new Color(PALETTE.shade.emissive) },
+      grainSize: { value: grain.repeat },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>
+        attribute float finish;
+        uniform vec3 tints[${NAMES.length}];
+        uniform vec4 looks[${NAMES.length}];
+        uniform vec2 grainSize;
+        uniform float floorHeight;
+        varying vec3 vTint;
+        varying vec4 vLook;
+        varying vec2 vPlank;
+        centroid varying vec2 vReach;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vTint = tints[int(finish)];
+        vLook = looks[int(finish)];
+        vPlank = uv * grainSize;
+        vReach = vec2(position.y - floorHeight, normal.y);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        uniform sampler2D grain;
+        uniform vec3 glow;
+        varying vec3 vTint;
+        varying vec4 vLook;
+        varying vec2 vPlank;
+        centroid varying vec2 vReach;`)
+      .replace("#include <map_fragment>", `diffuseColor.rgb *= vTint * mix(1.0, texture2D(grain, vPlank).r / ${GRAIN_MEAN.toFixed(3)}, vLook.z);`)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vLook.x;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vLook.y;")
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow * vLook.w;")
+      .replace("#include <aomap_fragment>", `// Rugs are too thin to be in the shade of themselves.
+        float low = (1.0 - smoothstep(0.0, 0.55, vReach.x)) * smoothstep(0.012, 0.03, vReach.x);
+        reflectedLight.indirectDiffuse *= (1.0 - 0.34 * low * low * (1.0 - max(vReach.y, 0.0))) * (1.0 - 0.3 * max(-vReach.y, 0.0));`);
+  };
+  return material;
+}
+
+/** Where one part lies in the shared buffers. */
+interface Run { readonly geometry: BufferGeometry; readonly layer: number; readonly vertex: number; readonly vertices: number; readonly index: number; readonly indices: number }
+interface Placement { readonly runs: readonly Run[]; x: number; y: number; z: number; turn: number; hidden: boolean; finishes: string }
+
+/** Solid things throw a shadow. Rugs and glass do not. */
+const SOLID = 0, FLAT = 1, GLASS = 2, LAYERS = [SOLID, FLAT, GLASS] as const;
+/** The warning colour covers glass too. */
+const layerOf = ({ rug }: Shown, { material }: Mesh<BufferGeometry, Material>) => material.name === "glass" ? GLASS : rug ? FLAT : SOLID;
+
+/**
+ * Draws all furniture in a few calls, however many items there are. Each item still has its own meshes in the building,
+ * which rays meet. Here their triangles are copied into shared buffers. A moved or recoloured item rewrites its own part
+ * of them, and only another set of models lays them out again.
+ */
+export class Furnishings {
+  /** Solid furniture, rugs, glass and the shade on rugs. */
+  readonly meshes: readonly Mesh[];
+  readonly #material: MeshStandardMaterial;
+  readonly #floor = { value: 0 };
+  readonly #shade: Mesh;
+  #placements: Placement[] = [];
+  #shadeKey = "";
+
+  constructor(finishes: Finishes, grain: Texture, shade: Material) {
+    this.#material = furnitureMaterial(grain, finishes, this.#floor);
+    this.#shade = new Mesh(new BufferGeometry(), shade);
+    const drawn = LAYERS.map(layer => {
+      const mesh = new Mesh(new BufferGeometry(), layer === GLASS ? finishes.glass : this.#material);
+      mesh.castShadow = layer === SOLID;
+      mesh.receiveShadow = true;
+      return mesh;
+    });
+    this.meshes = [...drawn, this.#shade];
+    ["furniture", "rugs", "furniture-glass", "rug-shade"].forEach((name, i) => {
+      const mesh = this.meshes[i] as Mesh;
+      mesh.name = name;
+      mesh.visible = mesh.matrixAutoUpdate = false;
+      // The buffers hold the whole home, which is in view as good as always.
+      mesh.frustumCulled = false;
+      mesh.raycast = () => {};
+    });
+  }
+
+  get material(): Material { return this.#material; }
+
+  /** Draws these items and nothing else. Only what differs from the last time is written. */
+  show(items: readonly Shown[], elevationMm: number) {
+    this.#floor.value = elevationMm / 1000;
+    const same = items.length === this.#placements.length && items.every((item, i) => {
+      const { runs } = this.#placements[i] as Placement;
+      return runs.length === item.parts.length && item.parts.every(({ mesh }, k) => runs[k]?.geometry === mesh.geometry && runs[k]?.layer === layerOf(item, mesh));
+    });
+    if (!same) this.#layOut(items);
+    items.forEach((item, i) => { this.#write(item, this.#placements[i] as Placement); });
+    this.#shadeRugs(items, elevationMm);
+  }
+
+  #layOut(items: readonly Shown[]) {
+    const indices = LAYERS.map(() => 0);
+    let vertices = 0;
+    this.#placements = items.map(item => ({
+      x: NaN, y: NaN, z: NaN, turn: NaN, hidden: true, finishes: "",
+      runs: item.parts.map(({ mesh }) => {
+        const layer = layerOf(item, mesh), { geometry } = mesh, count = geometry.getAttribute("position").count, length = geometry.getIndex()?.count ?? 0;
+        const run: Run = { geometry, layer, vertex: vertices, vertices: count, index: indices[layer] as number, indices: length };
+        vertices += count;
+        indices[layer] = run.index + length;
+        return run;
+      }),
+    }));
+    const position = new BufferAttribute(new Float32Array(vertices * 3), 3), normal = new BufferAttribute(new Float32Array(vertices * 3), 3);
+    const uv = new BufferAttribute(new Float32Array(vertices * 2), 2), finish = new BufferAttribute(new Float32Array(vertices), 1);
+    for (const { runs } of this.#placements) for (const { geometry, vertex } of runs) uv.array.set(geometry.getAttribute("uv").array, vertex * 2);
+    for (const layer of LAYERS) {
+      const mesh = this.meshes[layer] as Mesh, length = indices[layer] as number;
+      mesh.geometry.dispose();
+      mesh.geometry = new BufferGeometry().setAttribute("position", position).setAttribute("normal", normal).setAttribute("uv", uv).setAttribute("finish", finish)
+        .setIndex(new BufferAttribute(new Uint32Array(length), 1));
+      mesh.visible = length > 0;
+    }
+  }
+
+  #write({ object, parts }: Shown, placed: Placement) {
+    const { position: { x, y, z }, rotation: { y: turn } } = object, hidden = !parts[0]?.mesh.layers.isEnabled(0);
+    const finishes = parts.map(({ mesh }) => mesh.material.name).join(), first = placed.runs[0];
+    if (!first) return;
+    const vertices = placed.runs.reduce((sum, run) => sum + run.vertices, 0);
+    const attribute = (name: string) => {
+      const found = (this.meshes[SOLID] as Mesh).geometry.getAttribute(name) as BufferAttribute;
+      found.addUpdateRange(first.vertex * found.itemSize, vertices * found.itemSize);
+      found.needsUpdate = true;
+      return found.array;
+    };
+    if (x !== placed.x || y !== placed.y || z !== placed.z || turn !== placed.turn) {
+      const cos = Math.cos(turn), sin = Math.sin(turn), position = attribute("position"), normal = attribute("normal");
+      for (const { geometry, vertex, vertices: count } of placed.runs) {
+        const from = geometry.getAttribute("position").array, facing = geometry.getAttribute("normal").array;
+        for (let i = 0, to = vertex * 3; i < count * 3; i += 3, to += 3) {
+          const px = from[i] as number, pz = from[i + 2] as number, nx = facing[i] as number, nz = facing[i + 2] as number;
+          position[to] = px * cos + pz * sin + x;
+          position[to + 1] = (from[i + 1] as number) + y;
+          position[to + 2] = pz * cos - px * sin + z;
+          normal[to] = nx * cos + nz * sin;
+          normal[to + 1] = facing[i + 1] as number;
+          normal[to + 2] = nz * cos - nx * sin;
+        }
+      }
+      Object.assign(placed, { x, y, z, turn });
+    }
+    if (finishes !== placed.finishes) {
+      const finish = attribute("finish");
+      placed.runs.forEach(({ vertex, vertices: count }, i) => {
+        finish.fill(INDEX.get(parts[i]?.mesh.material.name ?? "") ?? 0, vertex, vertex + count);
+      });
+      placed.finishes = finishes;
+    }
+    if (hidden !== placed.hidden) {
+      // A hidden item keeps its place, but its triangles all shrink to one point.
+      for (const { geometry, layer, vertex, index, indices } of placed.runs) {
+        const target = (this.meshes[layer] as Mesh).geometry.getIndex() as BufferAttribute, source = geometry.getIndex()?.array ?? [];
+        for (let i = 0; i < indices; i++) target.array[index + i] = hidden ? 0 : (source[i] as number) + vertex;
+        target.addUpdateRange(index, indices);
+        target.needsUpdate = true;
+      }
+      placed.hidden = hidden;
+    }
+  }
+
+  #shadeRugs(items: readonly Shown[], elevationMm: number) {
+    const rugs = items.flatMap(({ rug }) => rug ?? []), halos = rugs.length ? items.flatMap(({ halo }) => halo ?? []) : [];
+    const key = JSON.stringify([rugs, halos, elevationMm]);
+    if (key === this.#shadeKey) return;
+    this.#shadeKey = key;
+    const geometry = rugShade(rugs, halos, elevationMm);
+    this.#shade.geometry.dispose();
+    this.#shade.geometry = geometry ?? new BufferGeometry();
+    this.#shade.visible = geometry !== undefined;
+  }
+
+  dispose() {
+    for (const { geometry } of this.meshes) geometry.dispose();
+    this.#placements = [];
+  }
+}

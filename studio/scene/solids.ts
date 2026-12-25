@@ -1,7 +1,7 @@
 import { type BufferGeometry, Color, ShapeUtils, Vector2 } from "three";
 import type { Box, Point } from "../../packages/plan/model.ts";
 import { Floats, trianglesOf, trianglesSharing } from "./buffers.ts";
-import { isFloor, isPaint, type Surface } from "./finishes.ts";
+import { isFloor, isPaint, isWood, type Surface } from "./finishes.ts";
 import { TONE_M } from "./textures.ts";
 
 /** Outside directions of the building: north (-Z), east (+X), south (+Z) and west (-X). */
@@ -12,7 +12,15 @@ export const SIDES: readonly { readonly side: Side; readonly x: number; readonly
 export type Heights = readonly [north: number, east: number, south: number, west: number];
 
 /** Part of one upright face, from `lo` to `hi` along it in plan millimetres. */
-export interface Stretch<T = Surface> { readonly lo: number; readonly hi: number; readonly finish: T }
+export interface Stretch<T = Surface> {
+  readonly lo: number;
+  readonly hi: number;
+  readonly finish: T;
+  /** How far each end is from the nearest corner of its room, where 1 is out of reach of its shade. */
+  readonly clear?: Clear;
+}
+export type Clear = readonly [lo: number, hi: number];
+const OPEN: Clear = [1, 1];
 /** An upright face of a box: whether it runs along X, and which way it looks along the other axis. */
 export type Upright = readonly [horizontal: boolean, into: 1 | -1];
 export interface Faces { readonly sides?: Surface; readonly top?: Surface; readonly bottom?: Surface }
@@ -50,11 +58,13 @@ class Bucket {
   /** Vertex runs of the pieces that a lowered outside wall takes with it. */
   readonly cuts: Cut[] = [];
 
-  vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
+  vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, clear = 1) {
     this.#positions.three(x, y, z);
     this.#normals.three(nx, ny, nz);
-    // Patterns are laid out from the plan origin and the floor, so they stay put when a wall moves. Paint only changes with height.
-    if (this.#layout === "paint") this.#uvs.two(0, (y - this.#floor) / TONE_M);
+    // Patterns are laid out from the plan origin and the floor, so they stay put when a wall moves. Paint only changes with height and towards corners.
+    if (this.#layout === "paint") this.#uvs.two(clear, (y - this.#floor) / TONE_M);
+    // Doors and frames stand upright, and so does their grain.
+    else if (this.#layout === "wood") this.#uvs.two(y, x + z);
     else if (this.#layout === "floor" || (this.#layout === "tile" && ny)) this.#uvs.two(x, z);
     else if (this.#layout === "tile") this.#uvs.two(nx ? z : x, y - this.#floor);
   }
@@ -74,19 +84,19 @@ class Bucket {
     else if (this.count > start) this.cuts.push({ start, end: this.count, side, from, upright });
   }
 
-  readonly #layout: "paint" | "tile" | "floor" | undefined;
+  readonly #layout: "paint" | "tile" | "floor" | "wood" | undefined;
   readonly #floor: number;
 
   constructor(surface: Surface, floor: number) {
-    this.#layout = isPaint(surface) ? "paint" : surface === "wall-tile" ? "tile" : isFloor(surface) ? "floor" : undefined;
+    this.#layout = isPaint(surface) ? "paint" : surface === "wall-tile" ? "tile" : isFloor(surface) ? "floor" : isWood(surface) ? "wood" : undefined;
     this.#floor = floor;
   }
 
   /** Some faces of a box between two corners. */
-  box(owner: number, faces: readonly Face[], x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  box(owner: number, faces: readonly Face[], x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, clear = OPEN) {
     for (const { normal: [nx, ny, nz], corners } of faces) {
       const base = this.count;
-      for (const [x, y, z] of corners) this.vertex(x ? x1 : x0, y ? y1 : y0, z ? z1 : z0, nx, ny, nz);
+      for (const [x, y, z] of corners) this.vertex(x ? x1 : x0, y ? y1 : y0, z ? z1 : z0, nx, ny, nz, clear[nx ? z : x]);
       this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
       this.owners.push(owner, owner);
     }
@@ -150,10 +160,10 @@ export class Solids {
   wall(owner: number, [x, y, w, d]: Box, from: number, to: number, faces: readonly (readonly Stretch[])[], side?: Side) {
     const y0 = (this.#elevation + from) / 1000, y1 = (this.#elevation + to) / 1000;
     UPRIGHTS.forEach(([horizontal], i) => {
-      for (const { lo, hi, finish } of faces[i] ?? []) {
+      for (const { lo, hi, finish, clear } of faces[i] ?? []) {
         const bucket = this.#bucket(finish), start = bucket.count;
         const [x0, x1, z0, z1] = horizontal ? [lo, hi, y, y + d] : [x, x + w, lo, hi];
-        bucket.box(owner, [UPRIGHT[i] as Face], x0 / 1000, y0, z0 / 1000, x1 / 1000, y1, z1 / 1000);
+        bucket.box(owner, [UPRIGHT[i] as Face], x0 / 1000, y0, z0 / 1000, x1 / 1000, y1, z1 / 1000, clear);
         if (side !== undefined) bucket.cut(start, side, y0, true);
       }
     });
