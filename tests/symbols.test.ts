@@ -30,6 +30,17 @@ describe("plan symbols agree with their 3D models at any size", () => {
     }
   });
 
+  test("a hob stands in the middle in both views or to the side in both", () => {
+    const middle = (values: readonly number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+    for (const w of [560, 600, 699, 700, 701, 702, 702.5, 703, 760, 900, 1600, 3350]) {
+      const rings = [...furnitureSymbol("hob-counter", w, 600).matchAll(/cx="([\d.]+)"/g)].map(([, x]) => Number(x));
+      const burners = furnitureModel("hob-counter", w, 600).find(part => part.finish === "graphite")?.geometry.boundingBox;
+      assert.ok(rings.length && burners);
+      const plan = middle(rings) - w / 2, built = (burners.min.x + burners.max.x) * 500;
+      assert.ok(Math.abs(plan - built) < 2, `${w} mm: ${plan} mm from the middle in the plan, ${built} mm in 3D`);
+    }
+  });
+
   test("no symbol of a counter has a side below zero", () => {
     for (const kind of ["counter", "sink-counter", "hob-counter"] as const) for (const w of WIDTHS) for (const h of [1, 40, 100, 111, 300, 600])
       assert.doesNotMatch(furnitureSymbol(kind, w, h), /(?:width|height)="-/, `${kind} of ${w} by ${h} mm`);

@@ -35,8 +35,17 @@ function pattern(size: number, width: number, height: number, texels: Uint32Arra
 
 /** Walls darken a little towards the floor, where less sky reaches them. V runs from the floor up to `TONE_M`. */
 export const TONE_M = 2.2;
+/** They also darken towards the corners of a room. U runs from a corner to where that ends. */
+export const CORNER_M = 0.9;
 export function wallToneTexture() {
-  const texture = new DataTexture(new Uint8Array(Uint32Array.of(texel([239, 238, 235]), texel([255, 255, 255])).buffer), 1, 2);
+  const across = 32, up = 32, texels = new Uint32Array(across * up);
+  for (let y = 0; y < up; y++) for (let x = 0; x < across; x++) {
+    const corner = (1 - x / (across - 1)) ** 2.6, foot = 1 - y / (up - 1);
+    const tone = (1 - 0.13 * corner) * (1 - 0.06 * foot - 0.07 * foot ** 7);
+    // What light a corner still gets came off the floor and the other wall, so it is a little warmer.
+    texels[y * across + x] = texel([255, 255 - 10 * (1 - tone), 255 - 26 * (1 - tone)], tone);
+  }
+  const texture = new DataTexture(new Uint8Array(texels.buffer), across, up);
   texture.colorSpace = SRGBColorSpace;
   texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
   texture.magFilter = texture.minFilter = LinearFilter;
@@ -53,7 +62,7 @@ export const WALNUT_BOARDS: Boards = { woods: [[158, 122, 94], [144, 110, 84]], 
 export function boardsTexture({ woods: [light, deeper], seam: gap }: Boards = OAK_BOARDS) {
   const size = 1024, rows = 16, deep = size / rows, texels = new Uint32Array(size * size), seam = texel(gap);
   const wave = Float32Array.from({ length: size }, (_, x) => Math.sin(x / size * Math.PI * 2) * 5 + Math.sin(x / size * Math.PI * 6 + 1) * 2.5);
-  const grain = Float32Array.from({ length: 256 }, (_, i) => (random(i, 11) * 0.6 + random(i >> 2, 12) * 0.4 - 0.5) * 0.045);
+  const grain = Float32Array.from({ length: 256 }, (_, i) => (random(i, 11) * 0.6 + random(i >> 2, 12) * 0.4 - 0.5) * 0.085);
   for (let row = 0; row < rows; row++) {
     const first = Math.floor((((row * 7) % rows) / rows + random(row, 3) * 0.05) * size), length = Math.floor(size * (0.42 + random(row, 5) * 0.16));
     // Two boards share each row. The second one wraps around the edge of the texture.
@@ -107,6 +116,40 @@ function addNoise(sum: Float32Array, size: number, cells: number, seed: number, 
     }
   }
 }
+
+/** Metres of wood that the grain covers before it repeats, along and across. */
+const GRAIN_M = { along: 2.4, across: 0.6 };
+/**
+ * The grain of a plank along U, as a tone that multiplies the colour of its wood: slow bands and fine streaks.
+ * Its brightest tone is 1 and its average `GRAIN_MEAN`.
+ */
+export function grainTexture() {
+  const size = 512, texels = new Uint32Array(size * size), mask = size - 1;
+  /** Streaks across a plank, from broad to fine. */
+  const streaks = (seed: number) => {
+    const sum = new Float32Array(size);
+    for (const [step, weight] of [[36, 0.24], [10, 0.28], [3, 0.3], [1, 0.18]] as const) {
+      const cells = Math.floor(size / step), at = (i: number) => random(i % cells, seed + step);
+      for (let i = 0; i < size; i++) {
+        const place = i * cells / size, cell = Math.floor(place), t = place - cell, k = t * t * (3 - 2 * t);
+        sum[i] = (sum[i] as number) + (at(cell) * (1 - k) + at(cell + 1) * k) * weight;
+      }
+    }
+    return sum;
+  };
+  // One set of streaks turns into another and back, so no line runs the whole length of a table.
+  const one = streaks(300), other = streaks(400);
+  for (let x = 0; x < size; x++) {
+    const turn = x / size * Math.PI * 2, mix = 0.5 + 0.5 * Math.sin(turn), wander = Math.round(Math.sin(turn + 1) * 9 + Math.sin(turn * 3) * 3 + size);
+    for (let y = 0; y < size; y++) {
+      const line = (y + wander) & mask, streak = (one[line] as number) * mix + (other[line] as number) * (1 - mix);
+      texels[y * size + x] = texel([255, 255, 255], Math.min(1, 1.05 - (1 - streak) * 0.24));
+    }
+  }
+  return pattern(size, GRAIN_M.along, GRAIN_M.across, texels);
+}
+/** Measured on the texture above, in linear light. Dividing by it keeps every wood at the colour it has in the palette. */
+export const GRAIN_MEAN = 0.85;
 
 /** Honed stone in one sheet: cloudy, with fine darker veins and no joints, so it never reads as tile. */
 export function stoneTexture() {

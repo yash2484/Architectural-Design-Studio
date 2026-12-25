@@ -5,6 +5,8 @@ import { Floats, trianglesOf } from "./buffers.ts";
 /** Height of the shading above the floor. Models start 1.25 mm up. */
 const LIFT = 0.6;
 const SHADE = new Color(0x3a322a);
+/** Polygons that were drawn before, to draw them again as they were. Indices count from their first vertex. */
+export interface Drawing { readonly positions: Float32Array; readonly shades: Float32Array; readonly indices: readonly number[] }
 type Corner = readonly [x: number, y: number, shade: number];
 
 /** An orthogonal outline as rectangles, cut at every corner. */
@@ -52,18 +54,41 @@ const FACETS: readonly Facet[] = [[0, STEPS + 1, 2 * (STEPS + 1), 3 * (STEPS + 1
   return [inner + i, inner + AROUND + i, inner + AROUND + next, inner + next];
 }))];
 
+/** Keeps the part of a convex polygon inside another one. Both run clockwise with Y down. */
+function inside(corners: readonly Corner[], outline: readonly (readonly [x: number, y: number])[]): readonly Corner[] {
+  let kept = corners;
+  outline.forEach(([ax, ay], i) => {
+    const [bx, by] = outline[(i + 1) % outline.length] as readonly [number, number], next: Corner[] = [];
+    const depth = ([x, y]: Corner) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    let a = kept.at(-1);
+    for (const b of kept) {
+      if (!a) break;
+      const da = depth(a), db = depth(b);
+      if (da * db < 0) {
+        const t = da / (da - db);
+        next.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+      }
+      if (db >= 0) next.push(b);
+      a = b;
+    }
+    kept = next;
+  });
+  return kept;
+}
+
 /** Flat polygons at one height, each vertex with a shade between 0 and 1. */
 class Shading {
-  readonly #height: number;
+  /** Metres. What is drawn next lies here. */
+  height: number;
   readonly #positions = new Floats();
   readonly #shades = new Floats();
   readonly #indices: number[] = [];
   readonly owners: number[] = [];
 
-  constructor(heightMm: number) { this.#height = heightMm / 1000; }
+  constructor(heightMm: number) { this.height = heightMm / 1000; }
 
   #vertex([x, y, shade]: Corner) {
-    this.#positions.three(x / 1000, this.#height, y / 1000);
+    this.#positions.three(x / 1000, this.height, y / 1000);
     this.#shades.one(shade);
   }
 
@@ -77,13 +102,13 @@ class Shading {
     }
   }
 
-  /** A box that fades out over `reach` around it, cut off at the edges of `within`. */
-  halo(owner: number, [x, y, w, d]: Box, reach: number, shade: number, within?: Box) {
+  /** A box that fades out over `reach` around it, cut off at the edges of `within` and of a convex `outline` in it. */
+  halo(owner: number, [x, y, w, d]: Box, reach: number, shade: number, within?: Box, outline?: readonly (readonly [x: number, y: number])[]) {
     const corners = HALO.map((point): Corner => [
       (point.right ? x + w : x) + point.x * reach, (point.bottom ? y + d : y) + point.y * reach, shade * point.level]);
     const [left, top, width, depth] = within ?? [], base = this.#shades.length;
     if (left === undefined || top === undefined || width === undefined || depth === undefined ||
-      (x - reach >= left && y - reach >= top && x + w + reach <= left + width && y + d + reach <= top + depth)) {
+      (!outline && x - reach >= left && y - reach >= top && x + w + reach <= left + width && y + d + reach <= top + depth)) {
       for (const corner of corners) this.#vertex(corner);
       for (const [i, j, k, l] of FACETS) {
         this.#indices.push(base + i, base + k, base + j, base + i, base + l, base + k);
@@ -91,20 +116,43 @@ class Shading {
       }
       return;
     }
-    for (const facet of FACETS) this.within(owner, facet.map(i => corners[i] as Corner), [left, top, width, depth]);
+    for (const facet of FACETS) this.within(owner, facet.map(i => corners[i] as Corner), [left, top, width, depth], outline);
   }
 
-  /** The part of a convex polygon inside a box. */
-  within(owner: number, corners: readonly Corner[], [x, y, w, d]: Box) {
+  /** The part of a convex polygon inside a box, and inside an outline in that box. */
+  within(owner: number, corners: readonly Corner[], [x, y, w, d]: Box, outline?: readonly (readonly [x: number, y: number])[]) {
     const kept = clip(clip(clip(clip(corners, 0, x, 1), 0, x + w, -1), 1, y, 1), 1, y + d, -1);
-    if (kept.length > 2) this.polygon(owner, kept);
+    const shown = outline && kept.length > 2 ? inside(kept, outline) : kept;
+    if (shown.length > 2) this.polygon(owner, shown);
   }
 
-  /** `colour` gives the red, green, blue and opacity of a shade. */
-  geometry(colour: (shade: number) => readonly [number, number, number, number]): BufferGeometry | undefined {
+  /** How much is drawn so far. */
+  get end(): readonly [vertices: number, indices: number] { return [this.#shades.length, this.#indices.length]; }
+
+  /** A copy of everything drawn since `end` was read. */
+  since([vertices, indices]: readonly [number, number]): Drawing {
+    return { positions: this.#positions.values.slice(vertices * 3), shades: this.#shades.values.slice(vertices), indices: this.#indices.slice(indices).map(index => index - vertices) };
+  }
+
+  repeat(owner: number, { positions, shades, indices }: Drawing) {
+    const base = this.#shades.length;
+    this.#positions.many(positions);
+    this.#shades.many(shades);
+    for (let i = 0; i < indices.length; i++) this.#indices.push((indices[i] as number) + base);
+    for (let i = 0; i < indices.length; i += 3) this.owners.push(owner);
+  }
+
+  /** A shade is the opacity of `colour`, or how far an opaque `colour` is darkened. */
+  geometry({ r, g, b }: Color, opaque = false): BufferGeometry | undefined {
     if (!this.#indices.length) return undefined;
     const shades = this.#shades.values, colors = new Float32Array(shades.length * 4);
-    for (let i = 0; i < shades.length; i++) colors.set(colour(shades[i] as number), i * 4);
+    for (let i = 0, to = 0; i < shades.length; i++, to += 4) {
+      const shade = shades[i] as number, left = opaque ? 1 - shade : 1;
+      colors[to] = r * left;
+      colors[to + 1] = g * left;
+      colors[to + 2] = b * left;
+      colors[to + 3] = opaque ? 1 : shade;
+    }
     return trianglesOf(this.#positions.values, this.#indices, { color: [colors, 4] });
   }
 }
@@ -123,12 +171,23 @@ export class ContactShade {
   /** Floor of each triangle. */
   get owners(): readonly number[] { return this.#shading.owners; }
 
-  /** Shades a box and fades out over `reach` around it. */
-  around(box: Box, reach: number, shade: number) {
+  /**
+   * Shades a box and fades out over `reach` around it. `drawn` keeps the result by the piece of room it lies in, for
+   * the next revision, where most things stand as they did.
+   */
+  around({ box, reach, shade }: Halo, drawn: Map<string, Drawing>) {
     const [x, y, w, d] = box;
     for (const [owner, parts] of this.#rooms) for (const part of parts) {
       const [px, py, pw, pd] = part;
-      if (px < x + w + reach && px + pw > x - reach && py < y + d + reach && py + pd > y - reach) this.#shading.halo(owner, box, reach, shade, part);
+      if (!(px < x + w + reach && px + pw > x - reach && py < y + d + reach && py + pd > y - reach)) continue;
+      const key = part.join(), before = drawn.get(key), { end } = this.#shading;
+      if (before) this.#shading.repeat(owner, before);
+      else {
+        this.#shading.halo(owner, box, reach, shade, part);
+        // Only the last few places of a wall being dragged are worth keeping.
+        if (drawn.size > 8) drawn.clear();
+        drawn.set(key, this.#shading.since(end));
+      }
     }
   }
 
@@ -150,7 +209,26 @@ export class ContactShade {
     }
   }
 
-  geometry() { return this.#shading.geometry(shade => [SHADE.r, SHADE.g, SHADE.b, shade]); }
+  geometry() { return this.#shading.geometry(SHADE); }
+}
+
+/** A rug on the floor, `height` above it. A round one fills its box. */
+export interface Rug { readonly box: Box; readonly height: number; readonly round: boolean }
+/** What something shades around it. */
+export interface Halo { readonly box: Box; readonly reach: number; readonly shade: number }
+const CIRCLE = Array.from({ length: 24 }, (_, i) => [0.5 + Math.cos(i * Math.PI / 12) / 2, 0.5 + Math.sin(i * Math.PI / 12) / 2] as const);
+
+/** The same soft shading on top of rugs, which hide the shading of the floor. */
+export function rugShade(rugs: readonly Rug[], halos: readonly Halo[], elevationMm: number) {
+  const shading = new Shading(0);
+  for (const { box: rug, height, round } of rugs) {
+    const [x, y, w, d] = rug;
+    shading.height = (elevationMm + height + LIFT) / 1000;
+    const edge = round ? CIRCLE.map(([u, v]) => [x + u * w, y + v * d] as const) : undefined;
+    for (const { box, reach, shade } of halos) if (box[0] < x + w + reach && box[0] + box[2] > x - reach && box[1] < y + d + reach && box[1] + box[3] > y - reach)
+      shading.halo(0, box, reach, shade, rug, edge);
+  }
+  return shading.geometry(SHADE);
 }
 
 /** Shade on the ground around the building, `reach` past its outer walls, over a ground of `colour`. */
@@ -158,5 +236,5 @@ export function groundShade(outlines: readonly (readonly Point[])[], wall: numbe
   const shading = new Shading(heightMm), reach = 900;
   for (const outline of outlines) for (const [x, y, w, d] of rectangles(outline))
     shading.halo(0, [x - wall, y - wall, w + 2 * wall, d + 2 * wall], reach, 0.3);
-  return shading.geometry(shade => [colour.r * (1 - shade), colour.g * (1 - shade), colour.b * (1 - shade), 1]);
+  return shading.geometry(colour, true);
 }

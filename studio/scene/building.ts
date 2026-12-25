@@ -2,14 +2,16 @@ import { Box3, type BufferGeometry, Group, type Intersection, type Material, Mes
 import { analyze } from "../../packages/plan/engine.ts";
 import { type FloorFinish, floorFinish, wallFinish } from "../../packages/plan/finishes.ts";
 import type { Box, FurnitureKind, Item, Opening, Plan, Point } from "../../packages/plan/model.ts";
-import {DOOR_HEAD_MM,furnitureBounds,furnitureCollisionIds,furnitureForm,furnitureHeights,furnitureObstacleBoxes,hangs,liesFlat,overlap} from '../../packages/plan/furniture.ts';
+import {DOOR_HEAD_MM,furnitureBounds,furnitureClashes,furnitureForm,furnitureHeights,furnitureHitsWall,furnitureObstacleBoxes,hangs,liesFlat,overlap} from '../../packages/plan/furniture.ts';
 import { dressing } from "./dressing.ts";
-import { Edges } from "./edges.ts";
-import { BACKGROUND, createFinishes, createSurfaces, type Finish, type Finishes, isWall, type Surfaces, type WallSurface, wallSurface } from "./finishes.ts";
-import { ContactShade, groundShade } from "./floors.ts";
+import { Edges, type Exposure } from "./edges.ts";
+import { createFinishes, createSurfaces, type Finish, type Finishes, GROUND, isPaint, isWall, type Surfaces, type WallSurface, wallSurface } from "./finishes.ts";
+import { ContactShade, type Drawing, groundShade, type Halo } from "./floors.ts";
+import { Furnishings, type Shown } from "./furnishings.ts";
 import { furnitureModel, type Part } from "./models/index.ts";
 import { casing, furnishOpening, type OpeningPart, paneLine, SKIRTING } from "./openings.ts";
-import { type Drawn, type Heights, type Side, slice, Solids, type Stretch, UPRIGHTS } from "./solids.ts";
+import { CORNER_M } from "./textures.ts";
+import { type Clear, type Drawn, type Heights, type Side, slice, Solids, type Stretch, UPRIGHTS } from "./solids.ts";
 
 /**
  * Fixed vertical profile in millimetres above finished floor. The plan records no heights yet,
@@ -28,10 +30,19 @@ export const HEIGHTS_MM = {
 /** How far the shading reaches around what stands on legs or one foot. Light comes in under it, so the shading is fainter. */
 const ON_LEGS:Partial<Record<FurnitureKind,number>>={'dining-table':420,'coffee-table':420,desk:420,console:220,bench:220,'side-table':180,
   'dining-chair':180,'office-chair':220,'bar-stool':150,'floor-lamp':130,plant:200};
+/** What is round seen from above. A box of shading would show its corners. */
+const ROUND=new Set<FurnitureKind|undefined>(['coffee-table','side-table','bar-stool','floor-lamp','plant']);
+/** The shading around something that stands on the floor. That of a round thing starts further in and has rounder corners. */
+function haloOf(kind:FurnitureKind|undefined,box:Box):Halo{
+  const under=kind&&ON_LEGS[kind],[x,y,w,d]=box,inset=ROUND.has(kind)?Math.min(w,d)*0.4:0;
+  return {box:[x+inset,y+inset,w-2*inset,d-2*inset],reach:(under??240)+inset,shade:under?0.22+inset*0.0002:0.4};
+}
 /** How far from a wall something may be and still count as hanging on it. */
 const ON_WALL_MM=60;
 /** More than the thickness of a rug's pattern above its border. */
 const RUG_MM=5;
+/** Height of the pattern of a rug above the floor it lies on. */
+const RUG_TOP_MM=12.5;
 
 /** Every outside wall at its real height. */
 export const FULL: Heights = [HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall];
@@ -62,16 +73,48 @@ function coated(stretches: readonly Room[], walls: readonly WallSurface[]): Stre
   }
   return runs;
 }
+/** Splits painted stretches where the shade of a corner of their room starts, so each part changes evenly from end to end. */
+export function cornered(stretches: readonly Stretch[], seen: readonly Exposure[]): Stretch[] {
+  const reach = CORNER_M * 1000;
+  return stretches.flatMap(stretch => {
+    if (!isPaint(stretch.finish)) return stretch;
+    const parts: Stretch[] = [], { finish } = stretch;
+    let at = stretch.lo;
+    const put = (hi: number, clear?: Clear) => {
+      if (hi > at) parts.push({ lo: at, hi, finish, ...(clear ? { clear } : {}) });
+      at = Math.max(at, hi);
+    };
+    for (const { lo: from, hi: to, edge } of [...seen].sort((a, b) => a.lo - b.lo)) {
+      const lo = Math.max(at, from), hi = Math.min(stretch.hi, to);
+      if (hi <= lo) continue;
+      const first = edge.corners[0] > 0 ? edge.lo : -Infinity, last = edge.corners[1] > 0 ? edge.hi : Infinity;
+      const near = first + reach > lo, far = last - reach < hi;
+      if (!near && !far) continue;
+      put(lo);
+      const middle = (first + last) / 2, start = (value: number) => (value - first) / reach, end = (value: number) => (last - value) / reach;
+      if (near && far && middle > lo && middle < hi) {
+        put(middle, [start(lo), start(middle)]);
+        put(hi, [end(middle), end(hi)]);
+      } else if (near && (!far || middle >= hi)) put(hi, [start(lo), start(hi)]);
+      else put(hi, [end(lo), end(hi)]);
+    }
+    if (!parts.length) return stretch;
+    put(stretch.hi);
+    return parts;
+  });
+}
 /** Where two floors meet, the threshold follows the first of these. */
 const THRESHOLDS: readonly FloorFinish[] = ["boards", "walnut-boards", "stone", "tile", "dark-tile", "carpet"];
 
 /** One item in the scene. The next revision takes it over when only its colour or its neighbours changed. */
-interface Placed {
+interface Placed extends Shown {
   readonly item: Item;
-  readonly object: Group;
-  readonly parts: readonly { readonly mesh: Mesh; readonly part: Finish }[];
+  readonly parts: readonly { readonly mesh: Mesh<BufferGeometry, Material>; readonly part: Finish }[];
   readonly bounds: Box3;
   readonly height: number;
+  readonly halo?: Halo;
+  /** The shading around it as drawn before. */
+  readonly shaded: Map<string, Drawing>;
   overlaps: boolean;
 }
 const sameItem = (a: Item, b: Item) => a === b || (a.id === b.id && a.kind === b.kind && (a.rotation ?? 0) === (b.rotation ?? 0) && a.footprint.every((value, i) => value === b.footprint[i]));
@@ -98,6 +141,9 @@ export class Building {
   #coated: Mesh[] = [];
   #paint = "";
   readonly #placed = new Map<string, Placed>();
+  readonly #items: Plan["items"];
+  /** Items that stand in each other's way. */
+  readonly #clashing: ReadonlySet<string>;
   readonly #owners = new Map<Mesh, readonly number[]>();
   readonly #furnitureOwners=new Map<Mesh,number>();
   /** What hangs on an outside wall, by side, and how high it reaches. */
@@ -126,8 +172,10 @@ export class Building {
       return { owner, outline };
     });
     /** The wall faces of a box, each with the rooms that look at it. */
-    const wall = (owner: number, box: Box, from: number, to: number, faces: readonly (readonly Room[])[], side: Side | undefined) =>
-      this.#coats.push((coat, { walls }) => coat.wall(owner, box, from, to, faces.map(face => coated(face, walls)), side));
+    const wall = (owner: number, box: Box, from: number, to: number, faces: readonly (readonly Room[])[], side: Side | undefined) => {
+      const seen = UPRIGHTS.map(([horizontal, into]) => edges.along(box, horizontal, into));
+      this.#coats.push((coat, { walls }) => coat.wall(owner, box, from, to, faces.map((face, i) => cornered(coated(face, walls), seen[i] ?? [])), side));
+    };
     /** The recess of a window from one face of its wall to the other. Each side of the glass belongs to the room there. */
     const recess = (cut: Box, along: boolean, end: 0 | -1): readonly Room[] => edges.across(cut, along, end, paneLine(cut, along, edges));
     /** The faces of what lies in the wall line at each end of `box`: a jamb, or the strip of wall that meets it there. Half a wall shows its half of them. */
@@ -214,7 +262,11 @@ export class Building {
       furnishOpening(solids, opening, cut, along, span, edges, beside.get(opening.id) ?? [0, 0], side, part => own(part, opening.id));
     }
 
-    const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
+    // Items only have to be compared with each other when one of them changed. A wall being dragged leaves them all alone.
+    this.#items=plan.items;
+    this.#clashing=previous&&previous.#items===plan.items?previous.#clashing:new Set(plan.items.filter(item=>furnitureClashes(plan,item).length).map(({id})=>id));
+    const obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts);
+    const collisions=new Set(plan.items.filter(item=>this.#clashing.has(item.id)||furnitureHitsWall(item,obstacles)).map(({id})=>id));
     const rugs:{bounds:Box;lift:number}[]=[];
     const earlier=previous?previous.#placed:undefined;
     for(const item of plan.items){
@@ -232,13 +284,16 @@ export class Building {
         object.position.set((x+w/2)/1000,(elevation+lift)/1000,(y+d/2)/1000);
         object.rotation.y=-rotation*Math.PI/180;
         object.userData={kind:'furniture',id:item.id};
+        // Rays ignore this. `Furnishings` draws all items together.
+        object.visible=false;
         const meshes=parts.map(({finish,geometry})=>{
-          const mesh=new Mesh(geometry,finishes[finish]);
+          const mesh:Mesh<BufferGeometry,Material>=new Mesh(geometry,finishes[finish]);
           mesh.castShadow=!flat&&finish!=='glass';mesh.receiveShadow=true;
           mesh.userData=(object as Group).userData;(object as Group).add(mesh);
           return {mesh,part:finish};
         });
-        placed={item,object,parts:meshes,bounds:new Box3().setFromObject(object),height:elevation+lift,overlaps:false};
+        placed={item,object,parts:meshes,bounds:new Box3().setFromObject(object),height:elevation+lift,overlaps:false,shaded:new Map(),
+          ...(flat?{rug:{box:bounds,height:lift+RUG_TOP_MM,round:kind==='round-rug'}}:hangs(item)?{}:{halo:haloOf(kind,bounds)})};
       }
       this.#placed.set(item.id,placed);
       for(const {mesh} of placed.parts)this.#furnitureOwners.set(mesh,owner);
@@ -249,9 +304,7 @@ export class Building {
         const wall=[rotation/90,0,1,2,3].flatMap(turn=>backing.filter(({box,side})=>(side===undefined||side===turn)&&overlap(box,near[turn] as Box)))[0];
         if(wall?.side!==undefined&&!collisions.has(item.id))this.#hung.push({object,side:wall.side,high:furnitureHeights(item)[1]});
       }
-      if(flat||hangs(item))continue;
-      const reach=kind&&ON_LEGS[kind];
-      shade.around(bounds,reach??240,reach?0.22:0.4);
+      if(placed.halo)shade.around(placed.halo,placed.shaded);
     }
 
     this.revision = plan.revision;
@@ -262,7 +315,7 @@ export class Building {
     const contact = shade.geometry();
     if (contact) this.#mesh("contact", contact, shade.owners);
     const thickest = Math.max(0, ...plan.walls.map(({ thickness }) => thickness));
-    const ground = groundShade(view.faces.map(face => face.outline), thickest, elevation + base + 1, BACKGROUND);
+    const ground = groundShade(view.faces.map(face => face.outline), thickest, elevation + base + 1, GROUND);
     // The ground belongs to nothing in the plan, so a ray passes its shade.
     if (ground) this.#mesh("ground", ground, []).raycast = () => {};
     this.#coat(view.faces);
@@ -351,6 +404,9 @@ export class Building {
     }
   }
 
+  /** Every item, in the order of the plan. */
+  get items(): readonly Shown[] { return [...this.#placed.values()]; }
+
   /** Maps a raycast hit on this building back to the plan entity it belongs to. */
   pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
     const object=hit.object as Mesh;
@@ -389,6 +445,8 @@ export class BuildingModel {
   // An item can stand a quarter millimetre in front of a wall it overlaps, less than the depth buffer resolves from afar.
   // The offset keeps the item, and its warning, in front. A slope factor would pull edge-on legs and doors through thin tops.
   readonly #finishes = createFinishes({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
+  /** Draws the furniture of the building. Add its meshes to the scene next to `root`, which only answers rays for furniture. */
+  readonly furnishings = new Furnishings(this.#finishes, this.#surfaces.grain, this.#surfaces.surfaces.contact);
   #plan: Plan | undefined;
   #building: Building | undefined;
   #heights = FULL;
@@ -402,7 +460,9 @@ export class BuildingModel {
   }
 
   /** Every material the building has used so far, also those it does not show now. */
-  get materials(): readonly Material[] { return [...this.#surfaces.made, ...Object.values(this.#finishes)]; }
+  get materials(): readonly Material[] { return [...this.#surfaces.made, ...Object.values(this.#finishes), this.furnishings.material]; }
+
+  #show() { this.furnishings.show(this.#building?.items ?? [], this.#plan?.level.elevation ?? 0); }
 
   /** Returns whether the meshes changed. */
   update(plan: Plan): boolean {
@@ -411,6 +471,7 @@ export class BuildingModel {
     if (previous && this.#plan && sameShape(this.#plan, plan)) {
       const changed = previous.repaint(plan);
       this.#plan = plan;
+      if (changed) this.#show();
       return changed;
     }
     const next = new Building(plan, this.#surfaces.surfaces, this.#finishes, this.#heights, previous);
@@ -418,6 +479,7 @@ export class BuildingModel {
     this.#building = next;
     this.#plan = plan;
     previous?.dispose(next);
+    this.#show();
     return true;
   }
 
@@ -425,6 +487,8 @@ export class BuildingModel {
   lower(heights: Heights) {
     this.#heights = heights;
     this.#building?.lower(heights);
+    // What hangs on a wall comes and goes with it.
+    this.#show();
   }
 
   pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
@@ -435,6 +499,7 @@ export class BuildingModel {
     this.#building?.dispose();
     this.#building = undefined;
     this.#plan = undefined;
+    this.furnishings.dispose();
     for (const material of this.materials) material.dispose();
   }
 }

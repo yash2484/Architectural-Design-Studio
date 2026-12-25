@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Sphere } from "three";
 import type { Finish } from "../finishes.ts";
 
+/** Its UVs are metres of plank, along the grain and across it. */
 export interface Part { readonly finish: Finish; readonly geometry: BufferGeometry }
 
 /** Millimetres. X and Z locate the centre, Y the underside. A block that faces the front starts at Z instead. */
@@ -29,7 +30,7 @@ export interface Soften {
   readonly hole?: Outline & { readonly depth: number };
 }
 
-interface Buffer { readonly positions: number[]; readonly normals: number[]; readonly indices: number[] }
+interface Buffer { readonly positions: number[]; readonly normals: number[]; readonly uvs: number[]; readonly indices: number[] }
 
 const tidy = (value: number) => Math.round(value * 1e9) / 1e9;
 const arcs = new Map<number, readonly (readonly [cos: number, sin: number])[]>();
@@ -52,16 +53,34 @@ export class Sculptor {
   turn = 0;
   readonly #base: number;
   readonly #buffers = new Map<Finish, Buffer>();
+  #pieces = 0;
 
   constructor(turn = 0) { this.#base = turn; }
 
   #buffer(finish: Finish) {
     let buffer = this.#buffers.get(finish);
     if (!buffer) {
-      buffer = { positions: [], normals: [], indices: [] };
+      buffer = { positions: [], normals: [], uvs: [], indices: [] };
       this.#buffers.set(finish, buffer);
     }
     return buffer;
+  }
+
+  /**
+   * Lays the grain along the longest side of what was drawn since `start`, as if it were cut from one plank. Across it
+   * the grain runs over the edge from one face to the next. Each piece comes from another part of the plank.
+   */
+  #plank({ positions, uvs }: Buffer, start: number) {
+    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+    for (let i = start; i < positions.length; i++) {
+      const axis = (i - start) % 3, value = positions[i] as number;
+      low[axis] = Math.min(low[axis] as number, value);
+      high[axis] = Math.max(high[axis] as number, value);
+    }
+    const [w, h, d] = high.map((value, axis) => value - (low[axis] as number)) as [number, number, number];
+    const long = h > w && h > d ? 1 : w >= d ? 0 : 2, [one, other] = long === 0 ? [1, 2] : long === 1 ? [0, 2] : [0, 1], shift = this.#pieces++ * 0.377;
+    for (let i = start; i < positions.length; i += 3)
+      uvs.push((positions[i + long] as number) / 1000 + shift, ((positions[i + one] as number) + (positions[i + other] as number)) / 1000 + shift * 0.61);
   }
 
   #facing() {
@@ -69,9 +88,9 @@ export class Sculptor {
     return { flip: turn === 1 || turn === 2 ? -1 : 1, swap: turn % 2 === 1, across: turn > 1 ? -1 : 1 };
   }
 
-  /** Skins the slices in order, from the underside up, then closes each end that is not `open`. */
-  loft(finish: Finish, rings: readonly Ring[], { round = 1, crown = 0, open = "", front }: { round?: number; crown?: number; open?: "" | "start" | "end" | "both"; front?: Block } = {}) {
-    const { positions, normals, indices } = this.#buffer(finish), { swap, across, flip } = this.#facing(), directions = arc(round), n = directions.length;
+  /** Skins the slices in order, from the underside up, then closes each end that is not `open`. Without `plank` it has no grain. */
+  loft(finish: Finish, rings: readonly Ring[], { round = 1, crown = 0, open = "", front, plank = true }: { round?: number; crown?: number; open?: "" | "start" | "end" | "both"; front?: Block; plank?: boolean } = {}) {
+    const buffer = this.#buffer(finish), { positions, normals, indices } = buffer, begin = positions.length, { swap, across, flip } = this.#facing(), directions = arc(round), n = directions.length;
     const put = (target: number[], x: number, y: number, z: number) => {
       if (swap) target.push(z * across, y, x * flip);
       else target.push(x * across, y, z * flip);
@@ -118,6 +137,8 @@ export class Sculptor {
     };
     if (open === "" || open === "end") cap(0, -1);
     if (open === "" || open === "start") cap(-1, 1);
+    if (plank) this.#plank(buffer, begin);
+    else for (let i = begin; i < positions.length; i += 3) buffer.uvs.push(0, 0);
   }
 
   /** A block with softened corners and edges. */
@@ -181,7 +202,7 @@ export class Sculptor {
         return { x: p.x + k * p.sx, y: p.y + Math.abs(k) * Math.min(width, 200) * fold, z: p.z + k * p.sz, n: [ex / e, ey / e, ez / e] as const };
       });
     });
-    const buffer = this.#buffer(finish), { positions, normals, indices } = buffer, { swap, across, flip } = this.#facing();
+    const buffer = this.#buffer(finish), { positions, normals, indices } = buffer, begin = positions.length, { swap, across, flip } = this.#facing();
     for (const side of [1, -1]) {
       const start = positions.length / 3;
       for (const row of rows) for (const { x, y, z, n: [nx, ny, nz] } of row) {
@@ -195,11 +216,12 @@ export class Sculptor {
         if (i < rows.length - 1) put(b, e, c);
       }
     }
+    this.#plank(buffer, begin);
   }
 
   /** Metres. `width` and `depth` squeeze a model that was drawn larger than its footprint. */
   parts(width = 1, depth = 1): readonly Part[] {
-    return [...this.#buffers].map(([finish, { positions, normals, indices }]) => {
+    return [...this.#buffers].map(([finish, { positions, normals, uvs, indices }]) => {
       const geometry = new BufferGeometry();
       const place = new Float32Array(positions.length), facing = new Float32Array(normals);
       for (let i = 0; i < positions.length; i += 3) {
@@ -215,6 +237,7 @@ export class Sculptor {
       }
       geometry.setAttribute("position", new BufferAttribute(place, 3));
       geometry.setAttribute("normal", new BufferAttribute(facing, 3));
+      geometry.setAttribute("uv", new BufferAttribute(new Float32Array(uvs), 2));
       geometry.setIndex(indices);
       geometry.computeBoundingBox();
       geometry.boundingSphere = geometry.boundingBox?.getBoundingSphere(new Sphere()) ?? null;

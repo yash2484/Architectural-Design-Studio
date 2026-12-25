@@ -1,4 +1,5 @@
 import {
+  Box3,
   DirectionalLight,
   Mesh,
   NeutralToneMapping,
@@ -14,7 +15,8 @@ import type { Plan } from "../../packages/plan/model.ts";
 import { BuildingModel, HEIGHTS_MM } from "./building.ts";
 import { Cutaway } from "./cutaway.ts";
 import { skyLight } from "./daylight.ts";
-import { BACKGROUND } from "./finishes.ts";
+import { BACKGROUND, GROUND_LINE } from "./finishes.ts";
+import { Ground, groundReach } from "./ground.ts";
 
 export { HEIGHTS_MM } from "./building.ts";
 
@@ -59,8 +61,10 @@ export const LOOKS = {
 export type Look = keyof typeof LOOKS;
 /** The look the app opens with. The other one stays available to `mountScene`. */
 const DEFAULT_LOOK: Look = "open";
-/** High sun over the viewer's left shoulder. Steep enough that walls shade only the foot of a room. */
-const SUN = new Vector3(-0.3, 1.6, 0.6).normalize();
+/** High sun over the viewer's left shoulder. Steep enough to reach the floor of most rooms, and slanted enough for the home to throw a shadow on the ground. */
+const SUN = new Vector3(-0.56, 1.5, 0.6).normalize();
+/** Room for the soft edge of the shadow around the home. */
+const SOFT_M = 0.4;
 const FOV = 35;
 const MAX_PIXEL_RATIO = 2;
 
@@ -126,7 +130,8 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
 
   const scene = new Scene();
   scene.background = BACKGROUND;
-  scene.add(model.root);
+  const ground = new Ground(GROUND_LINE);
+  scene.add(model.root, ...model.furnishings.meshes, ground.mesh);
 
   const sun = new DirectionalLight(0xfffaf3, 1.35);
   sun.castShadow = true;
@@ -136,7 +141,7 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
   sun.shadow.radius = 4;
   sun.shadow.blurSamples = 8;
   // Rooms are deep relative to their width. Lighter shadows keep interiors legible.
-  sun.shadow.intensity = 0.55;
+  sun.shadow.intensity = 0.7;
   scene.add(skyLight(0.92), sun, sun.target);
 
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 500);
@@ -185,7 +190,7 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
     // Keep depth precision where the view is, whether it frames the house or one tap.
     const distance = camera.position.distanceTo(controls.target);
     camera.near = Math.max(0.02, Math.min(0.5, distance / 40));
-    camera.far = camera.position.distanceTo(sphere.center) + sphere.radius * 12;
+    camera.far = camera.position.distanceTo(sphere.center) + groundReach(sphere.radius);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   };
@@ -200,14 +205,26 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
     else sphere.set(new Vector3(), 5);
     sphere.radius = Math.max(sphere.radius, 1);
     const radius = sphere.radius;
+    ground.place(sphere, bounds && !bounds.isEmpty() ? bounds.min.y : 0);
     controls.cursor.copy(sphere.center);
     controls.maxTargetRadius = radius;
     sun.position.copy(sphere.center).addScaledVector(SUN, radius * 3);
     sun.target.position.copy(sphere.center);
     sun.target.updateMatrixWorld();
     const shadow = sun.shadow.camera;
-    shadow.left = shadow.bottom = -radius * 1.15;
-    shadow.right = shadow.top = radius * 1.15;
+    // The map covers no more than the home as the sun sees it, so its shadows are as sharp as they can be. Its axes follow the walls.
+    shadow.up.set(0, 0, -1);
+    shadow.position.copy(sun.position);
+    shadow.lookAt(sphere.center);
+    shadow.updateMatrixWorld();
+    const seen = new Box3().copy(bounds && !bounds.isEmpty() ? bounds : new Box3().setFromCenterAndSize(sphere.center, new Vector3(1, 1, 1))).applyMatrix4(shadow.matrixWorldInverse);
+    const wide = (seen.max.x - seen.min.x) / 2 + SOFT_M, high = (seen.max.y - seen.min.y) / 2 + SOFT_M, x = (seen.max.x + seen.min.x) / 2, y = (seen.max.y + seen.min.y) / 2;
+    // A long narrow home keeps shadows that are about as soft along it as across.
+    const across = Math.max(wide, high / 1.6), up = Math.max(high, wide / 1.6);
+    shadow.left = x - across;
+    shadow.right = x + across;
+    shadow.bottom = y - up;
+    shadow.top = y + up;
     shadow.near = radius * 0.5;
     shadow.far = radius * 5;
     shadow.updateProjectionMatrix();
@@ -285,6 +302,7 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
     });
     // A finish that was shown before has uploads too.
     for (const material of model.materials) material.dispose();
+    ground.mesh.material.dispose();
     sun.shadow.dispose();
     sun.shadow.map = sun.shadow.mapPass = null;
     if (frame) win.cancelAnimationFrame(frame);
@@ -328,6 +346,7 @@ export function mountScene(container: HTMLElement, plan: Plan, look: Look = DEFA
       controls.stopListenToKeyEvents();
       controls.dispose();
       model.dispose();
+      ground.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

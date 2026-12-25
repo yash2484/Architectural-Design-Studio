@@ -46,6 +46,8 @@ export function furnitureForm(item:Item):Pick<Item,'footprint'>&{readonly kind:F
 /** Details that depend on the width of an item, so that the plan and the 3D view change at the same size. */
 export const TWO_PILLOWS_MM=1250;
 export const FITTED_COUNTER_MM=560;
+/** From this width a hob has cupboards beside its oven and stands to the side. */
+export const HOB_BESIDE_MM=700;
 
 const fit=(item:Item):Fit=>{const kind=furnitureKind(item);return kind?FIT[kind]:{high:Infinity};};
 export const liesFlat=(item:Item)=>fit(item).flat===true;
