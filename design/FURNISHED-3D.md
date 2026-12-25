@@ -32,6 +32,21 @@ Realistic still images stay in a later phase. The [order of the next features](.
 | Wood | Oak, walnut | Painted white, black |
 | Worktops | Pale stone | Oak, dark stone |
 
+## How the walk works in step 6
+
+| Question | Decision |
+| --- | --- |
+| How it starts | A **Walk** button in the 3D view. It starts in the selected room or beside the selected object. With nothing selected it starts just inside a door that leads outside, and otherwise in the largest room |
+| How it ends | Escape or the same button. The orbit view comes back exactly as it was |
+| Moving | W A S D or the arrow keys walk, a drag looks around, and a click or tap on the floor walks there through the doors. A list of rooms goes straight to any room, so a room without a door can be seen too |
+| Body | Eyes 1.6 m above the floor and a body 450 mm wide, walking at about 1.4 m per second. Walls, windows, door leaves and furniture stop it, and it slides along them. Rugs do not |
+| Editing | None while walking. The keys that rotate, delete or duplicate do nothing until the walk ends. Undo and redo still work and keep the place |
+| Seen from inside | Walls at full height and a plain ceiling. Daylight comes through the windows, and a room without a window stays readable |
+| Touch | Works on a phone too: a drag looks around and a tap walks. Yash tries versions on an iPhone |
+| Reduced motion | A click or a room choice moves at once, without gliding |
+
+The walk only changes the view. It saves nothing in the plan.
+
 ## Limits that apply to every step
 
 - Orbit frame interval p95 of 33.4 ms or less on this machine's integrated graphics, and plan feedback p95 of 50 ms or less. The current scene measured 16.9 ms.

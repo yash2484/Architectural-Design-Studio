@@ -10,10 +10,10 @@ Multi-floor plans follow the single-level baseline. Tablet editing, plan recogni
 
 ## Order of the next features
 
-Agreed with Yash on 2026-12-25. Yash checks steps 1 and 2 before step 3 starts, and decides then if the realistic pictures come earlier. Numbers in brackets are the units of the [delivery plan](design/DECISION-BRIEF.md#10-pstack-delivery-plan-and-evidence).
+Agreed with Yash on 2026-12-25. Steps 1 and 2 are done. On 2026-12-26 Yash confirmed that step 3 comes next, before the realistic pictures. Numbers in brackets are the units of the [delivery plan](design/DECISION-BRIEF.md#10-pstack-delivery-plan-and-evidence).
 
-1. **Ground, light and speed in 3D (08).** Step 4 of [Furnished 3D](design/FURNISHED-3D.md#steps).
-2. **Select and edit in 3D (08).** Step 5.
+1. **Ground, light and speed in 3D (08).** Done. Step 4 of [Furnished 3D](design/FURNISHED-3D.md#steps).
+2. **Select and edit in 3D (08).** Done. Step 5.
 3. **Walk through at eye level (08).** Step 6, then the independent check of the whole furnished phase.
 4. **Suggested layouts (07).** Enter a size and the rooms needed, and get up to three checked layouts to edit.
 5. **Assisted design (09).** Ask for a change in words, see it before and after, and accept or reject it. Needs approval for a paid language model.

@@ -2,7 +2,7 @@
 
 ## 2026-12-25 — Ground, editing in 3D and a second home
 
-**Built on `feat/3d-ground-and-editing`.** Steps 4 and 5 of [Furnished 3D](design/FURNISHED-3D.md#steps) and the Banyan Apartment. Waiting for Yash to try it. The eye level walk starts only after that.
+**Merged.** PR 10 is in `main` as `78fd46d`: steps 4 and 5 of [Furnished 3D](design/FURNISHED-3D.md#steps) and the Banyan Apartment. Yash tried it on 2026-12-26, said that selecting and moving work fine, and asked for the merge. Fine detail is refined later. The eye level walk is next, before the realistic pictures. Its decisions are in [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6).
 
 **Ground, light and speed.** The home stands on a gridded ground with lines at 1 m and 5 m that fades out with distance and takes the shadow. Wood shows its grain. Walls darken towards corners and furniture towards the floor. All furniture is drawn from shared buffers, which cut the drawing calls per frame from 288 to 29 but did not make the preview faster, because most of its time goes into rebuilding walls. The hob sits in the same place in both views at every width.
 
@@ -31,6 +31,8 @@ The author measured all five walls of the review in 25 runs, with 43.4 ms as the
 **Browser checks on GitHub.** They failed at `176ceae` and `62cde0a` although they passed locally. Nine browsers ran at once on a machine with few cores, one check clicked before 3D had replaced Plan, and one counted graphics objects before the first hover outline was drawn. A log of 40 rounds shows that this count rises once and then stays flat. Fewer browsers run at once now, and all journeys also pass on four cores of this laptop.
 
 **Local PASS.** Lint, types, build, unit tests, timing tests and all browser journeys. The journeys compare each action in 3D with the same action in Plan on both homes.
+
+**Third independent review, of the last changes up to `08f9312`: PASS, no findings.** 350 random edits gave exactly the same building as before the memory fix. Both GitHub checks passed at `08f9312`. The author measured speed again there: four Banyan walls 35.9 to 41.0 ms p95 per run in six runs, a Banyan sofa drag 36.0 ms and the Willow partition 31.5 ms, one run each.
 
 **Known gaps.** Walls that continue another wall in one line cannot move on their own, and the message says what to do instead. Plan labels are small when all of Banyan is in view. Opening 3D for the first time takes about 90 ms longer. Touch screens, other browsers and other graphics hardware have not been tested.
 
