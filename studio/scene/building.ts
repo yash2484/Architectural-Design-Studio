@@ -12,7 +12,7 @@ import { furnitureModel, type Part } from "./models/index.ts";
 import { casing, furnishOpening, type OpeningPart, paneLine, SKIRTING } from "./openings.ts";
 import { CORNER_M } from "./textures.ts";
 import { Shell } from "./shell.ts";
-import { type Clear, type Drawn, type Heights, type Side, slice, Solids, type Stretch, UPRIGHTS } from "./solids.ts";
+import { type Apart, type Clear, type Drawn, drawn, type Heights, type Side, slice, Solids, type Stretch, UPRIGHTS } from "./solids.ts";
 
 /**
  * Fixed vertical profile in millimetres above finished floor. The plan records no heights yet,
@@ -214,9 +214,9 @@ export class Building {
     // Another level has everything at another height.
     const earlier = previous && previous.#elevation === elevation ? previous : undefined, edges = new Edges(plan, view, earlier ? earlier.#edges : undefined);
     this.#edges = edges;
-    /** Draws a room, wall or opening, or takes it over from the previous revision. `made` is everything but `edges` that it is drawn from, and `near` holds every place where it asks `edges`. */
-    const section = (name: string, made: unknown, near: readonly Box[], draw: (section: Section) => void) => {
-      const key = JSON.stringify(made), old = earlier ? earlier.#sections.get(name) : undefined, kept = old?.key === key && (!near.length || edges.unchanged(near)) ? old : new Section(key, elevation);
+    /** Draws a room, wall or opening, or takes it over from the previous revision. `from` is everything but `edges` that it is drawn from, and `near` holds every place where it asks `edges`. */
+    const section = (name: string, from: unknown, near: readonly Box[], draw: (section: Section) => void) => {
+      const key = JSON.stringify(from), old = earlier ? earlier.#sections.get(name) : undefined, kept = old?.key === key && (!near.length || edges.unchanged(near)) ? old : new Section(key, elevation);
       if (kept !== old) draw(kept);
       this.#sections.set(name, kept);
     };
@@ -282,17 +282,17 @@ export class Building {
         if (before) (beside.get(before.opening) as [number, number])[1] = room;
         if (after) (beside.get(after.opening) as [number, number])[0] = room;
         const sides = edges.outside(box, along);
-        section(`wall ${index} ${id}`, [along, box, before, after, room, sides], [box, ...before ? [before.cut] : [], ...after ? [after.cut] : []], drawn => {
-          const owner = drawn.own("wall", id);
+        section(`wall ${index} ${id}`, [along, box, before, after, room, sides], [box, ...before ? [before.cut] : [], ...after ? [after.cut] : []], made => {
+          const owner = made.own("wall", id);
           sides.forEach((half, i) => {
-            drawn.backing.push(half);
-            drawn.solids.box(owner, half.box, base, top, { top: "cut" }, half.side);
+            made.backing.push(half);
+            made.solids.box(owner, half.box, base, top, { top: "cut" }, half.side);
             const middle = along ? half.box[1] + half.box[3] / 2 : half.box[0] + half.box[2] / 2;
             const first = i ? edges.across(half.box, along, 0, middle) : before && recess(before.cut, along, -1);
             const last = i < sides.length - 1 ? edges.across(half.box, along, -1, middle) : after && recess(after.cut, along, 0);
-            wall(drawn, owner, half.box, base, top, ended(half.box, along, first, last), half.side);
+            wall(made, owner, half.box, base, top, ended(half.box, along, first, last), half.side);
           });
-          foot(drawn, id, box, along, [before?.solid ? room : undefined, after?.solid ? room : undefined]);
+          foot(made, id, box, along, [before?.solid ? room : undefined, after?.solid ? room : undefined]);
         });
       });
     }
@@ -303,21 +303,21 @@ export class Building {
       const [x, y, w, d] = cut, side = edges.outside(cut, along)[0]?.side, jambs = beside.get(opening.id) ?? [0, 0];
       // The open leaf of a door also looks for walls on both sides of it.
       const reach = opening.kind === "door" ? opening.width + 200 : 0;
-      section(`opening ${opening.id}`, [opening, cut, along, side, jambs], [[x - reach, y - reach, w + 2 * reach, d + 2 * reach]], drawn => {
-        const { own, solids, coats } = drawn, span = openingSpan(opening.kind), ends = ended(cut, along, recess(cut, along, 0), recess(cut, along, -1));
-        if (opening.kind === "window") drawn.backing.push({ box: cut, side });
+      section(`opening ${opening.id}`, [opening, cut, along, side, jambs], [[x - reach, y - reach, w + 2 * reach, d + 2 * reach]], made => {
+        const { own, solids, coats } = made, span = openingSpan(opening.kind), ends = ended(cut, along, recess(cut, along, 0), recess(cut, along, -1));
+        if (opening.kind === "window") made.backing.push({ box: cut, side });
         if (span.sill > 0) {
           const owner = own("sill", opening.id);
           solids.box(owner, cut, base, span.sill - 30, { top: "trim" }, side);
-          wall(drawn, owner, cut, base, span.sill - 30, ends, side);
-          foot(drawn, opening.host, cut, along, [undefined, undefined]);
+          wall(made, owner, cut, base, span.sill - 30, ends, side);
+          foot(made, opening.host, cut, along, [undefined, undefined]);
         } else {
           const owner = own("threshold", opening.id), beside = [-1, 1].flatMap(into => edges.along(cut, along, into as 1 | -1).map(({ edge }) => edge.face));
           coats.push((coat, { floors }) => coat.box(owner, cut, base, 0, { top: THRESHOLDS.find(floor => beside.some(room => floors[room] === floor)) ?? "boards", sides: "plaster" }));
         }
         const lintel = own("lintel", opening.id);
         solids.box(lintel, cut, span.head, top, { top: "cut" }, side);
-        wall(drawn, lintel, cut, span.head, top, ends, side);
+        wall(made, lintel, cut, span.head, top, ends, side);
         const under = opening.kind === "window" ? recess(cut, along, 0) : [];
         // The lining of a door or passage hides what is above it.
         coats.push((coat, { walls }) => {
@@ -329,12 +329,12 @@ export class Building {
     }
 
     const pieces: Piece[] = [], shade = new ContactShade(view.faces.map(({ outline }, owner) => ({ owner, outline })), elevation), sections = [...this.#sections.values()];
-    const solids = Solids.joined(elevation, sections.map(section => {
+    const solids = sections.map((section): Apart => {
       const first = pieces.length;
       pieces.push(...section.pieces);
       for (const foot of section.feet) shade.foot(foot);
       return { solids: section.solids, first };
-    }));
+    });
     this.#obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts);
     this.#backing=sections.flatMap(({backing})=>backing);
     this.#shade=shade;
@@ -452,12 +452,12 @@ export class Building {
     return mesh;
   }
 
-  #add(solids: Solids): Mesh<BufferGeometry, Material>[] {
-    return solids.drawn().map(part => {
-      const { surface, geometry, bucket } = part;
-      if (bucket.cuts.length) this.#sliced.push(part);
+  #add(solids: readonly Apart[]): Mesh<BufferGeometry, Material>[] {
+    return drawn(solids).map(part => {
+      const { surface, geometry, owners, cuts } = part;
+      if (cuts.length) this.#sliced.push(part);
       if (geometry.boundingBox) this.bounds.union(geometry.boundingBox);
-      return this.#mesh(surface, geometry, bucket.owners);
+      return this.#mesh(surface, geometry, owners);
     });
   }
 
@@ -468,11 +468,11 @@ export class Building {
     this.#paint = key;
     const gone = new Set(this.#coated.map(mesh => mesh.geometry));
     let next = 0;
-    const solids = Solids.joined(this.#elevation, [...this.#sections.values()].map(section => {
+    const solids = [...this.#sections.values()].map((section): Apart => {
       const first = next;
       next += section.pieces.length;
       return { solids: section.coated(paint, key), first };
-    }));
+    });
     for (const mesh of this.#coated) this.#drop(mesh);
     this.#sliced = this.#sliced.filter(({ geometry }) => !gone.has(geometry));
     this.#coated = this.#add(solids);

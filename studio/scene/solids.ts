@@ -1,6 +1,6 @@
-import { type BufferGeometry, Color, ShapeUtils, Vector2 } from "three";
+import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from "three";
 import type { Box, Point } from "../../packages/plan/model.ts";
-import { Floats, Wholes, trianglesOf, trianglesSharing } from "./buffers.ts";
+import { bounded, type Extent, extentOf, Floats, shifted, trianglesOf, Wholes } from "./buffers.ts";
 import { isFloor, isPaint, isWood, type Surface } from "./finishes.ts";
 import { TONE_M } from "./textures.ts";
 
@@ -48,15 +48,30 @@ const GLASS = { low: pane(0xa9bdc4, 0.62), high: pane(0xd3e2e8, 0.5) };
 
 interface Cut { readonly start: number; readonly end: number; readonly side: Side; readonly from: number; readonly upright: boolean }
 
+/** Everything in a bucket, once nothing more is added. Positions are at full height. */
+interface Sealed {
+  readonly count: number;
+  readonly positions: Float32Array;
+  readonly normals: Float32Array;
+  readonly uvs: Float32Array;
+  readonly indices: Uint32Array;
+  /** The piece of each triangle. */
+  readonly owners: Uint32Array;
+  readonly cuts: readonly Cut[];
+  /** Metres of wall that one step of V covers, on walls whose texture follows the height. */
+  readonly rise: number | undefined;
+  readonly extent: Extent;
+}
 /** Triangles of one surface, each with the piece it belongs to. */
 class Bucket {
-  readonly #positions: Floats;
-  readonly #normals: Floats;
-  readonly #uvs: Floats;
-  readonly #indices: Wholes;
-  readonly #owners: Wholes;
+  readonly #positions = new Floats();
+  readonly #normals = new Floats();
+  readonly #uvs = new Floats(128);
+  readonly #indices = new Wholes(96);
+  readonly #owners = new Wholes(32);
   /** Vertex runs of the pieces that a lowered outside wall takes with it. */
   readonly cuts: Cut[] = [];
+  #sealed: Sealed | undefined;
 
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, clear = 1) {
     this.#positions.three(x, y, z);
@@ -78,36 +93,16 @@ class Bucket {
   get rise(): number | undefined { return this.#layout === "paint" ? TONE_M : this.#layout === "tile" ? 1 : undefined; }
 
   /** Marks everything since `start` as part of an outside wall. */
-  cut(start: number, side: Side, from: number, upright: boolean) { this.#mark(start, this.count, side, from, upright); }
-
-  #mark(start: number, end: number, side: Side, from: number, upright: boolean) {
-    const last = this.cuts.at(-1);
+  cut(start: number, side: Side, from: number, upright: boolean) {
+    const last = this.cuts.at(-1), end = this.count;
     if (last && last.end === start && last.side === side && last.from === from && last.upright === upright) this.cuts[this.cuts.length - 1] = { ...last, end };
     else if (end > start) this.cuts.push({ start, end, side, from, upright });
-  }
-
-  /** Adds everything of another bucket of the same surface, whose owners count from `first`. */
-  append(other: Bucket, first: number) {
-    const base = this.count;
-    this.#positions.many(other.positions);
-    this.#normals.many(other.normals);
-    this.#uvs.many(other.uvs);
-    this.#indices.many(other.indices, base);
-    this.#owners.many(other.owners, first);
-    for (const { start, end, side, from, upright } of other.cuts) this.#mark(base + start, base + end, side, from, upright);
   }
 
   readonly #layout: "paint" | "tile" | "floor" | "wood" | undefined;
   readonly #floor: number;
 
-  /** `room` is how many vertices are expected. */
-  constructor(surface: Surface, floor: number, room = 64) {
-    this.#positions = new Floats(room * 3);
-    this.#normals = new Floats(room * 3);
-    this.#uvs = new Floats(room * 2);
-    // Nearly all is made of rectangles, with two triangles on four vertices.
-    this.#indices = new Wholes(room * 1.5);
-    this.#owners = new Wholes(room / 2);
+  constructor(surface: Surface, floor: number) {
     this.#layout = isPaint(surface) ? "paint" : surface === "wall-tile" ? "tile" : isFloor(surface) ? "floor" : isWood(surface) ? "wood" : undefined;
     this.#floor = floor;
   }
@@ -135,18 +130,66 @@ class Bucket {
 
   get normals(): Float32Array { return this.#normals.values; }
   get uvs(): Float32Array { return this.#uvs.values; }
-
-  /** A sheet of glass is lighter towards the top like the sky it shows. Each of its faces starts with its two lower corners. */
-  glass(): BufferGeometry {
-    const colors = new Float32Array(this.count * 4);
-    for (let i = 0; i < this.count; i++) colors.set(i % 4 < 2 ? GLASS.low : GLASS.high, i * 4);
-    // The positions are a copy, because lowered walls move them away from full height.
-    return trianglesOf(this.positions.slice(), this.indices, { normal: [this.normals, 3], color: [colors, 4] });
+  /** The finished bucket. It is read again for every revision that keeps it, and reading it from the growing arrays costs more than the copy. */
+  get sealed(): Sealed {
+    this.#sealed ??= { count: this.count, positions: this.positions.slice(), normals: this.normals.slice(), uvs: this.uvs.slice(), indices: this.indices.slice(), owners: this.owners.slice(), cuts: this.cuts, rise: this.rise, extent: extentOf(this.positions) };
+    return this.#sealed;
   }
+
 }
 
-/** What one surface draws, with what `slice` needs to lower it. `base` is where its vertices start in its attributes. */
-export interface Drawn { readonly surface: Surface; readonly geometry: BufferGeometry; readonly bucket: Bucket; readonly base: number }
+/** Solids drawn apart from others, with owners that count from `first`. */
+export interface Apart { readonly solids: Solids; readonly first: number }
+/** What one surface draws, with the piece of each triangle. `cuts` is what `slice` needs to lower it, where `base` is the vertex that a bucket starts at. */
+export interface Drawn {
+  readonly surface: Surface;
+  readonly geometry: BufferGeometry;
+  readonly owners: Uint32Array;
+  readonly cuts: readonly { readonly bucket: Sealed; readonly cut: Cut; readonly base: number }[];
+}
+
+/**
+ * One geometry per surface for everything in these solids, in their order. All but glass share their vertices, so that
+ * a home with many finishes updates as fast as a white one. The geometries have to be disposed together.
+ */
+export function drawn(all: readonly Apart[]): Drawn[] {
+  const surfaces = new Map<Surface, { bucket: Sealed; first: number }[]>();
+  for (const { solids, first } of all) for (const [surface, { sealed: bucket }] of solids.buckets) {
+    const parts = surfaces.get(surface);
+    if (parts) parts.push({ bucket, first });
+    else surfaces.set(surface, [{ bucket, first }]);
+  }
+  const sum = (parts: readonly { bucket: Sealed }[], size: (bucket: Sealed) => number) => parts.reduce((total, { bucket }) => total + size(bucket), 0);
+  const solid = [...surfaces].flatMap(([surface, parts]) => surface === "glazing" ? [] : parts), count = sum(solid, bucket => bucket.count);
+  const position = new BufferAttribute(new Float32Array(count * 3), 3), normal = new BufferAttribute(new Float32Array(count * 3), 3);
+  const uv = solid.some(({ bucket }) => bucket.uvs.length) ? new BufferAttribute(new Float32Array(count * 2), 2) : undefined;
+  let next = 0;
+  return [...surfaces].map(([surface, parts]) => {
+    const glass = surface === "glazing", own = glass ? sum(parts, bucket => bucket.count) : 0, length = sum(parts, ({ owners }) => owners.length);
+    // Glass has colours instead of a pattern.
+    const positions = glass ? new Float32Array(own * 3) : position.array as Float32Array, normals = glass ? new Float32Array(own * 3) : normal.array as Float32Array, colors = new Float32Array(own * 4);
+    const indices = new Uint32Array(length * 3), owners = new Uint32Array(length), cuts: { bucket: Sealed; cut: Cut; base: number }[] = [];
+    let base = glass ? 0 : next, at = 0;
+    for (const { bucket, first } of parts) {
+      positions.set(bucket.positions, base * 3);
+      normals.set(bucket.normals, base * 3);
+      if (!glass) uv?.array.set(bucket.uvs, base * 2);
+      // A sheet of glass is lighter towards the top like the sky it shows. Each of its faces starts with its two lower corners.
+      else for (let i = 0; i < bucket.count; i++) colors.set(i % 4 < 2 ? GLASS.low : GLASS.high, (base + i) * 4);
+      shifted(indices, at * 3, bucket.indices, base);
+      shifted(owners, at, bucket.owners, first);
+      for (const cut of bucket.cuts) cuts.push({ bucket, cut, base });
+      at += bucket.owners.length;
+      base += bucket.count;
+    }
+    const extents = parts.map(({ bucket }) => bucket.extent);
+    if (glass) return { surface, owners, cuts, geometry: trianglesOf(positions, indices, { normal: [normals, 3], color: [colors, 4] }, extents) };
+    next = base;
+    const geometry = new BufferGeometry().setAttribute("position", position).setAttribute("normal", normal).setIndex(new BufferAttribute(indices, 1));
+    if (uv) geometry.setAttribute("uv", uv);
+    return { surface, owners, cuts, geometry: bounded(geometry, extents) };
+  });
+}
 
 /** Collects axis-aligned solids by surface. Input is plan millimetres, output is metres with Y up. */
 export class Solids {
@@ -155,31 +198,13 @@ export class Solids {
 
   constructor(elevationMm: number) { this.#elevation = elevationMm; }
 
-  /** A geometry per surface, to be disposed together. */
-  drawn(): Drawn[] {
-    const all = [...this.buckets].filter(([, { indices }]) => indices.length), glass = this.buckets.get("glazing");
-    const solid = all.filter(([, bucket]) => bucket !== glass), shared = trianglesSharing(solid.map(([, bucket]) => bucket));
-    return all.map(([surface, bucket]) => {
-      const { geometry, base } = shared[solid.findIndex(([name]) => name === surface)] ?? { geometry: bucket.glass(), base: 0 };
-      return { surface, geometry, bucket, base };
-    });
-  }
-
-  #bucket(surface: Surface, room?: number) {
+  #bucket(surface: Surface) {
     let bucket = this.buckets.get(surface);
     if (!bucket) {
-      bucket = new Bucket(surface, this.#elevation / 1000, room);
+      bucket = new Bucket(surface, this.#elevation / 1000);
       this.buckets.set(surface, bucket);
     }
     return bucket;
-  }
-
-  /** Several drawn apart as one, each with owners that count from its `first`. The result is the same as drawing them all here. */
-  static joined(elevationMm: number, all: readonly { readonly solids: Solids; readonly first: number }[]): Solids {
-    const joined = new Solids(elevationMm), room = new Map<Surface, number>();
-    for (const { solids } of all) for (const [surface, { count }] of solids.buckets) room.set(surface, (room.get(surface) ?? 0) + count);
-    for (const { solids, first } of all) for (const [surface, bucket] of solids.buckets) joined.#bucket(surface, room.get(surface)).append(bucket, first);
-    return joined;
   }
 
   /** A prism over a plan box between two heights above finished floor. `side` marks a part of an outside wall. */
@@ -222,12 +247,11 @@ export class Solids {
 
 /**
  * Slices each outside wall, and everything in it, off at the height of its side. It moves the vertices
- * themselves, so a ray meets exactly what is drawn. The bucket holds the positions at full height.
+ * themselves, so a ray meets exactly what is drawn. The buckets hold the positions at full height.
  */
-export function slice({ geometry, bucket: { positions: source, cuts, rise }, base }: Drawn, heights: Heights, elevationMm: number) {
-  const position = geometry.getAttribute("position"), out = position.array as Float32Array;
-  const uv = rise ? geometry.getAttribute("uv") : undefined, floor = elevationMm / 1000;
-  for (const { start, end, side, from, upright } of cuts) {
+export function slice({ geometry, cuts }: Drawn, heights: Heights, elevationMm: number) {
+  const position = geometry.getAttribute("position"), out = position.array as Float32Array, uv = geometry.getAttribute("uv"), floor = elevationMm / 1000;
+  for (const { bucket: { positions: source, rise }, cut: { start, end, side, from, upright }, base } of cuts) {
     const top = (elevationMm + heights[side]) / 1000;
     for (let i = start * 3; i < end * 3; i += 3) {
       // A piece that starts above the slice shrinks to a point, which draws nothing and meets no ray.
@@ -239,11 +263,9 @@ export function slice({ geometry, bucket: { positions: source, cuts, rise }, bas
       if (upright && rise) uv?.setY(base + i / 3, (Math.fround(height) - floor) / rise);
     }
   }
-  position.needsUpdate = true;
-  if (uv) uv.needsUpdate = true;
   // Rays and the picture skip what lies outside these bounds. The tops of all walls make a flat box that has to reach down to the lowered ones.
   const { boundingBox: box, boundingSphere: sphere } = geometry;
   if (!box || !cuts.length) return;
-  box.min.y = Math.min(box.min.y, ...cuts.map(({ side }) => (elevationMm + heights[side]) / 1000));
+  box.min.y = Math.min(box.min.y, ...cuts.map(({ cut: { side } }) => (elevationMm + heights[side]) / 1000));
   if (sphere) box.getBoundingSphere(sphere);
 }

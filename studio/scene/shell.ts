@@ -65,12 +65,8 @@ class Batch {
 /** Puts values at the start of a buffer. Only the stretch that differs is uploaded. */
 function write(attribute: BufferAttribute, values: Numbers) {
   const array = attribute.array as Numbers;
-  let start = 0, end = values.length;
-  while (start < end && array[start] === values[start]) start++;
-  while (end > start && array[end - 1] === values[end - 1]) end--;
-  if (start === end) return;
-  array.set(values.subarray(start, end), start);
-  attribute.addUpdateRange(start, end - start);
+  array.set(values);
+  attribute.addUpdateRange(0, values.length);
   attribute.needsUpdate = true;
 }
 
