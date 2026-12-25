@@ -1,5 +1,30 @@
 # Project progress
 
+## 2026-12-25 — Ground, editing in 3D and a second home
+
+**Built on `feat/3d-ground-and-editing`.** Steps 4 and 5 of [Furnished 3D](design/FURNISHED-3D.md#steps) and the Banyan Apartment. Waiting for the independent review and for Yash to look at it. The eye level walk starts only after that.
+
+**Ground, light and speed.** The home stands on a gridded ground with lines at 1 m and 5 m that fades out with distance and takes the shadow. Wood shows its grain. Walls darken towards corners and furniture towards the floor. All furniture is drawn from shared buffers, which cut the drawing calls per frame from 288 to 29 but did not make the preview faster, because most of its time goes into rebuilding walls. The hob sits in the same place in both views at every width.
+
+**Editing in 3D.** A click selects furniture, walls, doors, windows, passages and rooms, shared with Plan. The selected furniture can be dragged, turned, deleted and duplicated, and new furniture can be placed, with the plan's own preview, snapping, warnings, locks and undo. Dragging anything that is not selected still turns the view. Duplicate and the Delete key are new in Plan too. Pan works in 3D. A home with a different outline is framed when it opens.
+
+**Banyan Apartment.** Five bedrooms, 18 rooms, 103 items, 243.6 m² net. New plan offers a blank plan, Willow House or Banyan Apartment and always adds an alternative.
+
+**Speed against the limits, by the authors.** i7-1265U, Intel Iris Xe, 1440 × 900, mains power, p95 per run.
+
+| Measure | Result | Limit |
+| --- | --- | --- |
+| Wall preview in 3D, Willow, 4 runs of the final code | 33.4 to 34.6 ms | 50 ms, PASS |
+| The same with 90 items on three times the area, 3 runs | 38.8 to 42.9 ms | 50 ms, PASS |
+| Furniture drag in 3D, Willow and Banyan, 300 samples each | 33.4 and 40.1 ms | 50 ms, PASS |
+| Orbit from above, from a low angle and zoomed in | at most 17.0 ms | 33.4 ms, PASS |
+
+One earlier wall run measured 48.1 ms in a slow minute of the laptop, so the margin is small. This ends the speed exception of the last merge.
+
+**Local PASS.** Lint, types, build, unit tests, timing tests and all browser journeys. The journeys compare each action in 3D with the same action in Plan on both homes.
+
+**Known gaps.** Walls that continue another wall in one line cannot move on their own, and the message says what to do instead. Plan labels are small when all of Banyan is in view. Opening 3D for the first time takes about 90 ms longer. Touch screens, other browsers and other graphics hardware have not been tested.
+
 ## 2026-12-25 — Furnished 3D merged, next features in order
 
 **Merged.** PR 8 is in `main`. Both GitHub checks passed at `178bb17`.
