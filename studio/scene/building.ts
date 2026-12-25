@@ -538,25 +538,25 @@ export class Building {
   /** The triangles drawn for a wall, opening or room, nine numbers each, by the kind of piece. Lowered walls count as they are drawn. */
   triangles(id: string): ReadonlyMap<Piece["kind"], readonly number[]> {
     const own = new Map(this.pieces.flatMap((piece, i) => piece.id === id && piece.kind !== "furniture" ? [[i, piece.kind] as const] : []));
-    const found = new Map<Piece["kind"], number[]>();
+    const found = new Map<Piece["kind"], number[]>(), corners = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     const first = Math.min(...own.keys()), last = Math.max(...own.keys());
     if (own.size) for (const [mesh, owners] of this.#owners) {
       if (mesh.name === "contact" || mesh.name === "ground") continue;
       const { index, attributes: { position } } = mesh.geometry;
       if (!index || !position) continue;
-      owners.forEach((owner, face) => {
+      for (let face = 0; face < owners.length; face++) {
         // Most triangles are of something else, and the pieces of one element lie close together.
-        const kind = owner < first || owner > last ? undefined : own.get(owner);
-        if (kind === undefined) return;
-        const at = [0, 1, 2].flatMap(corner => { const i = index.getX(face * 3 + corner); return [position.getX(i), position.getY(i), position.getZ(i)]; });
+        const owner = owners[face] as number, kind = owner < first || owner > last ? undefined : own.get(owner);
+        if (kind === undefined) continue;
+        const at = corners.map((_, i) => position.array[index.getX(face * 3 + Math.floor(i / 3)) * 3 + i % 3] as number);
         // What a lowered wall took away is still there as a triangle without height.
         const [ax, ay, az, bx, by, bz, cx, cy, cz] = at as [number, number, number, number, number, number, number, number, number];
         const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
-        if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-9) return;
+        if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-9) continue;
         const list = found.get(kind);
         if (list) list.push(...at);
         else found.set(kind, at);
-      });
+      }
     }
     return found;
   }
