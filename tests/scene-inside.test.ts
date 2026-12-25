@@ -197,12 +197,14 @@ describe("standing in the home", () => {
     model.lower(FULL);
     inside.show(model);
     settle(inside, renderer);
-    const [light, clutter] = [texture(inside, "uLight"), texture(inside, "uClutter")].map(found => found?.image as { data: unknown }), [before, stood] = [light?.data, clutter?.data];
+    const data = (name: string) => (texture(inside, name)?.image as { data: unknown } | undefined)?.data, clutter = texture(inside, "uClutter"), [before, stood] = [data("uLight"), data("uClutter")];
     model.update(applyEdit(willowPlan, { type: "rotateItem", id: item.id }, willowPlan.revision));
     inside.show(model);
     settle(inside, renderer);
-    assert.equal(light?.data, before);
-    assert.notEqual(clutter?.data, stood);
+    assert.equal(data("uLight"), before);
+    assert.notDeepEqual(data("uClutter"), stood);
+    // Writing it a second time showed wrong shade in rooms that did not change, so it has to be another texture.
+    assert.notEqual(texture(inside, "uClutter"), clutter);
     inside.dispose(); model.dispose();
   });
 

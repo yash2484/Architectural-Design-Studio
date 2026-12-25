@@ -323,6 +323,8 @@ export class Inside {
     }
     const texels = new Uint8Array(sum.length);
     for (let i = 0; i < sum.length; i++) texels[i] = Math.min(255, (sum[i] as number) * 255);
+    // Always a new texture. In Chromium on Windows the smaller levels of a 3D texture came out wrong when it was written a second time.
+    this.#clutter.dispose();
     this.#clutter.write(texels, [nx, nz, ny], () => {
       const texture = flat(new Data3DTexture(texels, nx, nz, ny), LinearFilter) as Data3DTexture;
       texture.format = RedFormat;

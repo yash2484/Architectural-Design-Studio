@@ -3,6 +3,8 @@ const assert=require('node:assert/strict');
 const {open}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts');
 const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts');
 const floor=walkable(willowPlan,analyze(willowPlan)),EAST=0,NORTH=-Math.PI/2;
+/** A walk through Willow starts at the front door, looks along the hall and a little down. */
+const door=floor.start(''),TILT=Math.atan2(door.height-1600,door.towards.x-door.at.x);assert.equal(door.towards.y,door.at.y);
 
 /** The app with its 3D view open and nothing selected. */
 async function enter(browser,url,options,errors){
@@ -57,7 +59,7 @@ async function moving(browser,url,errors){
 
     // By keys from the entry past the console to the first bedroom door, along the wall and in.
     await p.keyboard.down('d');await p.waitForTimeout(350);await p.keyboard.up('d');assert.ok(await ring(),'the ring shows while keys walk');
-    await p.keyboard.down('w');await p.waitForTimeout(700);await p.keyboard.down('a');await inRoom('Bedroom 1');
+    await p.keyboard.down('w');await p.waitForTimeout(1200);await p.keyboard.down('a');await inRoom('Bedroom 1');
     assert.equal(await at('walk-room').inputValue(),'bedroom-1','the list follows');
     // The wall across the room stops the walk, although the keys are still down.
     await p.waitForTimeout(4000);await still();const stuck=await draws();await p.waitForTimeout(400);
@@ -81,8 +83,8 @@ async function moving(browser,url,errors){
 
     // A click on the floor walks there. The start is known, so the spot on the page is too.
     await at('walk').focus();await press('Enter');assert.ok(await ring(),'the ring shows after a start by key');await p.mouse.click(640,650);assert.ok(!await ring(),'a click takes the ring away');await press('Escape');
-    await start();const box=await canvas.boundingBox(),seen=eyeAt(willowPlan,box,floor.start('').at,EAST);
-    const first=await picture();await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(400);assert.ok(!first.equals(await canvas.screenshot()),'the walk is on its way');await still();
+    await start();const box=await canvas.boundingBox(),seen=eyeAt(willowPlan,box,door.at,EAST,TILT);
+    const hall=await picture();await p.mouse.click(...seen.to(4300,4200));await p.waitForTimeout(400);assert.ok(!hall.equals(await canvas.screenshot()),'the walk is on its way');await still();
     const there=await picture();await p.waitForTimeout(300);assert.ok(there.equals(await picture()));assert.equal(await hint(),'You are in Entry');
     // A key takes over on the way back, before the place where the way ends.
     await press('Escape');await start();
@@ -108,8 +110,8 @@ async function steady(browser,url,errors){
     const before=await plan(),orbit=await picture();
     await start();await layout(p);const box=await canvas.boundingBox(),entry=await picture();
     // Two clicks from the entry into a bedroom, with a look to the left in between.
-    const {pixels}=eyeAt(willowPlan,box,floor.start('').at,EAST),down=-.5,spot={x:3050,y:4250};
-    await drag(0,pixels(down));let seen=eyeAt(willowPlan,box,floor.start('').at,EAST,down);const drawn=await draws();
+    const {pixels}=eyeAt(willowPlan,box,door.at,EAST),down=-.5,spot={x:3050,y:4250};
+    await drag(0,pixels(down-TILT));let seen=eyeAt(willowPlan,box,door.at,EAST,down);const drawn=await draws();
     await p.mouse.click(...seen.to(spot.x,spot.y));await still();const moved=await draws()-drawn;
     for(let i=0;i<4;i++)await drag(pixels(-NORTH/4),0);
     seen=eyeAt(willowPlan,box,spot,NORTH,down);await p.mouse.click(...seen.to(3050,2700));await inRoom('Bedroom 1');
@@ -174,7 +176,7 @@ async function touch(browser,url,errors){
     await finger('touchStart',[x+80,y]);await finger('touchMove',[x+50,y]);await finger('touchMove',[x,y]);await finger('touchEnd');assert.ok(entry.equals(await picture()),'and back, from the same place');
     // Two fingers tap or pinch without walking, and the next tap works.
     await finger('touchStart',[x,y],[x+60,y]);await finger('touchEnd');assert.ok(entry.equals(await picture()),'two fingers do not walk');
-    await p.touchscreen.tap(...eyeAt(willowPlan,box,floor.start('').at,EAST).to(4300,4200));assert.ok(!entry.equals(await picture()),'a tap walks');
+    await p.touchscreen.tap(...eyeAt(willowPlan,box,door.at,EAST,TILT).to(4300,4200));assert.ok(!entry.equals(await picture()),'a tap walks');
     await at('walk-room').selectOption('bath');await still();assert.equal(await at('walk-room').inputValue(),'bath');
     assert.equal(await p.evaluate(()=>scrollY),0,'the page stays where it is');
     await at('walk-end').tap();assert.ok(await at('walk-bar').isHidden());assert.equal(await p.evaluate(()=>scrollY),70,'the page is where it was');assert.ok(!await at('walk').evaluate(node=>node.matches(':focus-visible')));assert.ok(orbit.equals(await picture()));assert.deepEqual(await plan(),before);

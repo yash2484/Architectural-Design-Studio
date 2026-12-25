@@ -6,7 +6,7 @@ import { doorGeometry } from "../packages/plan/door.ts";
 import { analyze } from "../packages/plan/engine.ts";
 import { furnitureBounds, furnitureHeights, liesFlat } from "../packages/plan/furniture.ts";
 import type { Box, FurnitureKind, Item, Opening, Plan, Point } from "../packages/plan/model.ts";
-import { BODY_MM, type Route, roomId, walkable } from "../packages/plan/walk.ts";
+import { BODY_MM, type Route, roomId, type Stand, walkable } from "../packages/plan/walk.ts";
 import { wall } from "./grids.ts";
 
 const HALF = BODY_MM.width / 2;
@@ -160,8 +160,16 @@ for (const [name, plan] of Object.entries(homes)) {
   });
 
   test(`routes in ${name} join all rooms, keep clear of everything and run smoothly`, () => {
-    const spots = new Map(rooms.map(room => [room, floor.spot(room)?.at as Point]));
-    for (const [from, a] of spots) for (const [to, b] of spots) {
+    const spots = rooms.map(room => [room, floor.spot(room)?.at as Point] as const);
+    // A view of a room often starts in a corner, which adds turns of its own. So the turns are judged between the most open places of the rooms.
+    const room = (p: Point) => Math.min(...boxes.map(([x, y, w, h]) => Math.hypot(Math.max(x - p.x, 0, p.x - x - w), Math.max(y - p.y, 0, p.y - y - h))));
+    const middles = rooms.map(id => {
+      const { outline } = analyze(plan).faces.find(face => face.room?.id === id) ?? assert.fail(id), all: Point[] = [];
+      for (let x = Math.min(...outline.map(p => p.x)); x < Math.max(...outline.map(p => p.x)); x += 100)
+        for (let y = Math.min(...outline.map(p => p.y)); y < Math.max(...outline.map(p => p.y)); y += 100) if (floor.free({ x, y }) && floor.room({ x, y }) === id) all.push({ x, y });
+      return [id, all.reduce((best, p) => room(p) > room(best) ? p : best)] as const;
+    });
+    for (const places of [spots, middles]) for (const [from, a] of places) for (const [to, b] of places) {
       if (from === to) continue;
       const route = floor.route(a, b), path = route?.path ?? [], about = `${from} to ${to}`;
       assert.equal(route?.end, "there", about);
@@ -172,10 +180,10 @@ for (const [name, plan] of Object.entries(homes)) {
       for (let i = 2; i < path.length; i++) {
         const [p, q, r] = path.slice(i - 2, i + 1) as [Point, Point, Point];
         const turn = Math.atan2((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x), (q.x - p.x) * (r.x - q.x) + (q.y - p.y) * (r.y - q.y));
-        assert.ok(Math.abs(turn) < Math.PI / 4, `${about} turns by ${Math.round(turn * 180 / Math.PI)} degrees at once`);
+        if (places === middles) assert.ok(Math.abs(turn) < Math.PI / 4, `${about} turns by ${Math.round(turn * 180 / Math.PI)} degrees at once`);
         turned += Math.abs(turn);
       }
-      assert.ok(turned < 3 * Math.PI, `${about} turns by ${turned} in all`);
+      if (places === middles) assert.ok(turned < 3 * Math.PI, `${about} turns by ${turned} in all`);
     }
   });
 
@@ -241,6 +249,36 @@ test("every room of both homes has a place to stand, from where the walk looks a
       // A step that way stays in the room, so it does not look out of a door.
       const on = floor.step(stand.at, { x: x * 0.3, y: y * 0.3 });
       assert.equal(floor.room(on), id);
+    }
+  }
+});
+
+test("the first view of a room shows what is in it and not a wall right in front", () => {
+  for (const [name, plan] of Object.entries(homes)) {
+    const floor = prepare(plan), view = analyze(plan), walls = [...view.solids.values()].flat();
+    /** How far one sees from a stand before a wall. */
+    const depth = ({ at, towards }: Stand) => {
+      const length = Math.hypot(towards.x - at.x, towards.y - at.y), way = { x: (towards.x - at.x) / length, y: (towards.y - at.y) / length };
+      for (let far = 0; far < 20000; far += 50) if (walls.some(([x, y, w, h]) => { const p = { x: at.x + way.x * far, y: at.y + way.y * far }; return p.x > x && p.x < x + w && p.y > y && p.y < y + h; })) return far;
+      return 20000;
+    };
+    /** Furniture between one and nine metres away and within 35 degrees of where one looks. */
+    const seen = ({ at, towards }: Stand, room: string) => plan.items.filter(item => {
+      const [x, y, w, h] = furnitureBounds(item), p = { x: x + w / 2, y: y + h / 2 }, off = Math.hypot(p.x - at.x, p.y - at.y);
+      const angle = Math.atan2(p.y - at.y, p.x - at.x) - Math.atan2(towards.y - at.y, towards.x - at.x);
+      return !liesFlat(item) && floor.room(p) === room && off > 900 && off < 9000 && Math.cos(angle) > Math.cos(35 * Math.PI / 180);
+    }).length;
+    for (const { id } of plan.rooms) {
+      const stand = floor.spot(id) ?? assert.fail(id);
+      assert.ok(depth(stand) > 1000, `${name} ${id} sees ${depth(stand)} mm`);
+      assert.ok(seen(stand, id) > 0, `${name} ${id} shows no furniture`);
+      assert.ok((stand.height ?? 1600) < 1600 && (stand.height ?? 0) > 1000, `${name} ${id} looks at ${stand.height}`);
+    }
+    // A selected wall lies between rooms, so it does not decide where to start.
+    for (const selected of ["", ...plan.walls.map(({ id }) => id)]) {
+      const start = floor.start(selected) ?? assert.fail();
+      assert.ok(depth(start) > 2000, `${name} starts ${depth(start)} mm from a wall`);
+      assert.deepEqual(start, floor.start(""));
     }
   }
 });
