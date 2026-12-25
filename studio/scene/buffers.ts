@@ -47,10 +47,15 @@ export class Floats {
 /** The bounds and index of a geometry. `positions` are the vertices it draws, which start at `base` in its attributes. */
 function finished(geometry: BufferGeometry, positions: Float32Array, indices: readonly number[], base = 0): BufferGeometry {
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < positions.length; i++) {
-    const axis = i % 3, value = positions[i] as number;
-    if (value < (low[axis] as number)) low[axis] = value;
-    if (value > (high[axis] as number)) high[axis] = value;
+  for (let axis = 0; axis < 3; axis++) {
+    let least = Infinity, most = -Infinity;
+    for (let i = axis; i < positions.length; i += 3) {
+      const value = positions[i] as number;
+      if (value < least) least = value;
+      if (value > most) most = value;
+    }
+    low[axis] = least;
+    high[axis] = most;
   }
   const index = base + positions.length / 3 > 65535 ? new Uint32Array(indices.length) : new Uint16Array(indices.length);
   for (let i = 0; i < indices.length; i++) index[i] = (indices[i] as number) + base;

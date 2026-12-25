@@ -2,7 +2,7 @@ import { Box3, type BufferGeometry, Group, type Intersection, type Material, Mes
 import { analyze } from "../../packages/plan/engine.ts";
 import { type FloorFinish, floorFinish, wallFinish } from "../../packages/plan/finishes.ts";
 import type { Box, FurnitureKind, Item, Opening, Plan, Point } from "../../packages/plan/model.ts";
-import {DOOR_HEAD_MM,furnitureBounds,furnitureCollisionIds,furnitureForm,furnitureHeights,furnitureObstacleBoxes,hangs,liesFlat,overlap} from '../../packages/plan/furniture.ts';
+import {DOOR_HEAD_MM,furnitureBounds,furnitureClashes,furnitureForm,furnitureHeights,furnitureHitsWall,furnitureObstacleBoxes,hangs,liesFlat,overlap} from '../../packages/plan/furniture.ts';
 import { dressing } from "./dressing.ts";
 import { Edges, type Exposure } from "./edges.ts";
 import { createFinishes, createSurfaces, type Finish, type Finishes, GROUND, isPaint, isWall, type Surfaces, type WallSurface, wallSurface } from "./finishes.ts";
@@ -141,6 +141,9 @@ export class Building {
   #coated: Mesh[] = [];
   #paint = "";
   readonly #placed = new Map<string, Placed>();
+  readonly #items: Plan["items"];
+  /** Items that stand in each other's way. */
+  readonly #clashing: ReadonlySet<string>;
   readonly #owners = new Map<Mesh, readonly number[]>();
   readonly #furnitureOwners=new Map<Mesh,number>();
   /** What hangs on an outside wall, by side, and how high it reaches. */
@@ -259,7 +262,11 @@ export class Building {
       furnishOpening(solids, opening, cut, along, span, edges, beside.get(opening.id) ?? [0, 0], side, part => own(part, opening.id));
     }
 
-    const collisions=furnitureCollisionIds(plan,furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts));
+    // Items only have to be compared with each other when one of them changed. A wall being dragged leaves them all alone.
+    this.#items=plan.items;
+    this.#clashing=previous&&previous.#items===plan.items?previous.#clashing:new Set(plan.items.filter(item=>furnitureClashes(plan,item).length).map(({id})=>id));
+    const obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts);
+    const collisions=new Set(plan.items.filter(item=>this.#clashing.has(item.id)||furnitureHitsWall(item,obstacles)).map(({id})=>id));
     const rugs:{bounds:Box;lift:number}[]=[];
     const earlier=previous?previous.#placed:undefined;
     for(const item of plan.items){

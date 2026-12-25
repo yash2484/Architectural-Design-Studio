@@ -87,6 +87,22 @@ describe("furniture drawn together", () => {
     model.dispose();
   });
 
+  test("warnings between items stay while a wall moves, and a wall that reaches an item warns too", () => {
+    const warned = (model: Model) => built(model).group.children.filter(child => !(child instanceof Mesh) && (child.children[0] as Mesh<BufferGeometry, Material>).material.name === "warning").map(({ userData }) => userData.id).toSorted();
+    const clash = edit(willowPlan, { type: "moveItem", id: "item-9", x: 8300, y: 6000 }), model = load(clash);
+    assert.deepEqual(warned(model), ["item-8", "item-9"]);
+    for (const delta of [20, 700, 20]) {
+      const moved = edit(clash, { type: "moveWall", id: "partition", delta }), fresh = load(moved);
+      model.update(moved);
+      assert.deepEqual(warned(model), warned(fresh));
+      assert.equal(warned(model).length > 2, delta === 700);
+      fresh.dispose();
+    }
+    model.update({ ...willowPlan, revision: 9 });
+    assert.deepEqual(warned(model), []);
+    model.dispose();
+  });
+
   test("moving a wall writes nothing, and moving an item writes only its own vertices", () => {
     const model = load(willowPlan), { geometry } = drawnBy(model, "furniture"), position = geometry.getAttribute("position") as BufferAttribute;
     position.clearUpdateRanges();
