@@ -1,7 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, type Material, Mesh } from "three";
 
 type Source = Mesh<BufferGeometry, Material>;
-type Numbers = Float32Array | Uint32Array;
 
 /** Meshes on the same vertices, drawn from buffers that stay on the graphics card when the building changes. */
 class Batch {
@@ -9,6 +8,8 @@ class Batch {
   #attributes = new Map<string, BufferAttribute>();
   #index = new BufferAttribute(new Uint32Array(0), 1);
   readonly #group: Group;
+  /** What was copied last. Lowered walls move vertices in place, which counts up the version. */
+  #copied: readonly (readonly [geometry: BufferGeometry, version: number])[] = [];
 
   constructor(group: Group) { this.#group = group; }
 
@@ -27,6 +28,10 @@ class Batch {
 
   /** Draws these meshes, which share their vertices, and no others. */
   show(sources: readonly Source[]) {
+    const copied = sources.map(({ geometry }) => [geometry, (geometry.getAttribute("position") as BufferAttribute).version] as const);
+    // Furniture that moves leaves the walls as they are.
+    if (copied.length === this.#copied.length && copied.every(([geometry, version], i) => this.#copied[i]?.[0] === geometry && this.#copied[i]?.[1] === version)) return;
+    this.#copied = copied;
     const [first] = sources, length = sources.reduce((sum, { geometry }) => sum + (geometry.getIndex()?.count ?? 0), 0);
     for (const mesh of this.#meshes.values()) mesh.visible = false;
     if (!first) return;
@@ -38,8 +43,13 @@ class Batch {
       this.#attributes = new Map(vertices.map(([name, { count, itemSize }]) => [name, new BufferAttribute(new Float32Array(room(count) * itemSize), itemSize)]));
       this.#index = new BufferAttribute(new Uint32Array(room(length)), 1);
     }
-    for (const [name, { array }] of vertices) write(this.#attributes.get(name) as BufferAttribute, array as Float32Array);
-    const indices = new Uint32Array(length);
+    /** A plain copy takes less time than a search for what differs. */
+    const copy = (to: BufferAttribute, values: BufferAttribute["array"], start = 0) => {
+      to.array.set(values, start);
+      to.addUpdateRange(start, values.length);
+      to.needsUpdate = true;
+    };
+    for (const [name, { array }] of vertices) copy(this.#attributes.get(name) as BufferAttribute, array);
     let start = 0;
     for (const { name, geometry, material, castShadow, receiveShadow } of sources) {
       const mesh = this.mesh(name), drawn = mesh.geometry, index = geometry.getIndex() as BufferAttribute;
@@ -47,7 +57,7 @@ class Batch {
         for (const [key, attribute] of this.#attributes) drawn.setAttribute(key, attribute);
         drawn.setIndex(this.#index);
       }
-      indices.set(index.array, start);
+      copy(this.#index, index.array, start);
       drawn.setDrawRange(start, index.count);
       start += index.count;
       // The renderer sorts and skips meshes by these.
@@ -55,19 +65,10 @@ class Batch {
       drawn.boundingSphere = geometry.boundingSphere;
       Object.assign(mesh, { material, castShadow, receiveShadow, visible: true });
     }
-    write(this.#index, indices);
   }
 
   /** Frees the buffers. Whatever is shown next goes up again. */
   dispose() { for (const { geometry } of this.#meshes.values()) geometry.dispose(); }
-}
-
-/** Puts values at the start of a buffer. Only the stretch that differs is uploaded. */
-function write(attribute: BufferAttribute, values: Numbers) {
-  const array = attribute.array as Numbers;
-  array.set(values);
-  attribute.addUpdateRange(0, values.length);
-  attribute.needsUpdate = true;
 }
 
 /**

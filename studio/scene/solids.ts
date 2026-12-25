@@ -263,6 +263,8 @@ export function slice({ geometry, cuts }: Drawn, heights: Heights, elevationMm: 
       if (upright && rise) uv?.setY(base + i / 3, (Math.fround(height) - floor) / rise);
     }
   }
+  // This tells what draws the walls that they changed in place.
+  if (cuts.length) position.needsUpdate = true;
   // Rays and the picture skip what lies outside these bounds. The tops of all walls make a flat box that has to reach down to the lowered ones.
   const { boundingBox: box, boundingSphere: sphere } = geometry;
   if (!box || !cuts.length) return;
