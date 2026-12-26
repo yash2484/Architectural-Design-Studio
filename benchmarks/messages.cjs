@@ -78,7 +78,12 @@ async function desktop(browser,url,errors){
     const ask=p.locator('[data-topic=walk]'),offers=()=>ask.getByRole('button').allInnerTexts();
     await select('item-8');await at('itemWidth').fill('20x');await click('walk');
     assert.equal(await ask.locator('p').innerText(),'Sofa has a number that cannot be used. Correct it, or drop the change, before you walk.');assert.deepEqual(await offers(),['Drop the change and walk']);
-    await click('cancel');await ask.waitFor({state:'detached'});await p.locator('[data-remove]').click();await click('walk');
+    await click('cancel');await ask.waitFor({state:'detached'});
+    // The question is about the change as it was. Whoever goes on editing has not answered it, so it goes away.
+    await p.locator('[data-rotate]').click();await click('walk');assert.deepEqual(await offers(),['Keep it and walk','Drop it and walk']);
+    await at('itemWidth').fill('abc');await ask.waitFor({state:'detached'});await click('walk');assert.deepEqual(await offers(),['Drop the change and walk']);
+    await at('itemWidth').fill('1000');await ask.waitFor({state:'detached'});await click('cancel');
+    await p.locator('[data-remove]').click();await click('walk');
     assert.equal(await ask.locator('p').innerText(),'Sofa is not deleted yet. Choose what to do before you walk.');assert.deepEqual(await offers(),['Delete sofa and walk','Keep it and walk']);
     await ask.getByRole('button',{name:'Keep it and walk'}).click();await at('walk-bar').waitFor();await click('walk-end');await at('walk-bar').waitFor({state:'hidden'});
     assert.ok(await at('drawing').isVisible());assert.equal(await heading(),'Sofa · 2180 × 900 mm','the sofa is still there');
@@ -171,6 +176,8 @@ async function phone(browser,url,errors){
     await p.touchscreen.tap(...await point(9600,2400));
     assert.equal(await at('change').innerText(),'The change to Inner wall is not saved yet. Choose Apply change or Cancel first.');
     for(const id of ['change','apply','cancel'])assert.ok(await seen(id),`${id} is on the screen after the tap`);await shot('phone-waiting');
+    await at('walk').tap();const answers=await p.locator('#notices button').evaluateAll(all=>all.map(one=>one.getBoundingClientRect().height));
+    assert.ok(answers.length===2&&answers.every(height=>height>=44),`large enough to tap: ${answers}`);
     await at('apply').tap();await saved();assert.equal(await at('change').innerText(),'Saved: Bedroom 1 +0.68 m², Bedroom 2 −0.68 m² · Undo takes it back');
     await select('item-8');assert.equal(await at('change').innerText(),'');
     await p.locator('[data-remove]').tap();assert.equal(await at('apply').innerText(),'Delete sofa');await shot('phone-delete');

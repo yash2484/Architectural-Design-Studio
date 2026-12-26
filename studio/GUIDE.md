@@ -71,7 +71,7 @@ Walls, windows, open doors and furniture stop you. You can step onto rugs, and y
 
 - **Rename** gives the plan another name.
 - **Make a copy** adds a second version to try something out.
-- **Delete** removes the plan with its undo steps. **Bring it back** returns it, until you close or reload the page. The only plan cannot be deleted.
+- **Delete** removes the plan with its undo steps. **Bring it back** returns it, until you close or reload the page. If you close that notice, **Deleted plans** in the same menu shows it again. The only plan cannot be deleted.
 
 The browser saves each plan with its undo history, for this address only. A different port counts as a different address.
 

@@ -91,6 +91,7 @@ dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:360px;
 #plan-options{width:34px;padding:0;margin-left:-8px;color:var(--muted)}#plan-options .icon{stroke-width:3}
 #plan-menu{position:fixed;inset:auto;margin:0;width:224px;padding:6px;border:1px solid var(--line);border-radius:9px;background:white;color:inherit;box-shadow:0 8px 24px #18243a26}
 #plan-menu button{display:flex;justify-content:start;width:100%}
+#plan-menu [hidden]{display:none}
 #plan-menu #remove:enabled{color:#963b22}
 #plan-menu p{padding:0 10px 6px;font-size:12px}
 #plan-menu hr{width:auto;margin:6px 10px}
@@ -202,7 +203,7 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 @media(pointer:coarse){
   header :is(select,button),header .modes button{height:44px;min-width:44px}
   .by-mouse{display:none}.by-touch{display:inline}
-  #walk-bar :is(select,button),#zoom button,#plan-menu button,#fields #walk-here{height:44px;min-width:44px}
+  #walk-bar :is(select,button),#zoom button,#plan-menu button,#fields #walk-here,#notices button{height:44px;min-width:44px}
   /* An iPhone zooms the page for a list in smaller type. */
   #walk-room{font-size:16px}
 }

@@ -262,6 +262,14 @@ async function plans(browser){
     await at('home').click();assert.ok(await greeted());await p.keyboard.press('Escape');assert.ok(!await greeted());assert.deepEqual(await names(),['Banyan Apartment']);
     await at('home').click();await p.locator('[data-start=blank]').click();await saved();assert.deepEqual(await names(),['Banyan Apartment','Blank plan']);assert.match(await at('hint').textContent(),/Choose Wall/);
   }finally{await someone.context.close();}
+  // Whoever changed the example has work of their own, also before the first reload.
+  const editor=await visit(browser.stranger);
+  try{
+    const {p,at,names,saved}=editor;
+    await at('skip').click();await at('element').selectOption('partition');await at('delta').fill('200');await at('apply').click();await saved();const mine=await at('areas').innerText();
+    for(const [id,count] of [['banyan',2],['blank',3],['willow',4]]){await at('home').click();await p.locator(`[data-start=${id}]`).click();await saved();assert.equal((await names()).length,count,'a start adds a plan and replaces none');}
+    await at('project').selectOption('0');assert.equal(await at('areas').innerText(),mine);await saved();
+  }finally{await editor.context.close();}
 
   const {context,p,at,names,saved,again}=await visit(browser.newContext);
   try{
@@ -269,7 +277,7 @@ async function plans(browser){
     await select('partition');await at('plan-options').click();assert.ok(await at('remove').isDisabled());assert.ok(await at('only').isVisible());
     await p.keyboard.press('Escape');assert.ok(!await shown());assert.equal(await at('element').inputValue(),'partition','Escape closes only the menu');
     await at('plan-options').focus();await p.keyboard.press('Enter');await p.keyboard.press('Tab');assert.equal(await focus(),'rename');await p.keyboard.press('Enter');
-    assert.equal(await at('name').inputValue(),'Willow House');await p.keyboard.type('Our house');await p.keyboard.press('Enter');await saved();assert.deepEqual(await names(),['Our house']);
+    assert.equal(await at('name').inputValue(),'Willow House');await p.keyboard.type('Our house');await p.keyboard.press('Enter');await saved();assert.equal(await focus(),'plan-options','the keyboard goes on where it was');assert.deepEqual(await names(),['Our house']);
     assert.equal(await at('element').inputValue(),'partition','a new name changes nothing else');
     await planMenu(p,'copy');await p.keyboard.press('Enter');await saved();assert.deepEqual(await names(),['Our house','Our house copy']);
     await planMenu(p,'rename');await at('name').fill('Our house');await at('confirm').click();assert.match(await at('problem').textContent(),/already has this name/);await p.keyboard.press('Escape');
@@ -279,6 +287,20 @@ async function plans(browser){
     const notice=p.locator('[data-topic=deleted]');assert.match(await notice.innerText(),/Our house copy is deleted/);
     await notice.getByRole('button',{name:'Bring it back'}).click();await saved();assert.deepEqual(await names(),['Our house','Our house copy']);assert.equal(await at('areas').innerText(),changed);assert.ok(await notice.isHidden());
     await at('undo').click();await saved();assert.notEqual(await at('areas').innerText(),changed,'its undo steps came back too');
+    // Every deleted plan keeps its way back, also one with the name of another and after the notice was closed.
+    const make=async(name,...widths)=>{await planMenu(p,'copy');await at('name').fill(name);await p.keyboard.press('Enter');await saved();for(const mm of widths){await select('partition');await at('delta').fill(mm);await at('apply').click();await saved();}const text=await at('areas').innerText();await planMenu(p,'remove');await saved();return text;};
+    const start=await names(),plain=await make('Idea'),edited=await make('Idea','50','50');await make('Other');assert.notEqual(plain,edited);assert.deepEqual(await names(),start);
+    assert.match(await notice.innerText(),/^Idea, Idea and Other are deleted, with their undo steps\. You can bring them back/);
+    await notice.getByRole('button',{name:'Close'}).click();assert.ok(await notice.isHidden());await planMenu(p,'deleted');
+    assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Bring back Other');
+    await notice.getByRole('button',{name:'Bring back Idea (2 changes)'}).click();await saved();assert.equal(await at('areas').innerText(),edited);
+    // An open change is not lost over it.
+    await select('partition');await at('delta').fill('100');await notice.getByRole('button',{name:'Bring back Idea'}).click();assert.match(await at('change').innerText(),/not saved yet/);assert.equal(await at('delta').inputValue(),'100');await at('cancel').click();
+    await notice.getByRole('button',{name:'Bring back Idea'}).click();await saved();assert.equal(await at('areas').innerText(),plain);assert.deepEqual((await names()).filter(name=>name.startsWith('Idea')).sort(),['Idea','Idea (2)']);
+    await notice.getByRole('button',{name:'Bring it back'}).click();await saved();assert.ok(await notice.isHidden());
+    await at('plan-options').click();assert.ok(await at('deleted').isHidden(),'nothing is left to bring back');await p.keyboard.press('Escape');
+    for(const label of ['Idea','Idea (2)','Other']){await at('project').selectOption({label});await planMenu(p,'remove');await saved();}assert.deepEqual(await names(),start);await at('project').selectOption('1');await saved();
+
     // In 3D the view stays open.
     await at('model').click();await p.locator('#scene canvas').waitFor();await planMenu(p,'remove');await saved();assert.ok(await p.locator('#scene canvas').isVisible());
     await again();assert.deepEqual(await names(),['Our house'],'deleted is deleted after a reload');

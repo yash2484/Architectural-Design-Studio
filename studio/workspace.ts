@@ -1,5 +1,5 @@
 import {willowPlan} from '../fixtures/willow.ts';
-import {activate,backup,begin,fork,importCopy,importLimit,putBack,record,remove,rename,travel,type Project} from '../packages/document/history.ts';
+import {activate,backup,begin,fork,importCopy,importLimit,putBack,record,remove,rename,travel,type Branch,type Project} from '../packages/document/history.ts';
 import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {duplicateFurniture} from '../packages/plan/copy.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
@@ -18,7 +18,7 @@ import {mountFinishes} from './plan/finishes.ts';
 import {partsIn} from './plan/parts.ts';
 import {caption,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {explain,FieldError,heldBy,type How,inTheWay,noLongerTouches,type Removal,removal,summary,unanswered} from './plan/messages.ts';
-import {kindTitle,objectName,type Warning} from './plan/names.ts';
+import {kindTitle,listed,objectName,type Warning} from './plan/names.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
 import {copyName,freeName,STARTS,startFrom} from './projects/starts.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
@@ -125,13 +125,21 @@ function describe(){
 /** Unlike an error, a notice stays until its own topic is settled, whatever is selected or shown meanwhile. */
 function notify(topic:'storage'|'model'|'backup'|'walk'|'deleted',text='',actions:[label:string,run:()=>unknown][]=[]){
   const old=el('notices').querySelector(`[data-topic=${topic}]`),focused=old?.contains(document.activeElement);
-  if(old?.querySelector('p')?.textContent===text)return;
-  const box=document.createElement('div'),words=document.createElement('p');let busy=false;
+  const press=(b:HTMLButtonElement,run:()=>unknown)=>{
+    // A disabled button would drop the keyboard focus, so a repeated press is ignored instead.
+    let busy=false;b.onclick=async()=>{if(busy)return;busy=true;try{await run();}finally{busy=false;}};
+  };
+  if(old&&old.querySelector('p')?.textContent===text){
+    // The same words stay on the page as they are, but their buttons have to do what is meant now.
+    const buttons=[...old.querySelectorAll('button')];
+    if(buttons.length===actions.length&&actions.every(([label],i)=>buttons[i]?.textContent===label)){
+      buttons.forEach((b,i)=>{press(b,(actions[i] as (typeof actions)[number])[1]);});return;
+    }
+  }
+  const box=document.createElement('div'),words=document.createElement('p');
   box.dataset.topic=topic;words.textContent=text;box.append(words);
   for(const [label,run] of actions){
-    const b=document.createElement('button');b.type='button';b.textContent=label;
-    // A disabled button would drop the keyboard focus, so a repeated press is ignored instead.
-    b.onclick=async()=>{if(busy)return;busy=true;try{await run();}finally{busy=false;}};box.append(b);
+    const b=document.createElement('button');b.type='button';b.textContent=label;press(b,run);box.append(b);
   }
   if(!text)old?.remove();else if(old)old.replaceWith(box);else el('notices').append(box);
   if(focused)(text?box.querySelector('button'):model?button('model'):svg)?.focus();
@@ -193,7 +201,7 @@ function paint(){
   button('undo').disabled=!!pending||!branch?.cursor;
   button('redo').disabled=!!pending||!branch||branch.cursor===branch.steps.length-1;
   for(const id of ['project','plan-options','new','files','home'])el(id).toggleAttribute('disabled',!!pending);
-  if(!unfinished())notify('walk');
+  if(!unfinished()||asked&&(asked.pending!==pending||asked.keepable!==keepable())){asked=undefined;notify('walk');}
   if(model&&scene){try{showScene();}catch(e){showPlan();error(message(e));}}
 }
 let warned='';
@@ -380,8 +388,11 @@ function endWalk(){
 }
 /** Ends the walk in the view that it was started from. */
 function leaveWalk(){endWalk();if(fromPlan)showPlan();}
+/** The change that the question before a walk is about. When it changes further, the question no longer fits. */
+let asked:{pending:typeof pending;keepable:boolean}|undefined;
 /** The walk shows the saved home, so an open change has to be kept or dropped before it. */
 function askBeforeWalk(){
+  asked={pending,keepable:keepable()};
   const go=()=>{if(!unfinished())void startWalk();},text=`${stillOpen()} ${removing?'Choose what to do':keepable()?'Keep it or drop it':'Correct it, or drop the change,'} before you walk.`;
   // Before deleting, the button that keeps something is the one that drops the change.
   const keep:[string,()=>unknown][]=keepable()?[[removing?`${removing.button} and walk`:'Keep it and walk',()=>{commit();go();}]]:[];
@@ -651,17 +662,34 @@ planMenu.addEventListener('beforetoggle',e=>{
   if((e as ToggleEvent).newState!=='open')return;
   const {left,bottom}=planOptions.getBoundingClientRect(),only=doc.branches.length<2;
   planMenu.style.left=`${Math.max(8,Math.min(left,innerWidth-232))}px`;planMenu.style.top=`${bottom+4}px`;
-  button('remove').disabled=only;el('only').hidden=!only;
+  button('remove').disabled=only;el('only').hidden=!only;button('deleted').hidden=!deleted.length;
 });
-planMenu.addEventListener('click',e=>{if((e.target as Element).closest('button'))planMenu.hidePopover();});
+// Closing first gives the focus back to the button of the menu. A dialog that opens then returns it there too.
+planMenu.addEventListener('click',e=>{if((e.target as Element).closest('button'))planMenu.hidePopover();},true);
 button('remove').onclick=()=>{
   const at=doc.active,gone=doc.branches[at];
   if(!gone)return;
-  openPlan(remove(doc));
-  hint(`${gone.name} is deleted.`);
-  notify('deleted',`${gone.name} is deleted, with its undo steps. You can bring it back until you close or reload this page.`,
-    [['Bring it back',()=>{notify('deleted');openPlan(putBack(doc,gone,at));hint(`${gone.name} is back.`);}],['Close',()=>notify('deleted')]]);
+  openPlan(remove(doc));deleted.push({branch:gone,at});
+  hint(`${gone.name} is deleted.`);showDeleted();
 };
+/** Every plan deleted since the page was opened, the last one at the end. */
+const deleted:{readonly branch:Branch;readonly at:number}[]=[];
+/** The way back for all of them. Closing it loses nothing, because the menu opens it again. */
+function showDeleted(){
+  const all=deleted.map(({branch})=>branch.name),one=all.length===1;
+  if(!all.length){notify('deleted');return;}
+  notify('deleted',`${listed(all)} ${one?'is':'are'} deleted, with ${one?'its':'their'} undo steps. You can bring ${one?'it':'them'} back until you close or reload this page.`,[
+    ...deleted.toReversed().map((gone):[string,()=>void]=>{
+      const {name,steps}=gone.branch,edits=steps.length-1,same=all.filter(other=>other===name).length>1;
+      return [one?'Bring it back':`Bring back ${name}${same?` (${edits||'no'} change${edits===1?'':'s'})`:''}`,()=>{
+        if(unfinished()){remind();return;}
+        deleted.splice(deleted.indexOf(gone),1);openPlan(putBack(doc,gone.branch,gone.at));showDeleted();hint(`${name} is back.`);
+      }];
+    }),
+    ['Close',()=>{notify('deleted');hint('Deleted plans stay in the menu beside the plan’s name until you close or reload this page.');}],
+  ]);
+}
+button('deleted').onclick=()=>{showDeleted();el('notices').querySelector<HTMLElement>('[data-topic=deleted] button')?.focus();};
 
 const furniture=mountFurniturePanel(entry=>{
   if(pending){remind();return;}
@@ -1022,9 +1050,11 @@ input('upload').onchange=async()=>{
     save(importCopy(doc,imported));dialog.close();showPlan();fit();
   }catch(e){el('problem').textContent=`Could not import. ${message(e)}`;}
 };
-/** A home from the first screen. An example that nobody has touched gives way to it. */
+/** The home that is shown while nothing is saved. Any work replaces it by another project. */
+let example:Project|undefined;
+/** A home from the first screen. Only an example that nobody has touched gives way to it. */
 const welcome=mountWelcome(el<HTMLDialogElement>('welcome'),id=>{
-  const {name,plan}=startFrom(id),untouched=doc===stored&&!store?.initial;
+  const {name,plan}=startFrom(id),untouched=doc===example;
   if(!untouched)save(fork(doc,freeName(name,doc.branches.map(branch=>branch.name)),plan));
   else if(doc.branches[0]?.name!==name)save(begin(name,plan));
   showPlan();fit();focusDrawing();
@@ -1036,7 +1066,7 @@ async function load(){
   try{store=await openStore();}catch{store=undefined;}
   finally{document.body.inert=false;}
   saving=!!store&&!store.unreadable;
-  if(store?.initial)doc=store.initial;
+  if(store?.initial)doc=store.initial;else example=doc;
   stored=doc;
   el('saved').textContent=saving?store?.initial?'Saved locally':'Example home':'Not saved';
   if(store?.unreadable)explainUnreadable(store.unreadable.raw);
