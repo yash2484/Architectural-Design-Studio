@@ -143,7 +143,9 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
     floors.push(...floorParts(i,room,points(outline),room!==undefined&&room.id===selected));
     const labelHalf=Math.max(480,name.length*60);
     occupied.push([anchor.x-labelHalf,anchor.y-300,labelHalf*2,diff?740:540]);
-    if(contains(outline,anchor))labels.push(`<g transform="translate(${anchor.x} ${anchor.y-100})"><text>${name}</text><text class="size" y="225">${floorArea}</text>${diff?`<text class="${cls}" y="435">${change(diff)}</text>`:''}</g>`);
+    // In a small picture names grow to stay readable, but not beyond the room.
+    const fits=((Math.max(...outline.map(p=>p.x))-Math.min(...outline.map(p=>p.x)))/Math.max(1,name.length*112)).toFixed(2);
+    if(contains(outline,anchor))labels.push(`<g transform="translate(${anchor.x} ${anchor.y-100})"><g class="label" style="--fits:${fits}"><text>${name}</text><text class="size" y="225">${floorArea}</text>${diff?`<text class="${cls}" y="435">${change(diff)}</text>`:''}</g></g>`);
   }
   const lines:string[]=[],rugs:string[]=[];
   for(const wall of plan.walls){

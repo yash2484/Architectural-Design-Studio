@@ -15,7 +15,7 @@ How to use the workspace at `/workspace.html`. The [README](../README.md) explai
 
 ## Start
 
-The first screen offers two furnished homes and a blank plan. It comes once. **Skip** opens Willow House. To see the screen again, press the house in the upper left corner, or choose **Start screen** in the menu beside the plan's name.
+The first screen offers two furnished homes and a blank plan. It comes once. **Skip** opens Willow House. **Help** at the top, or in the menu beside the plan's name, has the basics and the keys. To see the first screen again, press the house in the upper left corner, or choose **Start screen** in the menu beside the plan's name.
 
 The switch at the top changes between **Plan**, **3D** and **Walk**. All three show the same home.
 
@@ -29,7 +29,9 @@ Sizes are in millimetres. Click a blue measurement on the plan to edit its value
 
 ## Plan
 
-**Walls.** Choose Wall and click two points to draw one. The guide shows the ends and middles of walls, points in line with them and the 50 mm grid. Hold Alt to turn off snapping. Drag a wall to move it, or type its length and choose which end stays fixed. The length runs from wall centre to wall centre. A wall that continues another one in a straight line cannot move on its own. Delete the doors and windows in a wall before you delete the wall.
+**A blank plan** offers a first room. Enter its width and depth in metres, or draw the walls yourself.
+
+**Walls.** Choose Wall and click from corner to corner. Each wall begins where the last one ended, until you reach a wall that is there. Enter keeps all of them in one step, Backspace takes the last one back, and Escape drops them. You can type the length of the last wall. The guide shows the ends and middles of walls, points in line with them and the 50 mm grid. Hold Alt to turn off snapping. Drag a wall to move it, or type its length and choose which end stays fixed. The length runs from wall centre to wall centre. A wall that continues another one in a straight line cannot move on its own. Delete the doors and windows in a wall before you delete the wall.
 
 **Doors, windows and passages.** Choose the tool and click a solid piece of wall. Set the distance from the end shown in Properties. For a door, choose the hinge and the side it opens to. Heights are fixed. The studio warns about doors narrower than 700 mm.
 
@@ -58,12 +60,12 @@ Click a wall, opening, room or object to select it. Drag selected furniture to m
 Choose **Walk** at the top, in Plan or in 3D, to stand in the home with your eyes 1.6 m above the floor. You start in the selected room, beside the selected furniture or opening, or else inside the front door. A selected room also has its own button, **Walk from this room**. If a change is still open, you are asked to keep or drop it first.
 
 - **Look around** by dragging, with a mouse or one finger.
-- **Walk** by clicking or tapping a floor, or with W A S D or the arrow keys. A click finds the way through the doors.
+- **Walk** by clicking or tapping a floor, or with W A S D or the arrow keys. A click finds the way through the doors. A ring marks the spot under the mouse, and the next room has its name beside it. On a touch screen you can also use the stick at the lower left.
 - **Go to a room** at once by choosing it from the list at the top.
 - **Find your way** with the small plan in the corner. The blue dot is you, and the cone is where you look. Click a place on it to stand there at once. The cross puts it away.
 - **Leave** with **Leave walk** or Escape. You are back in the view that you came from, as you left it. **Plan** and **3D** at the top end the walk too.
 
-Walls, windows, open doors and furniture stop you. You can step onto rugs, and you can go a few metres outside through the front door. A walk never changes your plan, but Undo and Redo work. If your system asks for reduced motion, a click takes you there without gliding.
+Walls, windows, open doors and furniture stop you, and you go around the end of a table on your own. You can step onto rugs, and you can go a few metres outside through the front door. A walk never changes your plan, but Undo and Redo work. If your system asks for reduced motion, a click takes you there without gliding.
 
 ## Projects and files
 
@@ -89,6 +91,10 @@ Use **Files** to download a JSON backup or add the plans of a downloaded project
 | Ctrl+D, or Cmd+D on a Mac | Plan and 3D | Copy the selected furniture |
 | F | Plan, with Furnish open | Go back to the furniture search |
 | Alt | Plan, while drawing | Turn off snapping |
+| Ctrl+Z | Everywhere | Undo. With Shift, redo |
+| Space | Plan | Hold it and drag to move the view |
+| Backspace | Plan, while drawing walls | Take the last new wall back |
+| ? | Everywhere | Open the help |
 | W A S D or arrows | Walk | Walk |
 | Q, E | Walk | Turn left or right |
 | Escape | Walk | Leave the walk |

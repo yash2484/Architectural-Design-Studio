@@ -4,7 +4,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
-const {acquaint,opened,planMenu}=require('./visitor.cjs');
+const {acquaint,opened,planMenu,sheet}=require('./visitor.cjs');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
 /** In a narrow window everything in the header is whole and apart, whatever it says about saving and also in a font with wider letters. */
 async function header(p,touch){
@@ -324,7 +324,7 @@ async function begin(browser){
       assert.ok(box.x>=0&&box.x+box.width<=options.viewport.width,JSON.stringify(box));assert.equal(await p.locator('.dimensions').count(),0,'nothing to measure yet');
       await at('begin-depth').fill('450');await card.getByRole('button',{name:'Draw this room'})[press]();assert.match(await at('begin-problem').textContent(),/between 1 and 30 m/);assert.equal(await p.evaluate(()=>document.activeElement.id),'begin-depth');
       await at('begin-width').fill('4,5');await at('begin-depth').fill('3.2');await at('begin-name').fill('Study');await p.keyboard.press('Enter');await saved();
-      assert.ok(await card.isHidden());assert.match(await at('areas').innerText(),/Study\s+14\.40 m²/);
+      assert.ok(await card.isHidden());await sheet(p);assert.match(await at('areas').innerText(),/Study\s+14\.40 m²/);await sheet(p,false);
       await at('undo')[press]();await saved();assert.ok(await card.isVisible(),'one step back is the empty plan');await at('redo')[press]();await saved();
       // Walls go on from the last corner until they meet a wall. All of them are one step.
       for(let i=0;i<3;i++)await at('out')[press]();await at('Wall')[press]();
@@ -332,7 +332,7 @@ async function begin(browser){
       const corner=async(x,y)=>{const q=await point(x,y);if(options.hasTouch)await p.touchscreen.tap(...q);else await p.mouse.click(...q);};
       await corner(-100,3300);await corner(-100,5500);await corner(3000,5500);assert.match(await at('change').textContent(),/^2 new walls/);
       await at('drawing').focus();await p.keyboard.press('Backspace');assert.match(await at('change').textContent(),/^New wall/);
-      await at('length').fill('2000');await corner(3000,5300);await corner(3000,3300);assert.match(await at('change').textContent(),/^3 new walls · A room closed/);
+      await sheet(p);await at('length').fill('2000');await sheet(p,false);await corner(3000,5300);await corner(3000,3300);assert.match(await at('change').textContent(),/^3 new walls · A room closed/);
       assert.equal(await count(),2);const before=await p.locator('#guide *').count();assert.equal(before,0,'nothing is left to continue');
       await at('apply')[press]();await saved();assert.match(await hint(),/^Kept: 3 new walls/);assert.equal(await at('Wall').getAttribute('aria-pressed'),'true','and more walls can follow');
       await at('undo')[press]();await saved();assert.equal(await count(),1,'one step takes all of them back');
@@ -353,6 +353,7 @@ const edited=home=>async browser=>{for(const [w,h] of [[1280,800],[1440,900]])aw
 const parts={
   view:recovery,plans,begin,recovery:browser=>require('./recovery.cjs')(browser,url),
   messages:browser=>require('./messages.cjs')(browser,url),
+  phone:browser=>require('./phone.cjs')(browser,url),
   starts:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await starts(browser,w,h);},
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
@@ -361,7 +362,7 @@ const parts={
 };
 /** GitHub gives each group a machine of its own. */
 const groups={
-  'in-plan':['view','recovery','starts','plans','begin','messages','1280','1440','finishes'],
+  'in-plan':['view','recovery','starts','plans','begin','phone','messages','1280','1440','finishes'],
   'in-3d':['willow3d','banyan3d','switches3d'],
   'in-walk':['walk','walkedit'],
 };

@@ -15,9 +15,9 @@
   <button type="button" id="plan-options" popovertarget="plan-menu" aria-label="Rename, copy or delete this plan" title="Rename, copy or delete this plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
   <button type="button" id="new">New plan</button>
   <div class="modes"><button type="button" id="plan" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h8V4M12 20v-5"/></svg>Plan</button><button type="button" id="model" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button><button type="button" id="walk" aria-pressed="false" title="Walk through the home at eye level"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 5.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M8 21.5l2.8-5.7-.6-5.6 1.7-2.4 2.3 3 3 1M10.8 8.2L7.6 10l-.8 3.2M10.9 14.4l3.4 2.6 1.2 4.5"/></svg>Walk</button></div>
-  <div class="actions"><small id="saved" role="status">Opening…</small><button type="button" id="undo"><span class="arrow" aria-hidden="true">↶ </span>Undo</button><button type="button" id="redo"><span class="arrow" aria-hidden="true">↷ </span>Redo</button><button type="button" id="files">Files</button></div>
+  <div class="actions"><small id="saved" role="status">Opening…</small><button type="button" id="undo"><span class="arrow" aria-hidden="true">↶ </span>Undo</button><button type="button" id="redo"><span class="arrow" aria-hidden="true">↷ </span>Redo</button><button type="button" id="files">Files</button><button type="button" id="help">Help</button></div>
 </header>
-<div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button></div>
+<div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
 <main>
   <nav aria-label="Drawing tools"></nav>
   <section id="canvas" aria-label="Drawing area">
@@ -44,6 +44,7 @@
   </section>
   <div id="notices" role="alert" aria-atomic="false"></div>
   <aside>
+    <button type="button" id="sheet" aria-expanded="false"><span id="sheet-name">Properties</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
     <section id="furniture-panel" aria-labelledby="furniture-title" hidden>
       <div class="heading"><h2 id="furniture-title">Furniture</h2><button type="button" id="furniture-close" aria-label="Close furniture"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="find"><input id="furniture-search" type="search" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Search, for example chair" aria-label="Search furniture" aria-describedby="furniture-in-3d"><button type="button" id="furniture-clear" aria-label="Clear search" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
@@ -78,6 +79,20 @@
       <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 5.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M8 21.5l2.8-5.7-.6-5.6 1.7-2.4 2.3 3 3 1M10.8 8.2L7.6 10l-.8 3.2M10.9 14.4l3.4 2.6 1.2 4.5"/></svg><span><b>Walk</b> Stand in any room and look around.</span></li>
     </ul>
     <p id="kept-here">Your plans are saved in this browser, on this device. There is no account.</p>
+  </div>
+</dialog>
+<dialog id="guide-help" aria-labelledby="help-title">
+  <form method="dialog"><h1 id="help-title">Help and keys</h1><button type="submit" class="close">Close</button></form>
+  <ul>
+    <li><b>Change something.</b> Click it, then drag it or type numbers under Properties. The plan shows the change first. Choose Apply change to keep it. Undo goes back one step at a time.</li>
+    <li><b>Draw walls.</b> Choose Wall and click from corner to corner. Then click a wall with Door, Window or Passage, and click inside a room with Room to name it.</li>
+    <li><b>Furnish.</b> Choose Furnish, pick an object and click a floor, in Plan or in 3D.</li>
+    <li><b>Walk.</b> Drag to look around. Click or tap the floor to go there, or use the small plan.</li>
+    <li><b>Keep your work.</b> Plans are saved in this browser only. Files has a copy to download.</li>
+  </ul>
+  <div class="keys">
+      <table><caption>Plan and 3D</caption><tr><th scope="row"><kbd>Enter</kbd></th><td>Keep the open change</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Drop it, or clear the selection</td></tr><tr><th scope="row"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></th><td>Move the selection, with Shift ten times as far</td></tr><tr><th scope="row"><kbd>R</kbd></th><td>Turn furniture</td></tr><tr><th scope="row"><kbd>Delete</kbd></th><td>Delete the selection</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>D</kbd></th><td>Copy furniture</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>Z</kbd></th><td>Undo</td></tr><tr><th scope="row"><kbd>Space</kbd></th><td>Hold and drag to move the plan</td></tr><tr><th scope="row"><kbd>Alt</kbd></th><td>Hold to draw without snapping</td></tr><tr><th scope="row"><kbd>?</kbd></th><td>This help</td></tr></table>
+      <table><caption>Walk</caption><tr><th scope="row"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></th><td>Walk, also with the arrows</td></tr><tr><th scope="row"><kbd>Q</kbd> <kbd>E</kbd></th><td>Turn left or right</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Leave the walk</td></tr></table>
   </div>
 </dialog>
 <dialog id="dialog"><form method="dialog"><h1 id="title">Project files</h1><fieldset id="start" class="starts"><legend>Start from</legend><div id="starts"></div></fieldset><label id="nameLabel">Name<input maxlength="60" id="name" required></label><div id="transfer"><button type="button" id="download">Download project</button><label>Add the plans of a downloaded project<input type="file" id="upload" accept=".json"></label><div id="kept"></div></div><p id="problem" role="alert"></p><button type="submit" id="confirm" value="ok">Create</button><button type="submit" id="close" formnovalidate value="cancel">Close</button></form></dialog>
