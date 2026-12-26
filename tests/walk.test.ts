@@ -433,7 +433,7 @@ test("someone set down keeps looking the same way where that is open, and into t
 test("in both homes everyone set down anywhere has room, stays in the room they chose and sees more than a wall", () => {
   for (const [name, plan] of Object.entries(homes)) {
     const floor = prepare(plan), boxes = solidBoxes(plan), random = dice(5), solid = [...analyze(plan).solids.values()].flat();
-    const across = Math.max(...solid.map(([x, , w]) => x + w)), down = Math.max(...solid.map(([, y, , h]) => y + h));
+    const door = floor.start("")?.at ?? assert.fail(), across = Math.max(...solid.map(([x, , w]) => x + w)), down = Math.max(...solid.map(([, y, , h]) => y + h));
     let placed = 0;
     for (let i = 0; i < 1500; i++) {
       const p = { x: random() * (across + 1000) - 500, y: random() * (down + 1000) - 500 }, yaw = random() * 2 * Math.PI, room = floor.room(p), found = floor.drop(p, yaw);
@@ -443,7 +443,10 @@ test("in both homes everyone set down anywhere has room, stays in the room they 
       assertFree(boxes, found.at, name);
       assert.ok(floor.room(found.at), `${name} ${p.x}, ${p.y} leads outside`);
       if (room) assert.equal(floor.room(found.at), room);
-      if (floor.free(p) && room) assert.deepEqual(found.at, p);
+      // Beside a bed there can be room for a person whom the bed and the open door shut in.
+      const leads = (from: Point) => floor.route(from, door)?.end === "there";
+      assert.ok(leads(found.at), `${name} ${p.x}, ${p.y} leads to a place without a way out`);
+      if (floor.free(p) && room && leads(p)) assert.deepEqual(found.at, p);
       const way = found.towards ? Math.atan2(found.towards.y - found.at.y, found.towards.x - found.at.x) : yaw, walls = solid;
       for (let far = 0; far < 600; far += 50) {
         const q = { x: found.at.x + Math.cos(way) * far, y: found.at.y + Math.sin(way) * far };

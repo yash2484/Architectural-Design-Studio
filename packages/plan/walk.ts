@@ -36,7 +36,7 @@ export interface Walkable {
   room(p: Point): string | undefined;
   /** A good place to stand in a room, or nothing when it is full. */
   spot(room: string): Stand | undefined;
-  /** Where someone is set down who points at the plan: right there, or at the nearest place with room, in the same room if it has one. Nothing outside the home. Without `towards` there is something to see in the direction `yaw` already. */
+  /** Where someone is set down who points at the plan: right there, or at the nearest place from where one can walk on, in the same room if it has one. Nothing outside the home. Without `towards` there is something to see in the direction `yaw` already. */
   drop(p: Point, yaw: number): Omit<Stand, "towards"> & Partial<Stand> | undefined;
   /** Where a walk starts: in the selected room or beside the selected furniture or opening, else inside a door to the outside, else in the largest room. */
   start(selected: string): Stand | undefined;
@@ -425,13 +425,16 @@ export function walkable(plan: Plan, view: View): Walkable {
     return face === undefined ? undefined : sight(face);
   };
 
+  let roomyAreas: ReadonlySet<number> | undefined;
+  /** The areas that are the main one of some room. Nearly always they are all connected, so this is one area. */
+  const open = () => roomyAreas ??= new Set(faces.flatMap((_, face) => place(face)?.area ?? []));
   const drop = (p: Point, yaw: number) => {
     const face = faceAt(p), hit = ([x, y, w, h]: Box) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
     // Walls and doorways belong to the home too, and on a small plan they are easily hit.
     if (face < 0 && !walls.some(hit) && ![...view.cuts.values()].some(hit)) return undefined;
-    // A gap behind a sofa has room for a person, but nobody could walk on from there.
-    const roomy = (q: Point) => { const i = faceAt(q); return i >= 0 && areaAt(q) === place(i)?.area; };
-    const at = face >= 0 && areaAt(p) ? p : (face < 0 ? undefined : nearest(p, 0, q => within(face)(q) && roomy(q))) ?? nearest(p, 0, roomy);
+    // A gap behind a sofa, or between a bed and an open door, has room for a person, but nobody could walk on from there.
+    const roomy = (q: Point) => faceAt(q) >= 0 && open().has(areaAt(q));
+    const at = roomy(p) ? p : (face < 0 ? undefined : nearest(p, 0, q => within(face)(q) && roomy(q))) ?? nearest(p, 0, roomy);
     if (!at) return undefined;
     return depth(at, { x: Math.cos(yaw), y: Math.sin(yaw) }, tall.map(screen), out) >= VIEW.open ? { at } : { at, towards: ahead(at), height: GAZE };
   };
