@@ -57,8 +57,12 @@ async function run(browser,width,height,editing){
       assert.deepEqual(errors,[]);console.log(width,'editing passed',browser.version());return;
     }
     if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/workspace-${width}.png`});
+    // While a wall moves, the furniture keeps its elements. Drawing them again at every step makes the drag slow in a large home.
+    await p.evaluate(()=>{window.furniture=[...document.querySelectorAll('#lines [data-furniture]')];});
     await p.mouse.move(...await point(3850,1500));await p.mouse.down();await p.mouse.move(...await point(4050,1500),{steps:4});
-    assert.equal(await at('delta').inputValue(),'200');await p.keyboard.press('Escape');await p.mouse.up();
+    assert.equal(await at('delta').inputValue(),'200');assert.ok(await p.locator('#lines .ghost').count(),'the old place of the wall is drawn too');
+    assert.deepEqual(await p.evaluate(()=>window.furniture.filter(node=>!node.isConnected).map(node=>node.dataset.furniture)),[]);
+    await p.keyboard.press('Escape');await p.mouse.up();
     assert.equal(await at('delta').inputValue(),'0');
     await place(3850,1500);await p.keyboard.press('Shift+ArrowRight');
     assert.equal(await at('delta').inputValue(),'100');

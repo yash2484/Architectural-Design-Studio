@@ -12,7 +12,9 @@
 
 **Messages.** They name the object, what changes and what to do next. The door that blocks a wall is marked in the drawing. Overlaps are one line per object, and furniture that loses its wall is named.
 
-**Checked on the combined code.** Lint and types are clean, 453 unit tests and 6 speed tests pass, and all 13 browser journeys pass, two of them new. Walking stays at 16.9 ms per frame at the 95th percentile in Banyan, as before the small plan. The pictures were looked at from 390 × 844 to 1440 × 900.
+**Checked on the combined code.** Lint and types are clean, 453 unit tests and 6 speed tests pass, and all 13 browser journeys pass, two of them new. Walking stayed at 16.9 ms per frame at the 95th percentile in Banyan when the small plan came in. The pictures were looked at from 390 × 844 to 1440 × 900.
+
+**Found while combining.** Dragging a wall in Banyan took 73 to 81 ms from the pointer to the picture at the 95th percentile, and the new messages made it 90 to 105 ms. The limit is 50 ms. Each step drew all the furniture again, because the dashed old outline of the wall moved it along in the list. Unchanged objects now keep their drawing, and the drag takes 28 to 30 ms. A browser check covers it. Dragging the sofa takes at most 35 ms in Plan and 22 ms in 3D. Measured in visible Chromium at 1440 × 900 on Yash's laptop, 90 moves twice each.
 
 **Not checked:** real phones, Safari, Firefox and screen readers, and nobody outside the project has tried it. The remaining points of the phase are marked in [design/UX-REVIEW.md](design/UX-REVIEW.md).
 

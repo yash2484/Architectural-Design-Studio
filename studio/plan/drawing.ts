@@ -6,7 +6,7 @@ import {earlierCounterSymbol,furnitureSymbol} from '../furnishings.ts';
 import {dressSymbol} from '../furnishings/dressing.ts';
 import {floorParts} from './floors.ts';
 import {openingName,overlapWarnings,type Warning} from './names.ts';
-import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
+import type {Box,Item,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
 
 export type View=ReturnType<typeof analyze>;
@@ -67,6 +67,17 @@ function labelPoint(outline:readonly Point[]):Point{
     }
   }
   return best;
+}
+
+/** A preview keeps the objects it does not change, so each is worked out once. */
+const ART=new WeakMap<Item,string>();
+function artOf(item:Item){
+  const known=ART.get(item);
+  if(known!==undefined)return known;
+  const [,,w,h]=item.footprint;
+  const art=dressSymbol(item,isEarlierCounter(item)?earlierCounterSymbol(w,h):furnitureSymbol(furnitureKind(item),w,h,item.id));
+  ART.set(item,art);
+  return art;
 }
 
 /** What the areas and warnings beside the plan tell, with the findings that the drawing shows too. */
@@ -195,7 +206,7 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
        measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});
        measures.push({field:'itemHeight',length:displayH,vertical:true,along:dy+displayH/2,sides:[dx+displayW+300,dx-300]});
     }
-    const art=dressSymbol(item,earlier?earlierCounterSymbol(w,h):furnitureSymbol(kind,w,h,item.id));
+    const art=artOf(item);
     const transform=`translate(${x+w/2} ${y+h/2}) rotate(${rotation})`;
     const symbol=`<g class="furniture-art" transform="translate(${-w/2} ${-h/2})">${art}</g>`;
     // Earlier counters sit below the fixed sink and cooktop illustrations.
