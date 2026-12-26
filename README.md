@@ -19,11 +19,11 @@ Open <http://localhost:5173/workspace.html>. Vite prints another port if 5173 is
 
 Then take a short tour:
 
-1. **Open a home.** You start in Willow House, with two bedrooms and 82 m². Choose **New plan** and **Banyan Apartment** for a home with five bedrooms and 244 m², or start from a blank plan.
+1. **Open a home.** The first screen offers Willow House, with two bedrooms and 82 m², Banyan Apartment, with five bedrooms and 244 m², and a blank plan.
 2. **Change a wall.** In Plan, drag a wall or type its length. Check the new floor areas, then press Enter to keep the change or Escape to drop it.
-3. **Switch to 3D view.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
+3. **Switch to 3D.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
 4. **Pick finishes.** Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop.
-5. **Walk through it.** Choose **Walk** in the 3D view. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave.
+5. **Walk through it.** Choose **Walk** at the top. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave.
 
 The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 
@@ -40,7 +40,7 @@ The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 | 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
 | Walk | Explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home |
 | Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |
-| Projects | Keep several alternatives, undo and redo after a reload, and save or import a JSON backup |
+| Projects | Keep several plans, rename, copy and delete them, undo and redo after a reload, and save or import a JSON backup |
 | CAD | Export the older bedroom study as DXF, and view the lines of another DXF file as a reference |
 
 ## What comes next

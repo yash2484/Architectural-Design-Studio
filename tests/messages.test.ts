@@ -51,8 +51,8 @@ test('a list names three things, or two and how many more',()=>{
 
 test('an open change says what waits and which buttons answer it',()=>{
   const old=state(willow);
-  assert.equal(unanswered(old,undefined,'partition','Apply change','Cancel'),'The change to Inner wall is not saved yet. Choose Apply change or Cancel first.');
-  assert.equal(unanswered(old,after(willow,{type:'createItem',item:{id:'x',kind:'plant',footprint:[5000,4000,400,400]}}),'x','Apply change','Cancel'),'The new plant is not saved yet. Choose Apply change or Cancel first.');
+  assert.equal(unanswered(old,undefined,'partition'),'The change to Inner wall is not saved yet.');
+  assert.equal(unanswered(old,after(willow,{type:'createItem',item:{id:'x',kind:'plant',footprint:[5000,4000,400,400]}}),'x'),'The new plant is not saved yet.');
 });
 
 test('deleting names the object, in the question, on the button and afterwards',()=>{

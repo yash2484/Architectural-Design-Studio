@@ -63,7 +63,7 @@ async function desktop(browser,url,errors){
     for(const [id,name,word] of [['item-8','Sofa','sofa'],['door-1','Door 2','door'],['north-1','Window 1','window'],['living-entry','Passage 1','passage']])for(const byKey of [false,true]){
       await select(id);
       if(byKey){await at('drawing').focus();await press('Delete');}else await p.locator('[data-remove]').click();
-      assert.equal(await at('fields').innerText(),`Delete ${name}?`);assert.deepEqual(await buttons(),[`Delete ${word}`,'Keep it']);
+      assert.equal(await at('fields').innerText(),`Delete ${name}?`);assert.equal((await heading()).split(' · ')[0],name);assert.deepEqual(await buttons(),[`Delete ${word}`,'Keep it']);
       assert.equal(await hint(),`Delete ${name}? · Enter deletes it · Esc keeps it`);
       if(!byKey)assert.equal(await p.evaluate(()=>document.activeElement.id),'apply');
       await p.mouse.click(...await point(9600,2400));assert.equal(await at('change').innerText(),`${name} is not deleted yet. Choose Delete ${word} or Keep it first.`);
@@ -74,6 +74,14 @@ async function desktop(browser,url,errors){
       await saved();assert.equal(await hint(),`${name} deleted · Undo brings it back`);assert.deepEqual(await buttons(),['Apply change','Cancel']);
       assert.equal(await p.locator(`#element option[value="${id}"]`).count(),0);await click('undo');await saved();
     }
+    // A walk has to wait too. Before deleting, keeping means that the sofa stays.
+    const ask=p.locator('[data-topic=walk]'),offers=()=>ask.getByRole('button').allInnerTexts();
+    await select('item-8');await at('itemWidth').fill('20x');await click('walk');
+    assert.equal(await ask.locator('p').innerText(),'Sofa has a number that cannot be used. Correct it, or drop the change, before you walk.');assert.deepEqual(await offers(),['Drop the change and walk']);
+    await click('cancel');await ask.waitFor({state:'detached'});await p.locator('[data-remove]').click();await click('walk');
+    assert.equal(await ask.locator('p').innerText(),'Sofa is not deleted yet. Choose what to do before you walk.');assert.deepEqual(await offers(),['Delete sofa and walk','Keep it and walk']);
+    await ask.getByRole('button',{name:'Keep it and walk'}).click();await at('walk-bar').waitFor();await click('walk-end');await at('walk-bar').waitFor({state:'hidden'});
+    assert.ok(await at('drawing').isVisible());assert.equal(await heading(),'Sofa · 2180 × 900 mm','the sofa is still there');
     // A room keeps its walls and loses its name. Then the wall beside it can go.
     await select('partition');await p.locator('[data-remove]').click();
     assert.equal(await at('error').innerText(),'Two rooms with names would become one. Select one of them and choose Remove name first, or keep this wall.');

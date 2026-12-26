@@ -1,6 +1,6 @@
 // Walking through the home at eye level with real keys, mouse and touch. Which way each key goes, and how far, is in tests/walk-keys.test.ts, where the clock is under control. A walk never changes the plan, and the view of the whole home comes back as it was.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts');
+const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu}=require('./visitor.cjs');
 const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts');
 const floor=walkable(willowPlan,analyze(willowPlan)),EAST=0,NORTH=-Math.PI/2;
 /** A walk through Willow starts at the front door, looks along the hall and a little down. */
@@ -18,7 +18,9 @@ async function enter(browser,url,options,errors){
   /** The status line names the room, which a slow machine may take a while to get to. */
   const inRoom=name=>p.waitForFunction(text=>document.querySelector('#hint').textContent===text,`You are in ${name}`);
   const show=async()=>{await at('model').click();await canvas.waitFor();await still();};
-  const start=async()=>{await at('walk').click();assert.ok(await at('walk-bar').isVisible());assert.ok(await at('walk').isHidden());await still();};
+  /** Which of the three views the switch in the header shows. */
+  const view=()=>p.locator('.modes [aria-pressed=true]').evaluateAll(all=>all.map(one=>one.id).join());
+  const start=async()=>{await at('walk').click();await at('walk-bar').waitFor();assert.equal(await view(),'walk');await still();};
   const ring=()=>canvas.evaluate(node=>getComputedStyle(node).outlineStyle!=='none');
   /** Presses a button that changes the size of the picture, and looks at the canvas before the browser can show anything. */
   const atOnce=async id=>assert.deepEqual(await p.evaluate(id=>{
@@ -31,7 +33,7 @@ async function enter(browser,url,options,errors){
   // One change and its undo, so that there is a saved plan to compare with.
   await app.select('partition');await at('delta').fill('100');await app.push('apply');await app.push('undo');await p.getByText('Saved locally',{exact:true}).waitFor();
   await app.select('');await show();
-  return {...app,canvas,still,hint,picture,inRoom,show,start,go,ring,atOnce,draws:()=>p.evaluate(()=>window.draws)};
+  return {...app,canvas,still,hint,picture,inRoom,show,start,view,go,ring,atOnce,draws:()=>p.evaluate(()=>window.draws)};
 }
 /** The picture takes everything between the header and the status line. The bar lies in it and covers little. */
 async function layout(p,touch){
@@ -106,7 +108,7 @@ async function moving(browser,url,errors){
 
 /** With less motion every click moves at once, which also makes every place exact. */
 async function steady(browser,url,errors){
-  const app=await enter(browser,url,{viewport:{width:1440,height:900},reducedMotion:'reduce'},errors),{p,at,canvas,still,hint,picture,inRoom,show,start,go,draws,press,plan,click,select,saved}=app;
+  const app=await enter(browser,url,{viewport:{width:1440,height:900},reducedMotion:'reduce'},errors),{p,at,canvas,still,hint,picture,inRoom,show,start,view,go,draws,press,plan,click,select,saved}=app;
   const drag=async(dx,dy)=>{const {x,y,width,height}=await canvas.boundingBox(),u=x+width/2,v=y+height/2;await p.mouse.move(u,v);await p.mouse.down();await p.mouse.move(u+dx/2,v+dy/2,{steps:2});await p.mouse.move(u+dx,v+dy,{steps:2});await p.mouse.up();await still();};
   try{
     const before=await plan(),orbit=await picture();
@@ -134,20 +136,27 @@ async function steady(browser,url,errors){
     await press('Escape');assert.equal(await at('element').inputValue(),'item-8','the selection is still there');assert.match(await hint(),/^Drag the selected furniture/);
 
     // An open preview has to be settled first. Undo and redo keep the place.
-    await select('item-9');await canvas.focus();await press('r');await click('walk');assert.match(await hint(),/Apply or cancel/);assert.ok(await at('walk-bar').isHidden());
-    await click('apply');await saved();await start();await go('bedroom-2');const kept=await picture();
+    await select('item-9');await canvas.focus();await press('r');assert.ok(await at('apply').isEnabled());const ask=p.locator('[data-topic=walk]'),answer=name=>ask.getByRole('button',{name}).click();
+    await click('walk');assert.match(await ask.innerText(),/^The change to .+ is not saved yet\. Keep it or drop it before you walk\./);assert.ok(await at('walk-bar').isHidden());
+    await click('cancel');await ask.waitFor({state:'detached'});assert.ok(await at('apply').isDisabled());
+    await canvas.focus();await press('r');await click('walk');await answer('Drop it and walk');await at('walk-bar').waitFor();assert.deepEqual(await plan(),before);await press('Escape');
+    await canvas.focus();await press('r');await click('walk');await answer('Keep it and walk');await at('walk-bar').waitFor();await saved();assert.notDeepEqual(await plan(),before);assert.ok(await ask.isHidden());await still();await go('bedroom-2');const kept=await picture();
     await click('undo');await saved();await still();assert.ok(await at('walk-bar').isVisible());assert.equal(await hint(),'You are in Bedroom 2');
     alike(kept,await picture(),'undo changes another room and keeps the place');
     await canvas.focus();await press('Control+Shift+z');await saved();alike(kept,await picture());await press('Control+z');await saved();await still();
     assert.deepEqual(await plan(),before);
 
     // Another alternative, then Plan and a new plan, which end the walk. The tools are back after it.
-    await press('Escape');await click('copy');await at('name').fill('Copy');await click('confirm');await saved();await show();await start();await go('bedroom-2');
+    await press('Escape');await planMenu(p,'copy');await at('name').fill('Copy');await click('confirm');await saved();await show();await start();await go('bedroom-2');
     await at('project').selectOption('0');await still();assert.ok(await at('walk-bar').isVisible());alike(kept,await picture(),'the other alternative from the same place');
-    await click('plan');assert.ok(await at('drawing').isVisible());assert.ok(await at('walk').isHidden());assert.equal(await p.evaluate(()=>document.activeElement.id),'plan','Plan keeps the focus');
+    await click('plan');assert.ok(await at('drawing').isVisible());assert.equal(await view(),'plan');assert.equal(await p.evaluate(()=>document.activeElement.id),'plan','Plan keeps the focus');
+    // A walk that begins in Plan leads back there. From a walk, 3D shows the whole home.
+    await start();assert.ok(await at('drawing').isHidden());await press('Escape');assert.equal(await view(),'plan');assert.ok(await at('drawing').isVisible());assert.equal(await p.evaluate(()=>document.activeElement.id),'walk');
+    await select('bedroom-2');await click('walk-here');await inRoom('Bedroom 2');await click('walk-end');assert.equal(await view(),'plan');assert.equal(await at('element').inputValue(),'bedroom-2');assert.equal(await p.evaluate(()=>document.activeElement.id),'walk-here','the button in the room has the focus back');
+    await start();await click('model');assert.equal(await view(),'model');assert.ok(await canvas.isVisible());assert.ok(await at('walk-bar').isHidden());await press('Escape');await click('plan');
     await show();await click('Furnish');await start();await press('Escape');assert.ok(await at('furniture-panel').isHidden(),'a walk closes the furniture list');assert.ok(await p.locator('nav').isVisible());
     await start();await click('new');await p.keyboard.press('w');await at('confirm').click();await saved();assert.ok(await at('walk-bar').isHidden());assert.ok(await at('drawing').isVisible());
-    await show();await click('walk');assert.match(await hint(),/^Enclose a room/,'an empty plan has nowhere to walk');assert.ok(await at('walk-bar').isHidden());
+    await show();await click('walk');assert.match(await hint(),/^Draw walls around a room first/,'an empty plan has nowhere to walk');assert.ok(await at('walk-bar').isHidden());
     await at('project').selectOption('0');await still();await click('fit');await select('');await start();alike(entry,await picture());await click('plan');assert.ok(await at('drawing').isVisible());assert.ok(await p.locator('aside').isVisible());
 
     // A lost graphics context ends the walk, and the next one works.
@@ -167,8 +176,9 @@ async function steady(browser,url,errors){
 async function touch(browser,url,errors){
   const app=await enter(browser,url,{viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'},errors),{p,at,canvas,still,picture,ring,plan}=app;
   try{
-    const before=await plan();await p.evaluate(()=>scrollTo(0,70));const orbit=await picture();
-    await at('walk').tap();assert.ok(!await ring(),'no ring after a tap');await p.locator('.by-touch').waitFor();await still();await layout(p,true);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    // Further down the page than the header is a room's own button. The page is there again after the walk.
+    const before=await plan();await app.select('hall');await p.evaluate(()=>scrollTo(0,70));const orbit=await picture();
+    await at('walk-here').tap();assert.ok(!await ring(),'no ring after a tap');await p.locator('.by-touch').waitFor();await still();await layout(p,true);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const box=await canvas.boundingBox(),x=box.x+box.width*.3,y=box.y+box.height*.7,cdp=await app.context.newCDPSession(p);
     const finger=async(type,...points)=>{await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});};
     // The bar lies over the picture, so the pictures to compare come after it has become smaller.
@@ -182,7 +192,7 @@ async function touch(browser,url,errors){
     await p.touchscreen.tap(...eyeAt(willowPlan,box,door.at,EAST,TILT).to(4300,4200));assert.ok(!entry.equals(await picture()),'a tap walks');
     await at('walk-room').selectOption('bath');await still();assert.equal(await at('walk-room').inputValue(),'bath');
     assert.equal(await p.evaluate(()=>scrollY),0,'the page stays where it is');
-    await at('walk-end').tap();assert.ok(await at('walk-bar').isHidden());assert.equal(await p.evaluate(()=>scrollY),70,'the page is where it was');assert.ok(!await at('walk').evaluate(node=>node.matches(':focus-visible')));alike(orbit,await picture());assert.deepEqual(await plan(),before);
+    await at('walk-end').tap();assert.ok(await at('walk-bar').isHidden());assert.equal(await p.evaluate(()=>scrollY),70,'the page is where it was');assert.ok(!await at('walk-here').evaluate(node=>node.matches(':focus-visible')));alike(orbit,await picture());assert.deepEqual(await plan(),before);
   }catch(error){console.error('walk, touch');throw error;}finally{await app.context.close();}
 }
 

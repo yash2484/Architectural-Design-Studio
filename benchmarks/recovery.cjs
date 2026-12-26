@@ -56,7 +56,7 @@ module.exports=async(browser,url,only='')=>{
       await a.p.evaluate(corrupt);const damaged=await a.p.evaluate(read,'workspace');
       await a.open();await a.notice(/could not be opened/).waitFor();
       assert.match(await a.at('notices').innerText(),/not been changed[\s\S]*not being saved/);
-      assert.equal(await a.at('saved').textContent(),'Session only');
+      assert.equal(await a.at('saved').textContent(),'Not saved');
       assert.equal(await a.warned(),false,'nothing applied, nothing to lose');
       const b=await tab(context,errors);await b.open();
       if(shots)for(const [width,height] of [[1280,800],[1440,900],[390,844]]){await a.p.setViewportSize({width,height});await a.p.screenshot({path:`${shots}/notice-unreadable-${width}.png`});}

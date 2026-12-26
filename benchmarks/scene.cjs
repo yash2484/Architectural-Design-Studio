@@ -1,5 +1,6 @@
 // Selecting and editing in the 3D view with real mouse and keyboard input. Each action has to save the same plan as in Plan.
 const assert=require('node:assert/strict'),{mkdirSync,writeFileSync}=require('node:fs'),{join}=require('node:path');
+const {opened,planMenu}=require('./visitor.cjs');
 const {viewOf}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{banyanPlan}=require('../fixtures/banyan.ts');
 const {furnitureBounds}=require('../packages/plan/furniture.ts');
 const KEPT=join(__dirname,'../test-results');
@@ -42,10 +43,10 @@ async function open(browser,url,home,options,errors){
   p.setDefaultTimeout(30000);p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.text().includes('INVALID_')||m.text().includes('THREE')&&!m.text().includes('Context'))errors.push(m.text());});
   await p.addInitScript(count);
-  const saved=()=>p.getByText(/^(Saved locally|Local project)$/).waitFor();
+  const saved=()=>p.getByText(/^(Saved locally|Example home)$/).waitFor();
   /** The control does what a click would, without waiting for a frame that software takes long to draw. */
   const push=id=>at(id).evaluate(button=>button.click());
-  await p.goto(url);await at('delta').waitFor();await saved();
+  await p.goto(url);await opened(p);await saved();
   return {context,p,at,saved,push,click:id=>at(id).click(),select:id=>at('element').selectOption(id),press:async(...keys)=>{for(const key of keys)await p.keyboard.press(key);},
     drag:async([x,y],[u,v])=>{await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move((x+u)/2,(y+v)/2,{steps:2});await p.mouse.move(u,v,{steps:2});},
     start:async()=>{if(home!=='banyan')return;await at('new').click();await p.locator('#starts input[value=banyan]').check();await at('confirm').click();await saved();},
@@ -230,7 +231,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       await select('');await fit();
 
       // Another alternative with the same outline keeps the camera.
-      await turn(.25);await click('copy');await at('name').fill('Same walls');await click('confirm');await saved();await show3d();
+      await turn(.25);await planMenu(p,'copy');await at('name').fill('Same walls');await click('confirm');await saved();await show3d();
       await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa,'the camera stayed for a copy');
       await at('project').selectOption(home==='willow'?'0':'1');await still();await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa,'and for switching back');
       // Every side of the home is in the picture after Fit.

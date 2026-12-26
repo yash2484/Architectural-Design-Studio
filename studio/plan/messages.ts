@@ -57,10 +57,10 @@ export function noLongerTouches(plan:Plan,items:readonly Item[]):string{
   return `${listed(items.map(item=>itemName(plan,item)))} no longer ${items.length>1?'touch':'touches'} the wall`;
 }
 
-/** A click on something else while a change is open. `keep` and `drop` are the words on the two buttons. */
-export function unanswered({plan}:State,after:State|undefined,id:string,keep:string,drop:string):string{
+/** What is still open when someone goes on to something else. How to answer it depends on where they go. */
+export function unanswered({plan}:State,after:State|undefined,id:string):string{
   const plans=after?.plan??plan,isNew=![...plan.walls,...plan.openings,...plan.rooms,...plan.items].some(one=>one.id===id);
-  return `The ${isNew?`new ${kindWord(plans,id)}`:`change to ${objectName(plan,id)}`} is not saved yet. Choose ${keep} or ${drop} first.`;
+  return `The ${isNew?`new ${kindWord(plans,id)}`:`change to ${objectName(plan,id)}`} is not saved yet.`;
 }
 
 // Deleting --------------------------------------------------------------------------------------
