@@ -45,7 +45,10 @@ function tableAt(x: number, y: number, long: number, wide: number, down: boolean
   return { table, chairs, all, flaws: 0 };
 }
 
-export function furnishLiving(room: Parlour): Settled | undefined {
+/** Places to cook, sit and eat. Where many doors leave short walls, a smaller sofa may still fit. */
+export const furnishLiving = (room: Parlour): Settled | undefined => settle(room, false) ?? settle(room, true);
+
+function settle(room: Parlour, small: boolean): Settled | undefined {
   const { parts, box, blocks, walls, glass, gates, open } = room, area = parts.reduce((sum, part) => sum + part[2] * part[3], 0) / M2;
   const within = (b: Box) => inside(b, box) && !blocks.some(block => meets(b, block));
   // Nothing stands right in front of a door.
@@ -85,7 +88,7 @@ export function furnishLiving(room: Parlour): Settled | undefined {
   } else cooking.push(undefined);
   if (!cooking.length) return undefined;
 
-  const sitting: Sitting[] = [], wideSofa = area > 24 ? 2180 : 1900;
+  const sitting: Sitting[] = [], wideSofa = small ? 1600 : area > 24 ? 2180 : 1900;
   for (const { side, part, spans } of free) for (const span of spans) {
     const base = parts[part] as Box, length = span.to - span.from, reach = deep(base, side), lit = glass.some(each => each.side === side && each.part === part);
     for (const wide of [1800, 1400]) {
@@ -203,7 +206,7 @@ function centred(eat: Eating, others: readonly Box[], room: Box): Eating {
 }
 
 function dress({ parts, box, blocks, gates }: Parlour, area: number, cook: Cooking | undefined, sit: Sitting, eat: Eating, windows: readonly (Pane & { part: number })[], clear: readonly Box[], passes: (extra: readonly Box[]) => boolean): Piece[] {
-  const items: Piece[] = [piece("sofa", sit.sofa, sit.back), ...(sit.tv ? [piece("tv-unit", sit.tv, opposite(sit.back))] : []), piece("dining-table", eat.table, 0), ...eat.chairs.map(([chair, back]) => piece("dining-chair", chair, back))];
+  const items: Piece[] = [piece("sofa", sit.sofa, sit.back), ...(sit.tv ? [piece("tv-unit", sit.tv, opposite(sit.back))] : []), piece("dining-table", eat.table, eat.table[2] > eat.table[3] ? 1 : 0), ...eat.chairs.map(([chair, back]) => piece("dining-chair", chair, back))];
   const extra: Box[] = [], solids = [...blocks, ...(cook?.boxes ?? []), sit.sofa, ...(sit.tv ? [sit.tv] : []), eat.all], panes = windows.map(pane => ({ pane, box: paneBox(parts[pane.part] as Box, pane) }));
   if (cook) items.push(...cook.run.pieces, ...upperRun(cook.run, panes.map(each => each.box)));
   const lanes = [...clear, ...(cook?.keep ?? [])];
@@ -244,7 +247,8 @@ function dress({ parts, box, blocks, gates }: Parlour, area: number, cook: Cooki
     }));
   }
   const step = gates[0]?.step ?? { x: box[0], y: box[1] };
-  const corners = parts.flatMap(([x, y, w, h]) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h]] as const).filter(([x, y]) => !blocks.some(block => meets(block, around(x, y, 60))));
+  // Where the two parts of the room meet there is no corner to fill.
+  const corners = parts.flatMap(part => { const [x, y, w, h] = part; return ([[x, y], [x + w, y], [x, y + h], [x + w, y + h]] as const).filter(([a, b]) => !parts.some(other => other !== part && meets(other, around(a, b, 500)))); });
   corners.sort((a, b) => far({ x: b[0], y: b[1] }, step) - far({ x: a[0], y: a[1] }, step));
   let plants = 0;
   for (const [x, y] of corners) {

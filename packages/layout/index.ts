@@ -1,10 +1,9 @@
-import type { Plan } from "../plan/model.ts";
 import { type Sketch, sketches } from "./arrange.ts";
 import type { Answer, Brief, Option, RoomKey } from "./brief.ts";
 import { buildHome, type Home, type Known } from "./home.ts";
 import { proveImpossible } from "./proof.ts";
 import { readRequest } from "./request.ts";
-import { check, inM2, inMm, theRoom } from "./rules.ts";
+import { check, inM2, inMm, isBedroom, theRoom } from "./rules.ts";
 import { describe } from "./words.ts";
 
 export type { Answer, Brief, Option } from "./brief.ts";
@@ -31,7 +30,7 @@ function mixed(found: readonly Sketch[]): Sketch[] {
 }
 
 const MIRRORS = [[false, false], [true, false], [false, true], [true, true]] as const;
-/** The rooms of a home by their place in it, from 0 to 1. Bedrooms 2 and 3 count as the same. */
+/** The rooms of a home by their place in it, from 0 to 1. */
 function places({ sketch }: Home) {
   const xs = sketch.cells.map(({ box }) => box[0] + box[2]), ys = sketch.cells.map(({ box }) => box[1] + box[3]), wide = Math.max(...xs) - 150, high = Math.max(...ys) - 150, sums = new Map<RoomKey, [number, number, number]>();
   for (const { room, box: [x, y, w, h] } of sketch.cells) {
@@ -40,19 +39,20 @@ function places({ sketch }: Home) {
   }
   return [...sums].filter(([room]) => room !== "hall").map(([room, [x, y, size]]) => ({ room, x: x / size, y: y / size }));
 }
-/** How far the rooms of two homes lie apart on average, for the mirror image that is most alike. */
-export function zoning(a: Home, b: Home) {
-  const one = places(a), two = places(b), others = new Set<RoomKey>(["bedroom-2", "bedroom-3"]);
+/** How far the rooms of two homes lie apart on average, for the mirror image that is most alike. All bedrooms count as the same. */
+function zoning(a: Home, b: Home) {
+  const one = places(a), two = places(b);
   return Math.min(...MIRRORS.map(([across, down]) => {
     const image = two.map(({ room, x, y }) => ({ room, x: across ? 1 - x : x, y: down ? 1 - y : y }));
-    const off = (from: typeof one[number]) => Math.min(...image.filter(({ room }) => room === from.room || (others.has(room) && others.has(from.room))).map(to => Math.hypot(from.x - to.x, from.y - to.y)));
+    const off = (from: typeof one[number]) => Math.min(...image.filter(({ room }) => room === from.room || isBedroom(room) && isBedroom(from.room)).map(to => Math.hypot(from.x - to.x, from.y - to.y)));
     return one.reduce((sum, room) => sum + off(room), 0) / one.length;
   }));
 }
-/** Which rooms open into which, where bedrooms 2 and 3 are the same. The front door is no such link. */
-const access = ({ links }: Home) => links.filter(link => !link.startsWith("front")).map(link => link.replace("bedroom-3", "bedroom-2")).sort().join();
-const ZONED = 0.2;
-const differ = (a: Home, b: Home) => access(a) !== access(b) || zoning(a, b) > ZONED;
+/** Which rooms open into which, where bedrooms 2 and 3 are the same, or all bedrooms. The front door is no such link. */
+const access = ({ links }: Home, all: boolean) => links.filter(link => !link.startsWith("front")).map(link => link.replace(all ? /bedroom-\d/ : "bedroom-3", "bedroom-2")).sort().join();
+const ZONED = 0.18;
+/** Two homes where only the bedrooms trade places do connect the rooms in another way, but few people would call that an idea of its own. */
+const differ = (a: Home, b: Home, clearly: boolean) => access(a, clearly) !== access(b, clearly) || zoning(a, b) > ZONED;
 
 function search(brief: Brief, seed: number, budget: number, quick: boolean): { readonly options: readonly Option[]; readonly tried: number } {
   const { found, tried } = sketches(brief, seed, budget), homes: Home[] = [], known: Known = new Map();
@@ -63,15 +63,17 @@ function search(brief: Brief, seed: number, budget: number, quick: boolean): { r
     if (home) homes.push(home);
   }
   const chosen: Home[] = [], left = new Set(homes);
+  let clearly = true;
   while (chosen.length < (quick ? 1 : 3)) {
     // A second option is worth more when it is another idea, and not the first one with one door moved.
     let best: Home | undefined, least = Infinity;
     for (const home of left) {
-      if (!chosen.every(other => differ(home, other))) continue;
-      const alike = chosen.reduce((most, other) => Math.max(most, 0.3 - zoning(home, other)), 0), flaws = home.flaws + alike * 3;
+      if (!chosen.every(other => differ(home, other, clearly))) continue;
+      const alike = chosen.reduce((most, other) => Math.max(most, 0.25 - zoning(home, other)), 0), flaws = home.flaws + alike * 5;
       if (flaws < least) { best = home; least = flaws; }
     }
-    if (!best) break;
+    if (!best && !clearly) break;
+    if (!best) { clearly = false; continue; }
     left.delete(best);
     // The search keeps to the rules, and the check of the whole plan has the last word.
     if (!check(brief, best.plan).length) chosen.push(best);
@@ -107,4 +109,3 @@ export function suggest(request: unknown, { seed = 1, budget = BUDGET }: Setting
     if (!proveImpossible(easier.brief) && search(easier.brief, seed, budget, true).options.length) return { kind: "none", tried, easier };
   return { kind: "none", tried };
 }
-export type { Plan };

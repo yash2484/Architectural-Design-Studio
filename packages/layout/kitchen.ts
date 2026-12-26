@@ -1,5 +1,5 @@
 import type { Box } from "../plan/model.ts";
-import { against, ALL, along, beside, deep, inside, meets, opposite, type Piece, piece, type SideIndex, type Span, spotBeside, without } from "./place.ts";
+import { against, ALL, along, beside, deep, grow, inside, meets, opposite, type Piece, piece, type SideIndex, type Span, spotBeside, without } from "./place.ts";
 import { type Door, doorsIn, doorstep, type Empty, Fitting, type Furnished, longest, leafBox, type Pane, paneBox, paneIn, panesFor, swingBox } from "./room.ts";
 import { M2 } from "./rules.ts";
 
@@ -120,17 +120,18 @@ function fillKitchen(fitting: Fitting, area: number) {
   for (const [kind, wide, high] of tries) {
     let best: { readonly box: Box; readonly off: number } | undefined;
     for (let left = x + 100; left + wide <= x + w - 100; left += 100) for (let top = y + 100; top + high <= y + h - 100; top += 100) {
-      const box: Box = [left, top, wide, high], around: Box = [left - 850, top - 850, wide + 1700, high + 1700];
-      if (!inside(around, room) && kind === "island") { if (left - x < 850 || top - y < 850 || x + w - left - wide < 850 || y + h - top - high < 850) continue; }
+      const box: Box = [left, top, wide, high], around = grow(box, kind === "island" ? 850 : 700);
+      if (!inside(around, room)) continue;
       if (!fitting.clear(box, kind === "island" ? 950 : 700)) continue;
       const off = Math.abs(left + wide / 2 - x - w / 2) + Math.abs(top + high / 2 - y - h / 2);
       if (!best || off < best.off) best = { box, off };
     }
-    if (!best || !fitting.add(kind, best.box, 0)) continue;
+    // An island is drawn lying down, so an upright one is turned.
+    if (!best || !fitting.add(kind, best.box, high > wide ? 1 : 0)) continue;
     if (kind === "dining-table") {
+      // The table was tried with 700 mm around it, which is enough for a chair on each side.
       const [a, b, c, d] = best.box;
-      for (const [box, back] of [[[a - 430, b + d / 2 - 210, 500, 420], 3], [[a + c - 70, b + d / 2 - 210, 500, 420], 1]] as const)
-        if (inside(box, room) && !fitting.solids.some(other => other !== best.box && meets(other, box)) && !fitting.keep.some(other => meets(other, box))) { fitting.items.push(piece("dining-chair", box, back)); fitting.solids.push(box); }
+      for (const [box, back] of [[[a - 400, b + d / 2 - 210, 500, 420], 3], [[a + c - 100, b + d / 2 - 210, 500, 420], 1]] as const) { fitting.items.push(piece("dining-chair", box, back)); fitting.solids.push(box); }
     }
     return;
   }

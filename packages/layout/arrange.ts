@@ -28,7 +28,7 @@ const HALL_WIDTH = 1300;
 
 /** What a household feels at home with, in m², and how the rooms share what is left. */
 const COMFORT: Readonly<Record<RoomKey, readonly [area: number, most: number, share: number]>> = {
-  living: [30, 1000, 3], kitchen: [11, 26, 0.6], bath: [6, 12, 0.12], "bedroom-1": [15, 36, 1.2], "bedroom-2": [12, 27, 0.8], "bedroom-3": [11.5, 25, 0.8], hall: [0, 0, 0],
+  living: [30, 1000, 3], kitchen: [11, 26, 0.6], bath: [6, 9, 0.12], "bedroom-1": [15, 36, 1.2], "bedroom-2": [12, 27, 0.8], "bedroom-3": [11.5, 25, 0.8], hall: [0, 0, 0],
 };
 
 /** The areas to aim for in this home. Wishes stay as they are, and the other rooms grow and shrink together. */
@@ -203,6 +203,24 @@ const FAMILIES: readonly Family[] = [
       yield row(...end.map(leaf), wing);
     }
   }],
+  // A lobby just large enough for its doors, with the bathroom behind it. It gets the most out of a small plot.
+  ["small lobby", function* (plot) {
+    const { leaf } = plot, hall = leaf("hall"), living = leaf("living"), bath = leaf("bath");
+    for (const [sides = [], rest = []] of dealt({ ...plot, rooms: plot.rooms.filter(room => room !== "bath") }, 2, ([a = 0, b = 0]) => (a === 1 || a === 2) && b < 4)) {
+      const [one, two] = sides.map(leaf) as [Leaf, Leaf?], [first, second, third] = rest.map(leaf);
+      const lobby = col(hall, bath), across = row(hall, bath), block = two ? row(one, lobby, two) : row(lobby, one);
+      if (!first) yield col(living, block);
+      else if (!second) { yield col(row(first, living), block); yield col(row(living, first), block); yield col(first, living, block); }
+      else if (!third) { yield col(row(living, col(first, second)), block); yield col(row(col(first, second), living), block); yield col(row(first, second), living, block); yield col(row(first, living, second), block); }
+      if (!first || two) continue;
+      const others = rest.map(leaf);
+      // Beside the living room, the other rooms fill a side of the plot of their own.
+      for (const wing of [col(living, row(lobby, one)), col(living, row(one, lobby))]) { yield row(col(...others), wing); yield row(wing, col(...others)); }
+      for (const wing of [row(living, col(across, one)), row(col(across, one), living)]) yield col(row(...others), wing);
+      if (second) yield row(col(row(first, second), living), col(...(third ? [third] : []), across, one));
+      if (second) yield row(col(row(first, second), living), col(one, across, ...(third ? [third] : [])));
+    }
+  }],
   ["living room in the middle", function* (plot) {
     const { leaf } = plot, rowOf = (rooms: readonly RoomKey[]) => rooms.length ? [row(...rooms.map(leaf))] : [];
     for (const [left = [], above = [], below = [], end = []] of dealt(plot, 4, ([a = 0, b = 0, c = 0, d = 0]) => a > 0 && a < 4 && d > 0 && d < 4 && b + c < 3))
@@ -224,8 +242,11 @@ const FAMILIES: readonly Family[] = [
       const above = top.map(leaf), beside = end.map(leaf), tail = end.length ? [col(...beside)] : [];
       yield col(row(arm, ...above), row(main, ...tail));
       yield col(row(...above, arm), row(...tail, main));
-      // The long part along the rooms, and the arm down beside them.
       if (!end.length) continue;
+      // Bedrooms at the only side with light, the arm beside them, and the other rooms at the back.
+      yield col(row(arm, ...above), main, row(...beside));
+      yield col(row(...above, arm), main, row(...beside));
+      // The long part along the rooms, and the arm down beside them.
       yield row(col(row(...above), main), col(arm, ...beside));
       yield row(col(...beside, arm), col(main, row(...above)));
     }
@@ -274,18 +295,21 @@ export function sketches(brief: Brief, seed: number, budget: number): { readonly
   // A little more than the smallest area, because sizes are rounded to 10 mm.
   const leaves = new Map<RoomKey, Leaf>(rooms.map(room => [room, { room, arm: false, least: ownLeast(brief, room) * 1.003, target: targets.get(room) as number, side: SQUARE[room], share: COMFORT[room][2] }]));
   leaves.set("hall", { room: "hall", arm: false, least: 0, target: 0, side: SQUARE.hall, share: 0 });
-  const living = leaves.get("living") as Leaf, arm: Leaf = { ...living, arm: true, least: 5 * M2, target: living.target * 0.3, side: 2000, share: 0.8 }, main: Leaf = { ...living, least: Math.max(13 * M2, living.least * 0.62), target: living.target * 0.7, share: 2.2 };
-  const smallest = rooms.reduce((sum, room) => sum + (Math.sqrt(ownLeast(brief, room)) + INNER) ** 2, 0);
   const { neighbours = [], outlook, near = [] } = brief, entry = SIDES.indexOf(brief.entry), free = SIDES.map(side => !neighbours.includes(side));
+  // Where all light comes from the side of the front door, a narrow part of the living room holds a window and that door.
+  const crowded = free.filter(Boolean).length === 1 && free[entry];
+  const living = leaves.get("living") as Leaf, arm: Leaf = { ...living, arm: true, least: 5 * M2, target: living.target * 0.3, side: crowded ? 2550 : 1500, share: 0.8 }, main: Leaf = { ...living, least: Math.max(13 * M2, living.least - 7 * M2), target: living.target * 0.7, share: 2.2 };
+  const smallest = rooms.reduce((sum, room) => sum + (Math.sqrt(ownLeast(brief, room)) + INNER) ** 2, 0);
   const alike = !["min", "want"].some(k => brief.areas?.["bedroom-2"]?.[k as "min"] !== brief.areas?.["bedroom-3"]?.[k as "min"]) && !near.some(({ rooms }) => rooms.some(room => room === "bedroom-2" || room === "bedroom-3"));
   // Where the plot is the same from both ends, a home and its mirror image are the same idea.
   const even = (a: 0 | 1) => free[a] === free[a + 2] && entry % 2 !== a && (!outlook || SIDES.indexOf(outlook) % 2 !== a), evenDown = even(0), evenAcross = even(1);
 
   /** Which sides of the home a room lies at, as four bits, before any size is known. */
-  const lit = (node: Node, sides: number, seen: { dark: boolean; entry: boolean }) => {
+  const lit = (node: Node, sides: number, seen: { dark: boolean; living: boolean; entry: boolean }) => {
     if (!node.kids) {
       if (isPublic(node.room) && sides & 1 << entry) seen.entry = true;
-      if ((isBedroom(node.room) || node.room === "living" && !node.arm) && !free.some((open, side) => open && sides & 1 << side)) seen.dark = true;
+      if (isBedroom(node.room) && !free.some((open, side) => open && sides & 1 << side)) seen.dark = true;
+      if (node.room === "living" && free.some((open, side) => open && sides & 1 << side)) seen.living = true;
       return;
     }
     const [first, last] = node.row ? [8, 2] : [1, 4], end = node.kids.length - 1;
@@ -294,9 +318,9 @@ export function sketches(brief: Brief, seed: number, budget: number): { readonly
 
   let tried = 0;
   const best = new Map<string, Sketch>(), consider = (family: string, tree: Node) => {
-    const seen = { dark: false, entry: false };
+    const seen = { dark: false, living: false, entry: false };
     lit(tree, 15, seen);
-    if (seen.dark || !seen.entry) return;
+    if (seen.dark || !seen.living || !seen.entry) return;
     tried++;
     const cells: Cell[] = [];
     if (!fit(tree, FRAME, FRAME, width, depth, cells)) return;
@@ -336,13 +360,16 @@ export function sketches(brief: Brief, seed: number, budget: number): { readonly
       const off = Math.log(area / (targets.get(room) as number));
       value += off * off * (brief.areas?.[room]?.want === undefined ? room === "living" ? 1.5 : 1 : 12);
       const [, , w, h] = (own.find(cell => !cell.arm) as Cell).box, long = Math.max(w, h) / Math.min(w, h), most = room === "living" ? 1.75 : room === "bath" ? 1.7 : room === "kitchen" ? 1.8 : 1.5;
-      if (long > most) value += (long - most) * 1.8;
+      if (long > most) value += (long - most) * 1.8 + Math.max(0, long - most - 0.4) ** 2 * 3;
     }
     const halls = byRoom.get("hall") ?? [];
+    // A narrow arm brings light into the living room, but little else.
+    const arm = home.find(cell => cell.arm);
+    if (arm) value += Math.max(0, 2500 - Math.min(arm.box[2], arm.box[3])) / 900;
     // Every part of the hall and the living room has to be one with the rest.
     const meet = (a: readonly Cell[], b: readonly Cell[]) => { let most = 0; for (const one of a) for (const two of b) most = Math.max(most, sharedLength(one.box, two.box)); return most; };
     if (halls.length && meet(halls, home) < DOORWAY) return undefined;
-    if (home.length > 1 && meet([home[0] as Cell], [home[1] as Cell]) < 1700) return undefined;
+    if (home.length > 1 && meet([home[0] as Cell], [home[1] as Cell]) < 1500) return undefined;
     let key = "";
     for (const room of others) {
       const own = byRoom.get(room) as Cell[], byHall = halls.length > 0 && meet(own, halls) >= DOORWAY, byHome = meet(own, home) >= DOORWAY;

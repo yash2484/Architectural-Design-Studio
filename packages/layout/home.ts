@@ -147,7 +147,7 @@ function missing(parts: readonly Box[], box: Box): Box[] {
   const [a, b] = parts;
   if (!a || !b) return [];
   const xs = [...new Set([box[0], right(box), a[0], right(a), b[0], right(b)])].sort((p, q) => p - q), ys = [...new Set([box[1], bottom(box), a[1], bottom(a), b[1], bottom(b)])].sort((p, q) => p - q);
-  const across = common([a[0] - INNER, a[1], a[2] + 2 * INNER, a[3]], b), down = common([a[0], a[1] - INNER, a[2], a[3] + 2 * INNER], b);
+  const reach = 2 * INNER, across = common([a[0] - reach, a[1], a[2] + 2 * reach, a[3]], b), down = common([a[0], a[1] - reach, a[2], a[3] + 2 * reach], b);
   const joint: Box = across ? [Math.min(right(a), right(b)), across[1], INNER, across[3]] : [down?.[0] ?? 0, Math.min(bottom(a), bottom(b)), down?.[2] ?? 0, INNER], blocks: Box[] = [];
   xs.slice(1).forEach((end, i) => {
     ys.slice(1).forEach((low, j) => {
