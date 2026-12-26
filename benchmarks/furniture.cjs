@@ -1,10 +1,11 @@
 // One fresh persistent project per viewport, driven through real Chromium input.
 const assert=require('node:assert/strict'),{join}=require('node:path');
+const {opened:ready,planMenu}=require('./visitor.cjs');
 
 module.exports=async function furniture({p,width,errors,url,browserVersion}){
   const at=id=>p.locator(`#${id}`),click=id=>at(id).click();
   const saved=()=>p.getByText('Saved locally',{exact:true}).waitFor();
-  const opened=()=>p.waitForFunction(()=>['Saved locally','Local project','Session only'].includes(document.querySelector('#saved')?.textContent??''));
+  const opened=()=>p.waitForFunction(()=>['Saved locally','Example home','Not saved'].includes(document.querySelector('#saved')?.textContent??''));
   const apply=async()=>{assert.ok(await at('apply').isEnabled(),await at('error').innerText());await click('apply');await saved();};
   const select=async id=>at('element').selectOption(id);
   const point=(x,y)=>at('drawing').evaluate((svg,[px,py])=>{
@@ -92,7 +93,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     assert.deepEqual(await at('canvas').boundingBox(),size,'the drawing never changes size');
   }
   try{
-    await p.goto(url);await at('delta').waitFor();
+    await p.goto(url);await ready(p);
     await opened();
     assert.equal(await at('catalog').locator('button').count(),34);
     assert.equal(await at('element').locator('option').count(),70);
@@ -220,7 +221,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await click('cancel');assert.ok(await at('apply').isDisabled());
     assert.equal(await furniture().count(),46);
 
-    await p.reload();await at('delta').waitFor();
+    await p.reload();await ready(p);
     assert.equal(await p.locator(`[data-id="${deskId}"]`).getAttribute('transform'),afterMove);
     await opened();
     assert.equal(await furniture().count(),46);
@@ -240,7 +241,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     };
     await empty();assert.equal(await illustrated(),false,'nothing comes back when all furniture is gone');
     await click('undo');await saved();assert.equal(await furniture().count(),1);assert.equal(await illustrated(),false);
-    await click('copy');await at('name').fill('Copy');await click('confirm');await saved();assert.equal(await illustrated(),false);
+    await planMenu(p,'copy');await at('name').fill('Copy');await click('confirm');await saved();assert.equal(await illustrated(),false);
     await p.reload();await opened();
     assert.equal(await furniture().count(),1);
     assert.equal(await illustrated(),false);
