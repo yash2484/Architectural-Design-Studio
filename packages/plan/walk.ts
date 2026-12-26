@@ -36,6 +36,8 @@ export interface Walkable {
   room(p: Point): string | undefined;
   /** A good place to stand in a room, or nothing when it is full. */
   spot(room: string): Stand | undefined;
+  /** Where someone is set down who points at the plan: right there, or at the nearest place with room, in the same room if it has one. Nothing outside the home. Without `towards` there is something to see in the direction `yaw` already. */
+  drop(p: Point, yaw: number): Omit<Stand, "towards"> & Partial<Stand> | undefined;
   /** Where a walk starts: in the selected room or beside the selected furniture or opening, else inside a door to the outside, else in the largest room. */
   start(selected: string): Stand | undefined;
 }
@@ -79,6 +81,8 @@ const VIEW = {
   apart: 400,
   /** A look must not run along a wall or an open door this near for longer than `along`, for that takes half of the picture. Passing a corner is fine. */
   beside: 130, along: 250,
+  /** Someone set down elsewhere keeps looking the same way if they see at least this far. */
+  open: 1300,
   /** How far down to look at most and at least. */
   down: [0.1, 0.42],
 } as const;
@@ -421,6 +425,17 @@ export function walkable(plan: Plan, view: View): Walkable {
     return face === undefined ? undefined : sight(face);
   };
 
+  const drop = (p: Point, yaw: number) => {
+    const face = faceAt(p), hit = ([x, y, w, h]: Box) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+    // Walls and doorways belong to the home too, and on a small plan they are easily hit.
+    if (face < 0 && !walls.some(hit) && ![...view.cuts.values()].some(hit)) return undefined;
+    // A gap behind a sofa has room for a person, but nobody could walk on from there.
+    const roomy = (q: Point) => { const i = faceAt(q); return i >= 0 && areaAt(q) === place(i)?.area; };
+    const at = face >= 0 && areaAt(p) ? p : (face < 0 ? undefined : nearest(p, 0, q => within(face)(q) && roomy(q))) ?? nearest(p, 0, roomy);
+    if (!at) return undefined;
+    return depth(at, { x: Math.cos(yaw), y: Math.sin(yaw) }, tall.map(screen), out) >= VIEW.open ? { at } : { at, towards: ahead(at), height: GAZE };
+  };
+
   /** A place in a room from where something can be seen well: a step away from it if possible, else as near as one can get. */
   const facing = (box: Box, height: number | undefined): Stand | undefined => {
     const centre = middle(box), face = faceAt(centre), area = face < 0 ? 0 : place(face)?.area ?? 0, [x, y, w, h] = box;
@@ -468,5 +483,5 @@ export function walkable(plan: Plan, view: View): Walkable {
     return doorways.some(([left, top, right, bottom]) => p.x >= left && p.x <= right && p.y >= top && p.y <= bottom) ? undefined : "";
   };
 
-  return { free: p => areaAt(p) > 0, step, route, near, room, spot, start };
+  return { free: p => areaAt(p) > 0, step, route, near, room, spot, drop, start };
 }

@@ -156,6 +156,52 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
   #walk-room{font-size:16px}
 }
 
+/* The small plan of a walk. It lies in the lower left corner, and in a narrow or low window at the upper left, where a thumb does not need the room. */
+#walk-map{--wide:284px;--high:190px;position:absolute;left:12px;bottom:12px;width:calc(clamp(190px,var(--high)*var(--shape,1),var(--wide)) + 16px);padding:0 7px 7px;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 5px #18243a1a;user-select:none}
+#walk-map .head{display:flex;align-items:center;gap:8px;height:30px;padding-left:2px;font-size:12px}
+#walk-map .place{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#walk-map .how{flex:none;font-size:12px}
+#walk-map .touch{display:none}
+#walk-map .toggle{flex:none;width:24px;height:24px;padding:0;color:var(--muted)}
+#walk-map .toggle .icon{width:16px;height:16px}
+#walk-map.closed{width:auto;padding:0}
+#walk-map.closed :is(.place,.how,.map){display:none}
+#walk-map.closed .head{height:auto;padding:0}
+#walk-map.closed .toggle{width:40px;height:40px;color:inherit;border-radius:9px}
+#walk-map.closed .icon{width:20px;height:20px}
+#walk-map .map{position:relative;width:min(100%,var(--high)*var(--shape,1));aspect-ratio:var(--shape,1);margin:auto;touch-action:manipulation}
+#walk-map :is(.map>*,.marker){position:absolute;inset:0;width:100%;height:100%}
+/* The cone ends at the outer walls. The dot may reach a little beyond them. */
+#walk-map .sight{overflow:hidden;pointer-events:none}
+#walk-map .map>:first-child>*{cursor:pointer}
+#walk-map .marker{overflow:visible;transform-origin:0 0;will-change:transform;pointer-events:none}
+#walk-map .marker path{transform:scale(var(--cone,1));fill:var(--blue);fill-opacity:.26}
+#walk-map .marker circle{transform:scale(var(--dot,1));fill:var(--blue);stroke:white;stroke-width:2}
+#walk-map .floors{fill:#f4efe6}
+#walk-map .floors .here{fill:#d2e2ff}
+#walk-map .walls{fill:#282d30}
+#walk-map .windows{fill:white;stroke:#8b949c;stroke-width:.6;vector-effect:non-scaling-stroke}
+#walk-map .leaves{fill:none;stroke:#6b757e;stroke-width:1;vector-effect:non-scaling-stroke}
+@media(max-width:740px),(max-height:500px){
+  #walk-map{--wide:114px;--high:104px;--dot:.75;--cone:.6;top:calc(var(--bar,0px) + 16px);left:8px;bottom:auto;width:130px}
+  #walk-map .how{display:none}
+  #walk-map .head{gap:0}
+}
+/* In a low window there is only room beside the bar, which makes room for it. */
+@media(max-height:500px) and (min-width:560px){
+  #walk-map{top:12px;left:12px}
+  #walk-bar{max-width:calc(100% - 308px)}
+}
+@media(pointer:coarse){
+  #walk-map{--high:178px}
+  #walk-map .mouse{display:none}#walk-map .touch{display:inline}
+  #walk-map .head{height:44px}
+  #walk-map .toggle,#walk-map.closed .toggle{width:44px;height:44px}
+  #walk-map:not(.closed) .toggle{margin-right:-7px}
+}
+/* Between two walks the card keeps its layout, because working that out again would hold up the next start. */
+#walk-map.waiting,body:not(.walking) #walk-map{visibility:hidden}
+
 /* The header of a narrow window has two rows: the alternatives, then the view and the history. */
 @media(max-width:740px){
   header{height:auto;min-height:90px;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px;overflow:visible}

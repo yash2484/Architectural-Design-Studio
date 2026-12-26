@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Object3D, PerspectiveCamera, Vector3 } from "three";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze } from "../packages/plan/engine.ts";
+import type { Point } from "../packages/plan/model.ts";
 import { walkable } from "../packages/plan/walk.ts";
 import type { BuildingModel } from "../studio/scene/building.ts";
 import { Walk } from "../studio/scene/walk.ts";
@@ -23,8 +24,8 @@ function enter() {
     getAttribute: () => null, setAttribute() {}, setPointerCapture() {}, matches: () => false, getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 600 }),
   });
   const camera = new PerspectiveCamera(50, 1.5), walk = new Walk(canvas as unknown as HTMLCanvasElement, camera, { root: new Object3D() } as BuildingModel, { draw() {}, request() {}, reach: () => 100, still: () => false });
-  const { at } = floor.start("") ?? assert.fail();
-  walk.start(floor, { at, towards: { x: at.x + 1000, y: at.y } }, 0, { room() {}, way() {} });
+  const { at } = floor.start("") ?? assert.fail(), told: { at: Point; yaw: number }[] = [];
+  walk.start(floor, { at, towards: { x: at.x + 1000, y: at.y } }, 0, { room() {}, way() {}, stands: (at, yaw) => { told.push({ at, yaw }); } });
   const send = (to: EventTarget, type: string, values: object) => to.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), values));
   return {
     /** Lets time pass at one picture every `each` seconds. */
@@ -43,6 +44,8 @@ function enter() {
     get from() { return { x: camera.position.x * 1000 - at.x, y: camera.position.z * 1000 - at.y }; },
     /** The way of the view on the plan, where east is x and south is y. */
     get view() { const { x, z } = camera.getWorldDirection(new Vector3()); return { x, y: z }; },
+    /** What the app was told last of where someone stands. */
+    get told() { return told.at(-1) ?? assert.fail(); }, drop: (p: Point) => walk.drop(p),
     get idle() { return asked.size === 0; },
   };
 }
@@ -160,4 +163,29 @@ test("a thumb that rests beside the picture does not stop another finger from lo
   walk.finger("down", 5, 450, false);
   walk.finger("up", 5, 450, false);
   assert.ok(!walk.idle, "a tap walks");
+});
+
+test("the app hears of every step and turn, and of the place where someone is set down", () => {
+  const walk = enter(), start = walk.told;
+  assert.equal(start.yaw, 0);
+  walk.down("KeyW");
+  walk.pass(0.45, 1 / 60);
+  assert.ok(walk.told.at.x > start.at.x + 200 && Math.abs(walk.told.at.x - start.at.x - walk.from.x) < 1e-6);
+  // Set down in the middle of a step, someone stands still. The view stays, also how far down it looks.
+  walk.finger("down", 1, 450);
+  walk.finger("move", 1, 440);
+  walk.finger("up", 1, 440);
+  const looks = walk.view, { yaw } = walk.told;
+  assert.ok(yaw > 0);
+  assert.equal(walk.drop({ x: 4000, y: 5000 }), true);
+  assert.deepEqual(walk.told, { at: { x: 4000, y: 5000 }, yaw });
+  assert.deepEqual(walk.view, looks);
+  walk.pass(1, 1 / 60);
+  assert.deepEqual(walk.told.at, { x: 4000, y: 5000 }, "the key that was down is forgotten");
+  // Right in front of the east wall the view turns into the room, and outside nothing happens.
+  assert.equal(walk.drop({ x: 10_600, y: 3950 }), true);
+  assert.ok(Math.cos(walk.told.yaw) < 0 && walk.view.x < 0);
+  const last = walk.told;
+  assert.equal(walk.drop({ x: -4000, y: 2000 }), false);
+  assert.equal(walk.told, last);
 });

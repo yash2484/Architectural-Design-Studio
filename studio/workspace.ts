@@ -22,6 +22,7 @@ import {freeName,STARTS,startFrom} from './projects/starts.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
 import type {SceneApp,WalkApp} from './scene/index.ts';
+import {mountWalkMap} from './walk-map.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
 const button=(id:string)=>el<HTMLButtonElement>(id);
@@ -232,16 +233,19 @@ function listRooms(){
   const outside=new Option('Outside','');outside.hidden=true;
   walkRoom.replaceChildren(outside,...names.map(([id,name])=>new Option(name,id)));
   walkRoom.value=here;
+  walkMap.draw(doc.plan,base,new Map([['','Outside'],...names]),!walking);
 }
+const walkMap=mountWalkMap(el('walk-map'),el('walk-bar'),to=>{if(scene?.standAt(to)){told=here;tell('');hint(whereabouts());}});
 const walker:WalkApp={
   room(id){
-    here=walkRoom.value=id;
+    here=walkRoom.value=id;walkMap.room(id);
     el('walk-note').textContent='';
     // Someone who only cuts a corner is not told about every room on the way.
     clearTimeout(telling);
     telling=window.setTimeout(()=>{if(walking&&told!==here){told=here;hint(whereabouts());}},300);
   },
   way(end){if(end==='cut off')tell('No way leads there on foot, so this is the nearest spot. The room list goes straight to any room.');},
+  stands:walkMap.stands,
 };
 function showWalk(on:boolean){
   if(on)scrolled=scrollY;

@@ -51,6 +51,7 @@ Choose **Walk** in the 3D view to stand in the home, with your eyes 1.6 m above 
 - **Look around** by dragging, with a mouse or one finger.
 - **Walk** by clicking or tapping a floor, or with W A S D or the arrow keys. A click finds the way through the doors.
 - **Go to a room** at once by choosing it from the list at the top.
+- **Find your way** with the small plan in the corner. The blue dot is you, and the cone is where you look. Click a place on it to stand there at once. The cross puts it away.
 - **Leave** with **Leave walk** or Escape. The 3D view comes back as you left it.
 
 Walls, windows, open doors and furniture stop you. You can step onto rugs, and you can go a few metres outside through the front door. A walk never changes your plan, but Undo and Redo work. If your system asks for reduced motion, a click takes you there without gliding.
