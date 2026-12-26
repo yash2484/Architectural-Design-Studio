@@ -411,7 +411,7 @@ export function sketches(brief: Brief, seed: number, budget: number): { readonly
     }
     for (let i = queue.length - 1; i > 0; i--) { const k = Math.floor(random() * (i + 1)); [queue[i], queue[k]] = [queue[k] as typeof queue[number], queue[i] as typeof queue[number]]; }
     // All families take turns, so that a small budget still tries each of them.
-    while (queue.length && tried < budget) for (const source of [...queue]) for (let n = 0; n < 40; n++) {
+    while (queue.length && tried < budget) for (const source of [...queue]) for (let n = 0; n < 40 && tried < budget; n++) {
       const next = source.trees.next();
       if (next.done) { queue.splice(queue.indexOf(source), 1); break; }
       consider(source.family, turned(next.value, source.turn, source.flip));
