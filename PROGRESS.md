@@ -2,7 +2,7 @@
 
 ## 2026-12-26 — Walk at eye level, new README and license
 
-**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. Three independent reviews failed it, their findings are fixed, and a fourth one checks that. Waiting for GitHub, that review and Yash.
+**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. Three independent reviews failed it, and the fourth passed `3477776` after the fixes. GitHub is green on that revision too. Waiting for Yash.
 
 **Walking.** **Walk** in the 3D view starts it, with keys, mouse or touch. The picture fills the window, and a list goes to any room at once. Walls, windows, open doors and furniture stop the walker. The plan never changes. The header no longer overlaps on phones.
 
@@ -20,9 +20,18 @@ Three smaller findings are fixed with tests too. With a door or window selected,
 
 **Third independent review, of `1ed81c6`: FAIL.** In 251 of 10,974 homes with a hall and two rooms, the walk started with a blank wall 40 cm ahead. The open door of a room took every good spot near the front door, and the start then looked straight away from the front wall, whatever stood there. It now looks to where the hall is widest.
 
-This was the third fault of the same kind, so every way a first view is chosen was gone through. Two more rules came out of that. A look ends where it begins to run along a wall or an open door, and a look out of the front door shows nothing of the room. The test over small homes now has 1,126 of them, with halls, and measures the picture: nothing within a metre in the middle, and more than half of it neither blocked nor outside. The version before fails it in 36 places. In the reviewer's own samples no start in 8,299 halls has a wall right ahead, and of 215 places in Willow and Banyan two moved, by 9 and 25 cm. Rooms less than about 70 cm deep still show a near wall. In 4 of 22,062 rooms of small homes most of the picture is still the outside.
+This was the third fault of the same kind, so the other ways to choose a first view were gone through as well. Two more rules came out of that. One case was missed, see the fourth review. A look ends where it begins to run along a wall or an open door, and a look out of the front door shows nothing of the room. The test over small homes now has 1,126 of them, with halls, and measures the picture: nothing within a metre in the middle, and more than half of it neither blocked nor outside. The version before fails it in 36 places. In the reviewer's own samples no start in 8,299 halls has a wall right ahead, and of 215 places in Willow and Banyan two moved, by 9 and 25 cm. In 4 of 22,062 rooms of small homes most of the picture is still the outside.
 
 A smaller finding is fixed with a test as well. A thumb that rested on the header kept another finger from looking around.
+
+**Fourth independent review, of `3477776`: PASS.** None of 35,674 random homes with a hall starts within 60 cm of a wall or door, against 633 on the version before. The reviewer drew the failed example by hand and planted five faults, which the tests catch. Four smaller findings do not block and come next:
+
+- With Banyan's tall cabinet `banyan-31` selected, the walk starts in front of the fridge that hides it. The start beside a selected object does not check whether one can see it. It was so before too, and it is the only case among 190 selections in Willow and Banyan.
+- In entrance lobbies of about 1.0 to 1.5 m, and in rooms less than about 70 cm deep, the first view can still show a near door or wall. Of 46,341 homes with a lobby, 436 start with more than half the picture blocked, against 486 before. Starts with something within 60 cm right ahead rose from 121 to 210.
+- In tight homes of up to eight rooms, 19 of 15,713 starts and 22 of 41,475 room places have a poor view.
+- After leaving the walk with a finger still on the picture, the next drag does nothing while a thumb rests on the header. The next touch that is alone on the screen works again.
+
+The test over small homes also left out the homes of 2,000 mm that it had before. It passes with them, so they come back with these fixes.
 
 **Local PASS.** Lint, types, build, 429 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
 
