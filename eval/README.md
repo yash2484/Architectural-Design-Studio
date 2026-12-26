@@ -44,7 +44,11 @@ Where the rules leave room, these readings apply. Most of them are the ones that
 
 ## How it was made
 
-An agent (Claude Opus 5.6) made the briefs, the witnesses, the proofs and the checker in a worktree of its own, from the page of rules and without seeing the search. The set was frozen on 26 December 2026, before its first run on the search. After that, a brief should only change if it is wrong, and the change should be recorded here. Do not use these briefs to tune the search.
+An agent (Claude Opus 5.6) made the briefs, the witnesses, the proofs and the checker in a worktree of its own, from the page of rules and without seeing the search. The set was frozen on 26 December 2026, before its first run on the search. After that, a brief should only change if it is wrong, and the change should be recorded here.
+
+The front of the washbasin was corrected after the first run of the search. An unturned washbasin in the studio has its back in the east, but the checker took it to be in the north like that of the other pieces, so it refused right plans and accepted basins that face a wall. The washbasins of the witnesses were turned to match, and so were their sofas, which had the same mistake and which the checker accepts from any side. No brief, pass mark or tolerance changed.
+
+Do not use these briefs to tune the search.
 
 ## What a pass does not prove
 
