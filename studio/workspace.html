@@ -26,6 +26,13 @@
        <title>Editable floor plan</title>
       <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="marks" pointer-events="none"></g><g id="guide" pointer-events="none"></g>
     </svg>
+    <form id="begin" hidden novalidate>
+      <h2>Start with one room</h2><p>Enter its size inside. You can move every wall later.</p>
+      <div class="pair"><label>Width (m)<input id="begin-width" inputmode="decimal" autocomplete="off" value="5"></label><label>Depth (m)<input id="begin-depth" inputmode="decimal" autocomplete="off" value="4"></label></div>
+      <label>Name<input id="begin-name" maxlength="80" autocomplete="off" value="Living room"></label>
+      <p id="begin-problem" role="alert"></p>
+      <button type="submit" class="primary">Draw this room</button><button type="button" id="begin-walls">Draw walls myself</button>
+    </form>
     <div id="scene" hidden></div>
     <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button></div>
     <section id="walk-bar" aria-label="Walk" hidden>

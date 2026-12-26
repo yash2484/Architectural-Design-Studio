@@ -61,6 +61,13 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 .starts input[type=radio]{flex:none;width:16px;height:16px;margin:1px 0 0;padding:0;cursor:inherit}
 .starts small{display:block;margin-top:2px;font-weight:400}
 .starts .picture{flex:none;width:66px;border-radius:5px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+/* An empty plan begins with a card in the middle of the paper. */
+#begin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100% - 24px));padding:20px;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #18243a14}
+#begin[hidden]{display:none}
+#begin h2{margin:0 0 4px;font-size:17px}#begin p{margin:0 0 14px;line-height:1.5}
+#begin label{display:block;margin-bottom:12px;font-size:13px}#begin .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#begin button{min-height:40px;padding:0 16px;border:1px solid var(--line);margin:0 8px 6px 0}#begin .primary{background:var(--blue);border-color:var(--blue);color:white}
+#begin-problem:empty{display:none}#begin #begin-problem{color:#963b22}
 #fields .pair select{height:36px;padding:5px}
 #fields input:focus{outline:2px solid var(--blue);outline-offset:1px}
 #fields fieldset>label{margin:9px 0}
@@ -313,3 +320,4 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
   #walk-stick span{width:46px;height:46px;border-radius:50%;background:white;border:1px solid #7f8791;box-shadow:0 2px 5px #18243a33}
 }
 .skip{position:fixed;left:8px;top:-60px;z-index:9;padding:8px 14px;background:white;border:2px solid var(--blue);border-radius:6px}.skip:focus{top:8px}
+@media(pointer:coarse){#begin button{min-height:44px}#begin input{height:44px;font-size:16px}}

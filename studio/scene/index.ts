@@ -279,7 +279,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   const hands = mountHands(canvas, camera, controls, model, app, hovered => mark({ hovered }), () => camera.position.distanceTo(sphere.center) + sphere.radius * 3);
 
   /** The spot on the floor where a click during a walk leads. */
-  const spot = new Mesh(new RingGeometry(0.13, 0.17, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+  const spot = new Mesh(new RingGeometry(0.105, 0.13, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
   spot.visible = false;
   scene.add(spot);
 

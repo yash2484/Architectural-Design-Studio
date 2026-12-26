@@ -1,6 +1,6 @@
 import {willowPlan} from '../fixtures/willow.ts';
 import {activate,backup,begin,fork,importCopy,importLimit,putBack,record,remove,rename,travel,type Branch,type Project} from '../packages/document/history.ts';
-import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
+import {analyze,applyEdit,applyProposal,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {duplicateFurniture} from '../packages/plan/copy.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
 import {resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
@@ -8,7 +8,7 @@ import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
 import {roomId} from '../packages/plan/walk.ts';
-import type {Opening,Plan,Point} from '../packages/plan/model.ts';
+import type {Opening,Plan,Point,Wall} from '../packages/plan/model.ts';
 import {type FurnitureCatalogEntry,furnitureArtDefinitions,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
 import {randomId} from './id.ts';
@@ -25,6 +25,7 @@ import {openStore,SaveConflict} from './projects/storage.ts';
 import {mountWelcome,pictureOf} from './projects/welcome.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
 import type {SceneApp,WalkApp} from './scene/index.ts';
+import {firstRoom} from './projects/begin.ts';
 import {mountJoystick} from './joystick.ts';
 import {mountWalkMap} from './walk-map.ts';
 
@@ -39,6 +40,8 @@ type Tool=keyof typeof icons;
 let tool:Tool='Select',selected='',start:Point|undefined;
 let snapTarget:SnapResult|undefined,spacePan=false;
 let wallPointer:MouseEvent|undefined;
+/** Walls drawn one after another. Each begins where the last one ended, and all of them are kept at once. */
+let chain:readonly Wall[]=[];
 let doc=begin('Willow House',willowPlan),base=analyze(doc.plan);
 let pending:{plan:Plan;view:View}|undefined;
 let invalidFurniture=false;
@@ -190,7 +193,7 @@ function paint(){
     .every(id=>doc.plan.walls.some(wall=>wall.id===id));
   el('interior').style.display=input('art').checked&&reference?'':'none';
   input('art').closest('label')?.toggleAttribute('hidden',!reference);
-  svg.classList.toggle('draft',input('draft').checked);
+  svg.classList.toggle('draft',input('draft').checked);showBegin();
   button('apply').disabled=!pending||invalidFurniture;
   if(!pending)removing=undefined;
   button('apply').textContent=removing?.button??'Apply change';button('cancel').textContent=removing?'Keep it':'Cancel';
@@ -259,7 +262,7 @@ function showPlan(){
   // A drag in the picture ends with its preview still open.
   if(model){model=false;scene?.release();if(drag)dropItem();}
   showDrawing();
-  sceneBox.hidden=true;svg.style.display='';
+  sceneBox.hidden=true;svg.style.display='';showBegin();
   for(const id of ['out','in','scale'])el(id).hidden=false;
   markView();
   if(unfitted)fit();else camera();
@@ -297,7 +300,7 @@ async function openModel():Promise<boolean>{
   }
   notify('model');
   try{
-    model=true;sceneBox.hidden=false;svg.style.display='none';
+    model=true;sceneBox.hidden=false;svg.style.display='none';showBegin();
     if(tool!=='Select'&&tool!=='Pan')setTool('Select');
     scene??=mountScene(sceneBox,current(),hands);scene.pan(tool==='Pan');
     showScene();
@@ -433,7 +436,7 @@ for(const list of [walkRoom,projects]){
 let moved='';
 const PAN_HINT='Drag to pan · Scroll to zoom';
 function setTool(value:Tool){
-  tool=value;start=undefined;moved='';snapTarget=undefined;wallPointer=undefined;arm();el('guide').replaceChildren();
+  tool=value;start=undefined;showBegin();moved='';snapTarget=undefined;wallPointer=undefined;arm();el('guide').replaceChildren();
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===(furniture.open?'Furnish':tool)));
   scene?.pan(value==='Pan');
   svg.style.cursor=value==='Pan'?'grab':value==='Select'?'default':'crosshair';
@@ -598,7 +601,7 @@ function previewNew(item:Plan['items'][number]){
   inspect();paint();el('selection').scrollIntoView({block:'nearest'});
 }
 function select(id:string){
-  invalidFurniture=false;pending=undefined;removing=undefined;original='';
+  invalidFurniture=false;pending=undefined;removing=undefined;original='';chain=[];
   selected=id;error('');note('');setTool('Select');
   element.replaceChildren(new Option('Choose from the list',''));
    for(const item of [...doc.plan.walls,...doc.plan.openings,...doc.plan.rooms,...doc.plan.items])element.add(new Option(caption(doc.plan,item.id),item.id));
@@ -653,9 +656,12 @@ function explainUnreadable(raw:unknown,lead='Your saved project could not be ope
 function commit(){
   if(!pending||invalidFurniture)return;
   const item=previewItem(),added=item&&!doc.plan.items.some(({id})=>id===item.id);
-  const what=summary({plan:doc.plan,view:base},pending,selected);
+  const what=chain.length>1?`${chain.length} new walls`:summary({plan:doc.plan,view:base},pending,selected);
   const text=removing?.done??`${added?`${kindTitle(item)} added`:`Kept: ${what}`} · Undo takes it back`;
+  const drew=chain.length>0;
   save(record(doc,pending.plan));focusDrawing();
+  // Someone who draws walls often draws more of them.
+  if(drew)setTool('Wall');
   hint(`${text}${added&&furniture.open?' · Choose the next object, or press F to search':''}`);note(text);
 }
 button('apply').onclick=commit;
@@ -668,6 +674,19 @@ for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=
   if(document.activeElement===document.body||button(id).disabled&&document.activeElement===button(id))focusDrawing();
 };
 /** Opens another plan in the view that is shown now. */
+/** An empty plan offers a first room by its size. Drawing, placing and 3D have their own way to begin. */
+function showBegin(){el('begin').hidden=model||tool==='Wall'||!!pending||!!placing||doc.plan.walls.length>0;}
+button('begin-walls').onclick=()=>{setTool('Wall');focusDrawing();};
+(el('begin') as unknown as HTMLFormElement).onsubmit=e=>{
+  e.preventDefault();
+  const found=firstRoom(input('begin-width').value,input('begin-depth').value,input('begin-name').value,nextId);
+  el('begin-problem').textContent='problem' in found?found.problem:'';
+  if('problem' in found){input(`begin-${found.field}`).focus();return;}
+  save(record(doc,applyProposal(doc.plan,found.edits,doc.plan.revision)));
+  const room=doc.plan.rooms[0];
+  if(room)select(room.id);
+  fit();focusDrawing();hint(`${room?.name} is drawn · Add more with Wall, or place a Door and a Window · Undo takes it back`);
+};
 function openPlan(next:Project){save(next);if(model)unfitted=true;else fit();}
 projects.onchange=()=>openPlan(activate(doc,projects.selectedIndex));
 const planMenu=el('plan-menu'),planOptions=button('plan-options');
@@ -735,7 +754,7 @@ function world(e:MouseEvent){return new DOMPoint(e.clientX,e.clientY).matrixTran
 function snap(e:MouseEvent,free=e.altKey){
   wallPointer=e;
   const scale=span/zoom/svg.clientWidth;
-  snapTarget=snapWall(world(e),doc.plan.walls,scale,start,snapTarget,input('snap').checked&&!free);
+  snapTarget=snapWall(world(e),[...doc.plan.walls,...chain],scale,start,snapTarget,input('snap').checked&&!free);
   const {point:p,kind,reference}=snapTarget;
   const length=start?Math.hypot(p.x-start.x,p.y-start.y):0;
   const guide=kind==='alignment'&&reference?`<path d="M${reference.x} ${reference.y}L${p.x} ${p.y}" stroke-dasharray="65 45" stroke="#2056d9" vector-effect="non-scaling-stroke"/>`:'';
@@ -744,25 +763,52 @@ function snap(e:MouseEvent,free=e.altKey){
   hint(`${moved&&`${moved} · `}${{endpoint:'End of a wall',axis:'Middle of a wall',alignment:'In line with the end of a wall',grid:'50 mm grid',free:'Placed freely'}[kind]} · ${p.x}, ${p.y} mm · Click where the wall ${start?'ends':'starts'}${kind==='free'?'':' · Hold Alt to place it freely'}`);
   return p;
 }
+const walled=(walls:readonly Wall[])=>walls.map((wall):Edit=>({type:'createWall',wall}));
+/** Whether the last wall of a row ends where nothing is left to continue: at its own beginning or at a wall that was there. */
+function complete(walls:readonly Wall[]){
+  const end=walls.at(-1)?.end;
+  return !!end&&[...doc.plan.walls,...walls.slice(0,-2)].some(wall=>{const r=axis(wall),along=end[r.along];return end[r.across]===r.at&&along>=r.min&&along<=r.max;});
+}
+/** Shows a row of new walls. A wall that does not work leaves the ones before it as they are. */
+function drawWalls(walls:readonly Wall[]){
+  const last=walls.at(-1);
+  if(!last)return;
+  propose(walled(walls),'draw');
+  if(!pending){
+    const why=el('error').textContent??'';
+    if(chain.length){propose(walled(chain),'draw');error(why);}
+    return;
+  }
+  chain=walls;selected=last.id;snapTarget=undefined;el('guide').replaceChildren();
+  const done=complete(walls);start=done?undefined:last.end;
+  if(![...element.options].some(option=>option.value===last.id))element.add(new Option(caption(pending.plan,last.id),last.id));
+  element.value=last.id;
+  const r=axis(last),fields=el('fields');
+  fields.innerHTML=`<p>${walls.length>1?`${walls.length} new walls, not saved yet. The last one:`:'New, and not saved yet.'}</p>${field('length','New wall length (mm)',r.max-r.min)}${field('thickness','Thickness (mm)',last.thickness)}`;
+  fields.oninput=()=>{
+    try{
+      const length=mm('length');
+      if(length<=0)throw new FieldError('Enter a length above zero.');
+      const wall={...last,end:{...last.end,[r.along]:r.start+r.sign*length},thickness:mm('thickness')},next=[...walls.slice(0,-1),wall];
+      propose(walled(next),'draw');
+      if(pending){chain=next;start=complete(next)?undefined:wall.end;tellRow();}
+    }catch(e){pending=undefined;refuse(e,'draw');paint();}
+  };
+  paint();tellRow();
+}
+function tellRow(){
+  if(!pending)return;
+  const many=chain.length>1,rooms=pending.view.faces.length-base.faces.length,what=`${many?`${chain.length} new walls`:'New wall'}${rooms>0?` · ${rooms>1?`${rooms} rooms`:'A room'} closed`:''}`;
+  hint(`${what} · ${start?'Click the next corner · ':''}Enter keeps ${many?'them':'it'}${many?' · Backspace takes the last one back':''} · Esc drops ${many?'all':'it'}`);note(what);
+}
 function create(edit:Edit,id:string){
-  const how=edit.type==='createWall'?'draw':'place';
+  const how='place';
   propose([edit],how);
   if(!pending)return;
   selected=id;setTool('Select');element.add(new Option(caption(pending.plan,id),id));element.value=id;
   const fields=el('fields');fields.oninput=null;
   fields.innerHTML='<p>New, and not saved yet.</p>';
-  if(edit.type==='createWall'){
-    const {wall}=edit,r=axis(wall);
-    fields.innerHTML=field('length','New wall length (mm)',r.max-r.min)+field('thickness','Thickness (mm)',wall.thickness);
-    fields.oninput=()=>{
-      try{
-        const length=mm('length');
-        if(length<=0)throw new FieldError('Enter a length above zero.');
-        const end={...wall.end,[r.along]:r.start+r.sign*length};
-        propose([{type:'createWall',wall:{...wall,end,thickness:mm('thickness')}}],how);
-      }catch(e){pending=undefined;refuse(e,how);paint();}
-    };
-  }else if(edit.type==='createOpening'){
+  if(edit.type==='createOpening'){
     const o=edit.opening;
     const host=doc.plan.walls.find(w=>w.id===o.host);
     if(!host)return;
@@ -792,13 +838,13 @@ svg.onpointerdown=e=>{
   if(fieldId&&tool==='Select'&&input(fieldId)){
     input(fieldId).focus();input(fieldId).select();return;
   }
-   if(pending&&!(placing||previewItem()&&id===selected)){remind();return;}
+  const continues=tool==='Wall'&&!!chain.length&&!!start&&!invalidFurniture;
+  if(!continues&&(pending||chain.length)&&!(placing||previewItem()&&id===selected)){remind();return;}
   if(tool==='Wall'){
     const p=snap(e);
     if(!start){start=p;snapTarget=undefined;moved='';hint(`Starts at ${p.x}, ${p.y} mm · Click where the wall ends`);return;}
     if(p.x===start.x&&p.y===start.y){error('The wall needs a length. Click a second point away from the first.');return;}
-    const wall={id:nextId('wall'),start,end:p,thickness:100};
-    create({type:'createWall',wall},wall.id);return;
+    drawWalls([...chain,{id:nextId('wall'),start,end:p,thickness:chain.at(-1)?.thickness??100}]);return;
   }
   const anchor={x:Math.round(origin.x),y:Math.round(origin.y)};
   const face=base.faces.find(f=>contains(f.outline,anchor));
@@ -977,6 +1023,12 @@ document.addEventListener('keydown',e=>{
         inspect();
        return;
      }
+      if((e.key==='Delete'||e.key==='Backspace')&&chain.length){
+        e.preventDefault();
+        const rest=chain.slice(0,-1);
+        if(rest.length)drawWalls(rest);else cancel();
+        return;
+      }
       if((e.key==='Delete'||e.key==='Backspace')&&selected){
         e.preventDefault();
         const entity=item??chosenWall()??chosenOpening()??chosenRoom();
@@ -1072,7 +1124,7 @@ const welcome=mountWelcome(el<HTMLDialogElement>('welcome'),id=>{
   if(!untouched)save(fork(doc,freeName(name,doc.branches.map(branch=>branch.name)),plan));
   else if(doc.branches[0]?.name!==name)save(begin(name,plan));
   showPlan();fit();focusDrawing();
-  hint(plan.walls.length?'Click a wall, a room or furniture to change it. 3D and Walk are at the top.':'Choose Wall on the left, then click two points to draw the first wall.');
+  hint(plan.walls.length?'Click a wall, a room or furniture to change it. 3D and Walk are at the top.':'Enter the size of a first room, or draw the walls yourself.');
 });
 button('home').onclick=button('again').onclick=()=>welcome.show();
 async function load(){

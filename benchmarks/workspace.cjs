@@ -231,13 +231,15 @@ async function starts(browser,width,height){
     assert.deepEqual(errors,[]);console.log(width,'starts passed',browser.version());
   }finally{await context.close();}
 }
+/** Opens the studio in a window of its own and collects what goes wrong there. */
+const visitor=errors=>async(open,options={viewport:{width:1280,height:800}})=>{
+  const context=await open(options),p=await context.newPage(),at=id=>p.locator(`#${id}`);p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
+  await p.goto(url);await opened(p);
+  return {context,p,at,names:()=>p.locator('#project option').allTextContents(),saved:()=>p.getByText('Saved locally',{exact:true}).waitFor(),greeted:()=>at('welcome').evaluate(node=>node.open),again:async()=>{await p.reload();await opened(p);}};
+};
 // The first screen greets someone new, once. The menu beside the plan's name renames, copies and deletes it.
 async function plans(browser){
-  const errors=[],visit=async(open,options={viewport:{width:1280,height:800}})=>{
-    const context=await open(options),p=await context.newPage(),at=id=>p.locator(`#${id}`);p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
-    await p.goto(url);await opened(p);
-    return {context,p,at,names:()=>p.locator('#project option').allTextContents(),saved:()=>p.getByText('Saved locally',{exact:true}).waitFor(),greeted:()=>at('welcome').evaluate(node=>node.open),again:async()=>{await p.reload();await opened(p);}};
-  };
+  const errors=[],visit=visitor(errors);
   for(const options of [{viewport:{width:1280,height:800}},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){
     const {context,p,at,greeted,again,names}=await visit(browser.stranger,options);
     try{
@@ -260,7 +262,7 @@ async function plans(browser){
     await p.evaluate(()=>localStorage.clear());await again();assert.ok(!await greeted(),'a saved plan is greeting enough');assert.deepEqual(await names(),['Banyan Apartment']);
     // The house in the corner opens it again. What is there stays.
     await at('home').click();assert.ok(await greeted());await p.keyboard.press('Escape');assert.ok(!await greeted());assert.deepEqual(await names(),['Banyan Apartment']);
-    await at('home').click();await p.locator('[data-start=blank]').click();await saved();assert.deepEqual(await names(),['Banyan Apartment','Blank plan']);assert.match(await at('hint').textContent(),/Choose Wall/);
+    await at('home').click();await p.locator('[data-start=blank]').click();await saved();assert.deepEqual(await names(),['Banyan Apartment','Blank plan']);assert.match(await at('hint').textContent(),/first room/);
   }finally{await someone.context.close();}
   // Whoever changed the example has work of their own, also before the first reload.
   const editor=await visit(browser.stranger);
@@ -312,6 +314,36 @@ async function plans(browser){
     assert.deepEqual(errors,[]);console.log('plans passed',browser.version());
   }finally{await context.close();}
 }
+/** From an empty plan to rooms: one by its size, and others by walls that go on from corner to corner. */
+async function begin(browser){
+  for(const options of [{viewport:{width:1280,height:800}},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){
+    const errors=[],{context,p,at,saved}=await visitor(errors)(browser.newContext,options),press=options.hasTouch?'tap':'click';
+    try{
+      if(options.hasTouch)await planMenu(p,'again');else await at('home').click();await p.locator('[data-start=blank]')[press]();await saved();
+      const card=at('begin'),box=await card.boundingBox(),count=()=>p.locator('#floors polygon').count(),hint=()=>at('hint').textContent();
+      assert.ok(box.x>=0&&box.x+box.width<=options.viewport.width,JSON.stringify(box));assert.equal(await p.locator('.dimensions').count(),0,'nothing to measure yet');
+      await at('begin-depth').fill('450');await card.getByRole('button',{name:'Draw this room'})[press]();assert.match(await at('begin-problem').textContent(),/between 1 and 30 m/);assert.equal(await p.evaluate(()=>document.activeElement.id),'begin-depth');
+      await at('begin-width').fill('4,5');await at('begin-depth').fill('3.2');await at('begin-name').fill('Study');await p.keyboard.press('Enter');await saved();
+      assert.ok(await card.isHidden());assert.match(await at('areas').innerText(),/Study\s+14\.40 m²/);
+      await at('undo')[press]();await saved();assert.ok(await card.isVisible(),'one step back is the empty plan');await at('redo')[press]();await saved();
+      // Walls go on from the last corner until they meet a wall. All of them are one step.
+      for(let i=0;i<3;i++)await at('out')[press]();await at('Wall')[press]();
+      const point=(x,y)=>p.evaluate(([x,y])=>{const q=new DOMPoint(x,y).matrixTransform(document.getElementById('drawing').getScreenCTM());return [q.x,q.y];},[x,y]);
+      const corner=async(x,y)=>{const q=await point(x,y);if(options.hasTouch)await p.touchscreen.tap(...q);else await p.mouse.click(...q);};
+      await corner(-100,3300);await corner(-100,5500);await corner(3000,5500);assert.match(await at('change').textContent(),/^2 new walls/);
+      await at('drawing').focus();await p.keyboard.press('Backspace');assert.match(await at('change').textContent(),/^New wall/);
+      await at('length').fill('2000');await corner(3000,5300);await corner(3000,3300);assert.match(await at('change').textContent(),/^3 new walls · A room closed/);
+      assert.equal(await count(),2);const before=await p.locator('#guide *').count();assert.equal(before,0,'nothing is left to continue');
+      await at('apply')[press]();await saved();assert.match(await hint(),/^Kept: 3 new walls/);assert.equal(await at('Wall').getAttribute('aria-pressed'),'true','and more walls can follow');
+      await at('undo')[press]();await saved();assert.equal(await count(),1,'one step takes all of them back');
+      // Escape drops a row that is still open. A wall that does not work leaves the ones before it.
+      await at('Wall')[press]();await corner(4600,1000);await corner(6000,1000);await corner(6000,1000);assert.match(await at('error').textContent(),/needs a length/);assert.match(await at('change').textContent(),/^New wall/);
+      await at('drawing').focus();await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());assert.equal(await count(),1);
+      assert.deepEqual(errors,[]);
+    }catch(e){console.error('begin',options.viewport.width,await at('hint').textContent().catch(()=>''));throw e;}finally{await context.close();}
+  }
+  console.log('begin passed',browser.version());
+}
 // Each part has its own browser, so parts can run at the same time. Name one to run it alone.
 const sized=(width,height)=>async browser=>{
   await run(browser,width,height,true);
@@ -319,7 +351,7 @@ const sized=(width,height)=>async browser=>{
 };
 const edited=home=>async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./scene.cjs')(browser,url,w,h,home);};
 const parts={
-  view:recovery,plans,recovery:browser=>require('./recovery.cjs')(browser,url),
+  view:recovery,plans,begin,recovery:browser=>require('./recovery.cjs')(browser,url),
   messages:browser=>require('./messages.cjs')(browser,url),
   starts:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await starts(browser,w,h);},
   1280:sized(1280,800),1440:sized(1440,900),
@@ -329,7 +361,7 @@ const parts={
 };
 /** GitHub gives each group a machine of its own. */
 const groups={
-  'in-plan':['view','recovery','starts','plans','messages','1280','1440','finishes'],
+  'in-plan':['view','recovery','starts','plans','begin','messages','1280','1440','finishes'],
   'in-3d':['willow3d','banyan3d','switches3d'],
   'in-walk':['walk','walkedit'],
 };
