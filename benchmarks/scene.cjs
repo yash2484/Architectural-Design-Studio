@@ -203,7 +203,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       assert.ok(await opened());assert.equal(await p.locator(`#drawing [data-id="${sofa}"]`).getAttribute('transform'),left);await click('cancel');await to3dView();await still();
       // The snap can be released, and one more click elsewhere waits for the preview.
       await select(sofa);await p.keyboard.down('Alt');await drag(to3d(sx,sy,SEAT),to3d(sx-333,sy-222,SEAT));await p.mouse.up();await p.keyboard.up('Alt');
-      await p.mouse.click(box.x+6,box.y+box.height-6);assert.match(await hint(),/Apply or cancel/);assert.equal(await chosen(),sofa);
+      await p.mouse.click(box.x+6,box.y+box.height-6);assert.match(await hint(),/is not saved yet\. Choose Apply change or Cancel first/);assert.equal(await chosen(),sofa);
       await click('apply');const free=(await plan()).items.find(({id})=>id===sofa).footprint;assert.ok(free[0]%50||free[1]%50,`${free} is off the grid`);
       await click('undo');await saved();
       // Locked furniture says so and stays.

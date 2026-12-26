@@ -5,7 +5,7 @@ import {blocksDoors,furnitureBounds,furnitureClashes,furnitureHitsWall,furniture
 import {earlierCounterSymbol,furnitureSymbol} from '../furnishings.ts';
 import {dressSymbol} from '../furnishings/dressing.ts';
 import {floorParts} from './floors.ts';
-import {overlapWarnings} from './names.ts';
+import {openingName,overlapWarnings,type Warning} from './names.ts';
 import type {Box,Plan,Point,Wall} from '../../packages/plan/model.ts';
 import {area,change} from '../study-plan.ts';
 
@@ -71,7 +71,7 @@ function labelPoint(outline:readonly Point[]):Point{
 
 /** What the areas and warnings beside the plan tell, with the findings that the drawing shows too. */
 function report(plan:Plan,view:View,base:View,selected:string){
-  const obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts),warnings:string[]=[];
+  const obstacles=furnitureObstacleBoxes(plan,[...view.solids.values()].flat(),view.cuts),warnings:Warning[]=[];
   let unnamed=0;
   const spaces=view.faces.map(({room,areaMm2})=>{
     const old=room&&base.faces.find(f=>f.room?.id===room.id),diff=old?areaMm2-old.areaMm2:0;
@@ -88,9 +88,9 @@ function report(plan:Plan,view:View,base:View,selected:string){
     const obstruction=obstacles.some(b=>intersectsSwing(door,b))?'wall':inTheWay.some(b=>intersectsSwing(door,b))?'furniture':undefined;
     if(obstruction){
       stopped.set(o.id,obstruction);
-      warnings.push(`Door swing meets ${obstruction}. Try changing the hinge or swing direction.`);
+      warnings.push({id:o.id,text:`${openingName(plan,o)} cannot open fully, because ${obstruction==='wall'?'a wall':'furniture'} is in the way`,advice:'Change its hinge or the side it opens to.'});
     }
-    if(o.width<700)warnings.push(`Narrow door (${o.width} mm). Check passage clearance.`);
+    if(o.width<700)warnings.push({id:o.id,text:`${openingName(plan,o)} is narrow at ${o.width} mm`,advice:'From 700 mm it is easier to walk through.'});
   }
   const items=plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b));
   const overlaps=items.flatMap(item=>{
@@ -98,7 +98,7 @@ function report(plan:Plan,view:View,base:View,selected:string){
     return wall||others.length?[{item,wall,others}]:[];
   });
   return {spaces,stopped,items,colliding:new Set(overlaps.map(({item})=>item)),
-    rows:rows.join(''),warnings:[...overlapWarnings(plan,selected,overlaps),...new Set(warnings)].join(' ')};
+    rows:rows.join(''),warnings:[...overlapWarnings(plan,selected,overlaps),...warnings]};
 }
 
 /**
@@ -205,7 +205,21 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
       ${earlier?'':symbol}
       <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${round?w/2:40}" ry="${round?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);
   }
-  if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm · axes</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
+  if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm between wall centres</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
   const badges=measures.map(m=>placeMeasure(m,occupied)).filter(Boolean);
   return {floors,lines:[...rugs,...lines,`<g class="labels">${labels.join('')}</g>`,...badges]};
+}
+
+/** A frame around a door, window or passage that stands in the way, with the words beside it, so that it does not depend on colour. */
+export function openingMark(plan:Plan,view:View,id:string){
+  const o=plan.openings.find(other=>other.id===id),cut=view.cuts.get(id),host=plan.walls.find(w=>w.id===o?.host);
+  if(!o||!cut||!host)return '';
+  const [x,y,w,h]=cut,{horizontal,at}=axis(host),{left,top}=extent(plan.walls),pad=90;
+  // The label lies on the side the door does not open to. Beyond the left and top walls it leaves room for the measurements.
+  const side=o.kind==='door'&&handing(o,horizontal).swing==='negative'?1:-1,outer=side<0&&at===(horizontal?top:left),far=outer?820:400;
+  const middle=horizontal?{x:x+w/2,y}:{x,y:y+h/2},edge=side>0?host.thickness+pad:-pad,away=side>0?host.thickness+far:-far;
+  const point=(d:number)=>horizontal?`${middle.x} ${middle.y+d}`:`${middle.x+d} ${middle.y}`;
+  // There the line would cross their numbers, so the label stands alone beside the frame.
+  return `<g class="in-the-way"><rect x="${x-pad}" y="${y-pad}" width="${w+2*pad}" height="${h+2*pad}" rx="60"/>${outer?'':`<path d="M${point(edge)}L${point(away)}"/>`}
+    <g transform="translate(${point(away)}) rotate(${horizontal?0:-90})"><rect class="pill" x="-560" y="-170" width="1120" height="340" rx="76"/><text y="65">In the way</text></g></g>`;
 }

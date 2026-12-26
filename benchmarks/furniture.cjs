@@ -43,7 +43,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     assert.equal(await p.locator('#catalog [aria-current]').count(),0);
     // Playwright waits for an entry marked as disabled, but a person can still press it and is told why nothing happens.
     await p.locator('#catalog button[data-kind="office-chair"]').click({force:true});
-    assert.match(await at('hint').innerText(),/Apply or cancel/);assert.equal(await furniture().count(),before+1);
+    assert.match(await at('hint').innerText(),/is not saved yet\. Choose Apply change or Cancel first/);assert.equal(await furniture().count(),before+1);
     assert.equal(await p.locator('#catalog [aria-disabled=true]').count(),34);
     await click('cancel');assert.equal(await focused(),'drawing');assert.equal(await p.locator('#catalog [aria-disabled]').count(),0);
     await p.locator('#catalog button[data-kind="office-chair"]').click();await p.mouse.click(...await point(6000,4000));await apply();

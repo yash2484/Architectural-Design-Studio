@@ -1,5 +1,15 @@
 import type { Point, Wall } from "./model.ts";
 
+/** A refusal because of one door, window or passage. `opening` is its ID, so that the interface can point to it. */
+export class OpeningError extends Error {
+  override name = "OpeningError";
+  readonly opening: string;
+  constructor(opening: string, message: string) {
+    super(message);
+    this.opening = opening;
+  }
+}
+
 export function contains(outline: readonly Point[], point: Point): boolean {
   let inside = false;
   let previous = outline.at(-1);
