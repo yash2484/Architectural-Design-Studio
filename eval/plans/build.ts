@@ -88,6 +88,10 @@ const hits = (a: Box, b: Box) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1
 const middle = ([x, y, w, h]: Box): Point => ({ x: x + w / 2, y: y + h / 2 });
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 type Piece = Omit<Item, "id">;
+/** The side of the back before any turn, as in the studio: north for most, east for a washbasin and south for a sofa. */
+const backOf = (kind: FurnitureKind | undefined) => kind === "vanity" ? 1 : kind === "sofa" ? 2 : 0;
+/** The turn that puts the back of a piece to a side. */
+const turnTo = (kind: FurnitureKind, side: number) => (side + 4 - backOf(kind)) % 4 * 90 as 0 | 90 | 180 | 270;
 /** Furniture that is set down together. `body` is what it covers and `keep` what stays free for a person. */
 interface Spot { readonly items: readonly Piece[]; readonly body: readonly Box[]; readonly keep: readonly Box[] }
 
@@ -101,7 +105,7 @@ function row(edges: readonly Edge[], parts: readonly (readonly [FurnitureKind, n
   const long = parts.reduce((sum, [, w]) => sum + w, 0), deep = Math.max(...parts.map(([, , d]) => d));
   return edges.flatMap(edge => offsets(edge.hi - edge.lo - long, first).map(off => {
     let from = off;
-    const items = parts.map(([kind, w, d]) => { const box = along(edge, from, w, d); from += w; return piece(kind, box, edge.side * 90 as 0 | 90 | 180 | 270); });
+    const items = parts.map(([kind, w, d]) => { const box = along(edge, from, w, d); from += w; return piece(kind, box, turnTo(kind, edge.side)); });
     return { items, body: [along(edge, off, long, deep)], keep: [along(edge, off, long, room, deep)] };
   }));
 }
@@ -149,7 +153,7 @@ function recipes(room: string, edges: readonly Edge[], frame: readonly [number, 
     [always(row(edges, [[kind, w, d]], 500)), always(row(edges, [["vanity", basin, 460]], 600)), always(row(edges, [["toilet", 400, 680]], 550))]);
   if (room === "L") return [[2200, 1600], [2000, 1400], [1800, 1400]].map(([sofa = 0, table = 0]): Choice[] => {
     const seats = row(edges, [["sofa", sofa, 900]], 950, "middle").map((spot): Spot => {
-      const [{ rotation = 0, footprint } = { footprint: [0, 0, 0, 0] as Box }] = spot.items, { x, y } = middle(footprint), [dx, dy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][rotation / 90] as [number, number];
+      const [{ rotation = 0, footprint } = { footprint: [0, 0, 0, 0] as Box }] = spot.items, { x, y } = middle(footprint), [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][rotation / 90] as [number, number];
       const low: Box = rotation % 180 ? [x + dx * 1100 - 250, y - 500, 500, 1000] : [x - 500, y + dy * 1100 - 250, 1000, 500];
       return { ...spot, items: [...spot.items, piece("coffee-table", low)], body: [...spot.body, low] };
     });
@@ -206,7 +210,9 @@ function laid(plan: Plan, to: (p: Point) => Point, turn: boolean, flips: (flat: 
     }),
     items: plan.items.map(item => {
       const [, , w, h] = item.footprint, { x, y } = to(middle(item.footprint)), rotation = item.rotation ?? 0;
-      return { ...item, footprint: [x - w / 2, y - h / 2, w, h], rotation: (turn ? rotation + 90 : 360 - rotation) % 360 as 0 | 90 | 180 | 270 };
+      // A back in the east or west changes sides in a mirror even without a turn.
+      const sideways = 180 * (backOf(item.kind) % 2);
+      return { ...item, footprint: [x - w / 2, y - h / 2, w, h], rotation: (turn ? rotation + 90 : 360 - rotation + sideways) % 360 as 0 | 90 | 180 | 270 };
     }),
   };
 }

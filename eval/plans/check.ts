@@ -221,6 +221,8 @@ function walk(brief: Brief, solid: readonly Box[], start: Box, spaces: Enclosure
 const WAYS = [{ x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }, { x: 1, y: 0 }] as const;
 /** Pieces that are used from the front alone. A bed, sofa, table, chair, shower or bathtub is fine from any side. */
 const FACING: ReadonlySet<FurnitureKind | undefined> = new Set(["wardrobe", "sink-counter", "hob-counter", "fridge", "toilet", "vanity"]);
+/** The number of the way in front of a piece. Unturned, a washbasin has its back in the east and the others have theirs in the north. */
+const frontOf = (item: Item) => ((item.rotation ?? 0) / 90 + (furnitureKind(item) === "vanity" ? 1 : 0)) % 4;
 
 /** Whether a box stands between a point and the piece that lies `off` behind it. */
 const between = (p: Point, way: Point, off: number, [x, y, w, h]: Box) => way.x ? p.y > y && p.y < y + h && Math.min(p.x, p.x - way.x * off) < x + w && Math.max(p.x, p.x - way.x * off) > x :
@@ -396,10 +398,10 @@ export function verify(brief: Brief, plan: Plan): string[] {
   for (const id of areas.keys()) if (!person.stood(id)) say("walk", `nobody gets into ${id}`);
   /** Whether someone can stand at a side of a piece, with nothing between the two. */
   const standsAt = (item: Item) => {
-    const own = box(item), [x, y, w, h] = own, room = roomOf(item), turn = (item.rotation ?? 0) / 90;
+    const own = box(item), [x, y, w, h] = own, room = roomOf(item), front = frontOf(item);
     const others = standing.filter(other => other !== item).map(box);
     return WAYS.some((way, k) => {
-      if (FACING.has(furnitureKind(item)) && k !== turn) return false;
+      if (FACING.has(furnitureKind(item)) && k !== front) return false;
       const length = way.x ? h : w;
       for (let along = STEP / 2; along < length; along += STEP) for (let off = BODY_MM.width / 2 - STEP; off <= IN_FRONT; off += STEP) {
         const p = way.x ? { x: way.x > 0 ? x + w + off : x - off, y: y + along } : { x: x + along, y: way.y > 0 ? y + h + off : y - off };

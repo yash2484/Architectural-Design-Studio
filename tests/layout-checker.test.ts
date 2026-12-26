@@ -8,6 +8,7 @@ import { unsupported } from "../eval/plans/unsupported.ts";
 import { piece } from "../fixtures/willow.ts";
 import type { Brief } from "../packages/layout/brief.ts";
 import { analyze } from "../packages/plan/engine.ts";
+import { furnitureBounds } from "../packages/plan/furniture.ts";
 import type { Box, FurnitureKind, Item, Opening, Plan, Wall } from "../packages/plan/model.ts";
 
 const home = (id: string) => {
@@ -143,6 +144,15 @@ test("the checker walks with the furniture in place", () => {
   // A wardrobe that faces the wall is no use.
   const wardrobe = rows.witness.items.find(({ kind }) => kind === "wardrobe") as Item;
   breaks(rows.brief, moved(rows.witness, wardrobe.id, ({ rotation = 0 }) => ({ rotation: (rotation + 180) % 360 as 0 | 90 | 180 | 270 })), /^walk: nobody gets to the wardrobe in bedroom-1/);
+  // An unturned washbasin has its back in the east. Here it stands at the wall in the west, so it has to be turned by 180.
+  const basin = item(rows.witness, "vanity"), box = furnitureBounds(basin), others = without(rows.witness, basin.id);
+  assert.equal(box[0], 3800);
+  holds(rows.brief, add(others, "vanity", box, 180));
+  breaks(rows.brief, add(others, "vanity", box, 0), /^walk: nobody gets to the washbasin in bath/);
+  // The same basin at the wall in the north, away from the bathtub: 270 faces the room and 90 the wall.
+  const north: Box = [4200, 200, 600, 460], free = without(others, item(others, "bathtub").id), shower = add(free, "shower", [4960, 200, 900, 900]);
+  holds(rows.brief, add(shower, "vanity", north, 270));
+  breaks(rows.brief, add(shower, "vanity", north, 90), /^walk: nobody gets to the washbasin in bath/);
   // A shelf in front of the toilet, although the room can still be entered.
   const toilet = item(rows.witness, "toilet"), [x, y, w, h] = toilet.footprint, turn = toilet.rotation ?? 0;
   assert.equal(turn % 180, 0);
