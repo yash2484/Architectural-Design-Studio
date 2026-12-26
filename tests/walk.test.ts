@@ -430,6 +430,36 @@ test("someone set down keeps looking the same way where that is open, and into t
   assert.ok(out.towards && out.towards.x > out.at.x, "not out of the front door");
 });
 
+test("where furniture cuts a room in two, a walk stands in the part that leads on", () => {
+  // Each of these moves closes off a part of a room, which is often its largest.
+  for (const [id, dx, dy] of [["item-37", 250, -950], ["item-0", 500, 0], ["item-0", 900, 300], ["item-1", 900, 300], ["item-2", -250, 950], ["item-16", -500, 0], ["item-17", 0, 500], ["item-18", -250, 950], ["item-26", -900, -300]] as const) {
+    const items = willowPlan.items.map(item => item.id === id ? { ...item, footprint: [item.footprint[0] + dx, item.footprint[1] + dy, item.footprint[2], item.footprint[3]] as const } : item);
+    const floor = prepare({ ...willowPlan, items }), door = floor.start("")?.at ?? assert.fail(), leads = (from: Point) => floor.route(from, door)?.end === "there";
+    let shut = 0;
+    for (const { id: room } of willowPlan.rooms) {
+      const places: Point[] = [];
+      for (let x = 130; x < 11300; x += 600) for (let y = 130; y < 7700; y += 600) if (floor.room({ x, y }) === room && floor.free({ x, y })) places.push({ x, y });
+      const closed = places.filter(p => !leads(p));
+      // The bench in the hall can shut the whole bath in.
+      if (closed.length === places.length) continue;
+      shut += closed.length;
+      assert.ok(leads(floor.spot(room)?.at ?? assert.fail()), `${id}: a walk from ${room}`);
+      for (const p of closed) {
+        const found = floor.drop(p, 0)?.at ?? assert.fail();
+        assert.ok(leads(found) && floor.room(found) === room, `${id}: a click at ${p.x}, ${p.y} in ${room}`);
+      }
+    }
+    assert.ok(shut, `${id} closes something off`);
+  }
+});
+
+test("someone beside a window stands where they can walk on", () => {
+  // A wide table closes off the strip in front of the window.
+  const table = piece("dining-table", [100, 700, 3800, 800]), base = pair([between], [table]), window = { id: "view", host: "home-n", kind: "window", offset: 1500, width: 1000 } as const;
+  const floor = prepare({ ...base, openings: [...base.openings, window] }), at = floor.start("view")?.at ?? assert.fail(), centre = floor.spot("right")?.at ?? assert.fail();
+  assert.equal(floor.route(at, centre)?.end, "there");
+});
+
 test("in both homes everyone set down anywhere has room, stays in the room they chose and sees more than a wall", () => {
   for (const [name, plan] of Object.entries(homes)) {
     const floor = prepare(plan), boxes = solidBoxes(plan), random = dice(5), solid = [...analyze(plan).solids.values()].flat();
