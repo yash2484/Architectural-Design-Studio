@@ -95,7 +95,7 @@ module.exports=async function finishes(browser,url,width,height){
     for(const [value,open] of [['2000',true],['20x',false]]){
       await at('itemWidth').fill(value);
       await swatch('fabric','clay').click();
-      assert.match(await at('finishes').locator('[role=alert]').innerText(),/Apply or cancel/);
+      assert.match(await at('finishes').locator('[role=alert]').innerText(),open?/ is not saved yet\. Choose Apply change or Cancel first\. The finish stays/:/ has a number that cannot be used\. Correct it, or choose Cancel\. The finish stays/);
       assert.deepEqual(await chosen(),{fabric:'blue'});
       assert.equal(await at('itemWidth').inputValue(),value);assert.equal(await at('apply').isEnabled(),open);
       await click('cancel');assert.equal(await at('itemWidth').inputValue(),'2180');

@@ -77,7 +77,8 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 #areas b{font-weight:550;white-space:nowrap}
 #warnings,#error,#problem{color:#963b22;font-size:13px;overflow-wrap:anywhere}
 #error:empty,#warnings:empty{display:none}
-#warnings:not(:empty),#error:not(:empty){line-height:1.5;margin:10px 0;background:#fff1e9;padding:10px;border-radius:5px}
+#error:not(:empty),#warnings .told{line-height:1.5;background:#fff1e9;padding:10px;border-radius:5px}
+#error:not(:empty),#warnings:not(:empty){margin:10px 0}
 #notices{overflow:auto;background:white;border-left:1px solid var(--line)}
 #notices>div{margin:12px;padding:10px;border-radius:5px;background:#fff1e9}
 #notices p{color:#963b22;line-height:1.5;margin-bottom:8px}
@@ -285,3 +286,17 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
   #homes .picture{flex:none;width:124px}
 }
 @media(pointer:coarse){#skip{height:44px}}
+/* The selected object speaks up. The others wait in quiet lines, and a click selects them. */
+#warnings .told{color:inherit;font-size:13px}
+#warnings .told:not(:last-child){margin-bottom:4px}
+#warnings summary{padding:5px 0;color:var(--muted);cursor:pointer}
+#warnings .other{display:block;width:100%;height:auto;min-height:30px;padding:5px 0;color:#4b545e;font-weight:400;line-height:1.35;text-align:left;text-decoration:underline #a4acb6;text-underline-offset:3px}
+#warnings .other:hover{color:var(--blue);background:none;text-decoration-color:currentColor}
+/* What is open, beside the buttons that answer it. On a wide screen the status line says it until someone goes on without an answer. */
+#change{display:none;margin-top:10px;color:#23282f;line-height:1.45;overflow-wrap:anywhere}
+#change.asked{display:block;padding:9px 10px;border:1px solid var(--blue);border-radius:5px;background:var(--ice)}
+@media(max-width:740px){#change:not(:empty){display:block}.walking #said{display:none}}
+@media(pointer:coarse){#warnings .other{min-height:44px}#warnings summary{padding:12px 0}}
+.in-the-way{fill:none;stroke:#a22e18;stroke-width:44;stroke-linejoin:round}
+.in-the-way .pill{fill:#fff;stroke:#a22e18;stroke-width:28}
+#drawing .in-the-way text{fill:#a22e18;stroke:none;font-size:190px}

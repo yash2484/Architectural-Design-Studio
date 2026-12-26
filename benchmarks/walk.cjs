@@ -142,7 +142,7 @@ async function steady(browser,url,errors){
 
     // An open preview has to be settled first. Undo and redo keep the place.
     await select('item-9');await canvas.focus();await press('r');assert.ok(await at('apply').isEnabled());const ask=p.locator('[data-topic=walk]'),answer=name=>ask.getByRole('button',{name}).click();
-    await click('walk');assert.match(await ask.innerText(),/still open/);assert.ok(await at('walk-bar').isHidden());
+    await click('walk');assert.match(await ask.innerText(),/^The change to .+ is not saved yet\. Keep it or drop it before you walk\./);assert.ok(await at('walk-bar').isHidden());
     await click('cancel');await ask.waitFor({state:'detached'});assert.ok(await at('apply').isDisabled());
     await canvas.focus();await press('r');await click('walk');await answer('Drop it and walk');await at('walk-bar').waitFor();assert.deepEqual(await plan(),before);await press('Escape');
     await canvas.focus();await press('r');await click('walk');await answer('Keep it and walk');await at('walk-bar').waitFor();await saved();assert.notDeepEqual(await plan(),before);assert.ok(await ask.isHidden());await still();await go('bedroom-2');const kept=await picture();

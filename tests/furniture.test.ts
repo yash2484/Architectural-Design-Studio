@@ -15,14 +15,14 @@ test('the south window blocks the sofa below its sill but open thresholds do not
   for(const [y,blocked] of [[6700,false],[6700.5,true],[7000,true]] as const){
     const next=previewProposal(source,[{type:'moveItem',id:'item-8',x:8190,y}],0);
     const drawing=draw(next.plan,next.view,base,'item-8');
-    assert.equal(drawing.warnings.includes('overlaps a wall'),blocked,`sofa y=${y}`);
+    assert.equal(drawing.warnings.some(({text})=>text.includes('overlaps a wall')),blocked,`sofa y=${y}`);
   }
   for(const kind of ['window','door','passage'] as const){
     const example={...plan,walls:[{id:'east',start:{x:0,y:0},end:{x:0,y:3000},thickness:100}],
       openings:[{id:'cut',host:'east',kind,offset:1000,width:900}],
       items:[{id:'seat',footprint:[-100,1200,300,300] as const}]};
     const view=analyze(example);
-    assert.equal(draw(example,view,view,'seat').warnings.includes('overlaps a wall'),kind==='window',kind);
+    assert.equal(draw(example,view,view,'seat').warnings.some(({text})=>text.includes('overlaps a wall')),kind==='window',kind);
   }
 });
 

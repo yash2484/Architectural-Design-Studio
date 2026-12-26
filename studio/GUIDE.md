@@ -21,17 +21,19 @@ The switch at the top changes between **Plan**, **3D** and **Walk**. All three s
 
 ## Preview and apply
 
-Most edits start as a preview. Check the dashed outlines, floor areas and messages, then choose **Apply change** or press Enter to keep it. Escape cancels it. Each applied change is one step for Undo. Finishes save at once.
+Most edits start as a preview. The status line below the plan names what changes, such as the rooms that grow or shrink. Check the dashed outlines, floor areas and messages, then choose **Apply change** or press Enter to keep it. Escape cancels it. While a change is open, the studio asks you to answer it before you start something else. Each applied change is one step for Undo. Finishes save at once.
+
+When a change does not work, the message in Properties says why and what to do about it. A door, window or passage that is in the way gets a frame and the words "In the way" on the plan.
 
 Sizes are in millimetres. Click a blue measurement on the plan to edit its value.
 
 ## Plan
 
-**Walls.** Choose Wall and click two points to draw one. The guide shows endpoints, wall axes, alignments and the 50 mm grid. Hold Alt to turn off snapping. Drag a wall to move it, or type its length and choose which end stays fixed. The length runs between centerline endpoints. A wall that continues another one in a straight line cannot move on its own. Remove the doors and windows in a wall before you delete it.
+**Walls.** Choose Wall and click two points to draw one. The guide shows the ends and middles of walls, points in line with them and the 50 mm grid. Hold Alt to turn off snapping. Drag a wall to move it, or type its length and choose which end stays fixed. The length runs from wall centre to wall centre. A wall that continues another one in a straight line cannot move on its own. Delete the doors and windows in a wall before you delete the wall.
 
 **Doors, windows and passages.** Choose the tool and click a solid piece of wall. Set the distance from the end shown in Properties. For a door, choose the hinge and the side it opens to. Heights are fixed. The studio warns about doors narrower than 700 mm.
 
-**Rooms.** Use Room to name an enclosed space. Select a rectangular room to edit its name, clear width or depth, and choose which side stays fixed. Clear sizes run between finished faces. For other shapes, edit the walls. Release a name before you merge two named rooms.
+**Rooms.** Use Room to name an enclosed space. Select a rectangular room to edit its name, width or depth, and choose which side stays fixed. These sizes are measured inside, from wall to wall. For other shapes, edit the walls. **Remove name** takes the name off a room and leaves its walls. Do this before you merge two named rooms.
 
 **Moving around.** Scroll to zoom at the pointer. Hold Space and drag, or choose Pan, to move the view. **Fit** shows the whole home.
 
@@ -39,13 +41,13 @@ Sizes are in millimetres. Click a blue measurement on the plan to edit its value
 
 Choose **Furnish** to open 34 objects in six groups: Sleeping, Living, Dining, Kitchen, Bath and Work. Search by name, group or a common word such as couch. Pick an object, click a floor in Plan or in 3D, and apply it.
 
-Drag a selected object to move it. Type its width and depth to resize it around its centre. **Lock** keeps it in place. Overlaps with walls, door swings and other furniture show a warning, and you can still keep the change.
+Drag a selected object to move it. Type its width and depth to resize it around its centre. **Lock** keeps it in place. A warning tells when the object overlaps walls, doors or other furniture, and you can still keep the change. Select a line under Properties to go to an object that overlaps something. When you move a wall, the furniture stays in place, and a note names each piece that no longer touches the wall.
 
 Projects from before the furniture models keep their nightstands, chairs, stools and kitchen details as fixed illustrations. They stay in place and do not count towards warnings. **Furniture reference** hides them.
 
 ## Finishes
 
-Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop. The swatches are in Properties, in both views. Apply or cancel a changed size first. A space needs a name before it can keep a finish.
+Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop. The swatches are in Properties, in both views. Keep or drop an open change first. A space needs a name before it can keep a finish.
 
 ## 3D
 
@@ -81,9 +83,9 @@ Use **Files** to download a JSON backup or add the plans of a downloaded project
 | --- | --- | --- |
 | Arrows | Plan | Move the selection by 10 mm, or by 100 mm with Shift |
 | Arrows | 3D | Move the selected furniture. With no furniture selected, slide the view |
-| Enter, Escape | Plan and 3D | Apply or cancel a preview |
+| Enter, Escape | Plan and 3D | Keep or drop the open change |
 | R | Plan and 3D | Turn furniture by 90° |
-| Delete or Backspace | Plan and 3D | Preview the home without the selected element. Enter confirms |
+| Delete or Backspace | Plan and 3D | Ask before deleting what is selected. Enter deletes it, Escape keeps it |
 | Ctrl+D, or Cmd+D on a Mac | Plan and 3D | Copy the selected furniture |
 | F | Plan, with Furnish open | Go back to the furniture search |
 | Alt | Plan, while drawing | Turn off snapping |

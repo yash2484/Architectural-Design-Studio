@@ -21,9 +21,9 @@
   <nav aria-label="Drawing tools"></nav>
   <section id="canvas" aria-label="Drawing area">
     <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the drawing owns keyboard movement and cancellation -->
-      <svg id="drawing" tabindex="0" aria-label="Plan. Select an element and use arrow keys to move, Enter to apply or Escape to cancel.">
+      <svg id="drawing" tabindex="0" aria-label="Plan. Choose something from the list and use the arrow keys to move it, Enter to keep the change or Escape to drop it.">
        <title>Editable floor plan</title>
-      <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="guide" pointer-events="none"></g>
+      <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="marks" pointer-events="none"></g><g id="guide" pointer-events="none"></g>
     </svg>
     <div id="scene" hidden></div>
     <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button></div>
@@ -44,16 +44,17 @@
       <div id="catalog"></div>
     </section>
     <div class="heading">Properties <small>Floor plan</small></div>
-    <div class="block" id="selection"><select id="element" aria-label="Select element"></select><div id="fields"></div>
-      <div id="error" role="alert"></div><div id="warnings" role="status"></div>
+    <div class="block" id="selection"><select id="element" aria-label="Select a wall, room or object"></select><div id="fields"></div>
+      <div id="error" role="alert"></div><div id="warnings"></div>
+      <p id="change"></p>
       <div id="commit"><button type="button" id="cancel">Cancel</button><button type="button" id="apply">Apply change</button></div>
       <section id="finishes" aria-label="Finishes" hidden></section>
     </div>
     <div class="block"><h2>Floor areas</h2><div id="areas"></div></div>
-      <div class="block"><h2>Drawing</h2><label><input id="art" type="checkbox" checked> Furniture reference</label><label><input id="draft" type="checkbox"> Linework</label><label><input id="snap" type="checkbox" checked> Snap to walls & 50 mm grid</label></div>
+      <div class="block"><h2>Drawing</h2><label><input id="art" type="checkbox" checked> Furniture reference</label><label><input id="draft" type="checkbox"> Plain lines</label><label><input id="snap" type="checkbox" checked> Snap to walls & 50 mm grid</label></div>
   </aside>
 </main>
-<footer><span id="hint" role="status"></span><span>Concept plan · mm</span></footer>
+<footer><span id="hint"></span><span>Concept plan · mm</span></footer><p id="said" class="sr-only" role="status"></p>
 <dialog id="welcome" aria-labelledby="welcome-title">
   <div class="welcome">
     <div class="top"><svg aria-hidden="true" class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21V8L12 2l10 6v13H2Zm7 0V10h13M15 10v6h7"/></svg><strong>Architectural Design Studio</strong><button type="button" id="skip">Skip</button></div>
