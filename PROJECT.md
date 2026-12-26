@@ -43,6 +43,8 @@ The [UX review](design/UX-REVIEW.md) lists each finding and the change for it. O
 6. **Phones and tablets.** Looking comes first, so a swipe never moves a wall. Pinching works in Plan. Yash asked for a joystick to walk with on a phone.
 7. **Small points in the walk,** then an independent check of the phase.
 
+The first four are merged with PR #12. On 2026-12-26 Yash asked for points 5 to 7 to come in one pull request with the suggested layouts, so that there is one review for both.
+
 ### The outside
 
 Yash rejected the first outside test on 2026-12-25. The roof looked unnatural, the tree and grass were weak, and the home may be an apartment or a holiday rental instead of a house. None of that test is kept.
