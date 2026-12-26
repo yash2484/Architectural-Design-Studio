@@ -75,7 +75,7 @@ We measured the app at 1440 × 900 on a laptop with an i7-1265U and Intel Iris X
 
 | Action | Measured | Limit |
 | --- | --- | --- |
-| Drag a wall in Plan | 28 to 30 ms | 50 ms |
+| Drag a wall in Plan | 28 to 48 ms | 50 ms |
 | Change a wall in 3D | 36 to 41 ms | 50 ms |
 | Drag a sofa in 3D | 36 ms | 50 ms |
 | Turn the view | 17 ms per frame | 33.4 ms |

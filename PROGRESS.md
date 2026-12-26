@@ -6,7 +6,7 @@
 
 **The walk.** Plan, 3D and Walk are three views in the header, and a selected room has "Walk from this room". A walk that begins in Plan leads back to Plan. If a change is still open, the app offers to keep it or drop it before the walk. A small plan in the corner shows where the visitor stands and looks, and a click takes them there.
 
-**The plan's name.** The menu beside it renames, copies and deletes a plan. A deleted plan can be brought back from a notice until the page is reloaded.
+**The plan's name.** The menu beside it renames, copies and deletes a plan. Every deleted plan can be brought back until the page is closed or reloaded, from a notice or from "Deleted plans" in the menu.
 
 **First screen.** New visitors see what the studio does and choose Willow House, Banyan Apartment or a blank plan. Skip, Escape and any choice are remembered in the browser. Whoever has saved plans never sees it unasked. The house in the corner and "Start screen" in the menu show it again. The app no longer opens on a selected wall.
 
@@ -14,7 +14,15 @@
 
 **Checked on the combined code.** Lint and types are clean, 453 unit tests and 6 speed tests pass, and all 13 browser journeys pass, two of them new. Walking stayed at 16.9 ms per frame at the 95th percentile in Banyan when the small plan came in. The pictures were looked at from 390 × 844 to 1440 × 900.
 
-**Found while combining.** Dragging a wall in Banyan took 73 to 81 ms from the pointer to the picture at the 95th percentile, and the new messages made it 90 to 105 ms. The limit is 50 ms. Each step drew all the furniture again, because the dashed old outline of the wall moved it along in the list. Unchanged objects now keep their drawing, and the drag takes 28 to 30 ms. A browser check covers it. Dragging the sofa takes at most 35 ms in Plan and 22 ms in 3D. Measured in visible Chromium at 1440 × 900 on Yash's laptop, 90 moves twice each.
+**Found while combining.** Dragging a wall in Banyan took 73 to 81 ms from the pointer to the picture at the 95th percentile, and the new messages made it 90 to 105 ms. The limit is 50 ms. Each step drew all the furniture again, because the dashed old outline of the wall moved it along in the list. Unchanged objects now keep their drawing, and the drag takes 28 to 30 ms. A browser check covers it. While the nearly empty laptop battery was charging and the processor ran slower, the same drag took 43 to 48 ms, against 118 ms before this branch. Dragging the sofa takes at most 35 ms in Plan and 22 ms in 3D. Measured in visible Chromium at 1440 × 900 on Yash's laptop, 90 moves twice each.
+
+**Independent review of `de9edd8`: FAIL.** Four faults blocked it, and all of them are fixed with a check each.
+
+- The first screen could erase a new visitor's plans. Whoever skipped it, changed the example and then chose a home from it before the first reload lost everything saved. Now only the untouched example gives way, and any other choice adds a plan.
+- "Bring it back" could return an older plan with the same name, and a second deletion took away the way back for the first.
+- A click on the small plan could put the visitor beside a bed where the bed and the open door shut them in. It now chooses the nearest place from where one can walk on.
+
+Three smaller findings are fixed as well. The question before a walk stayed although the change had changed, the keyboard lost its place after Rename and Make a copy, and the buttons of a notice were 30 px high on touch screens. The reviewer compared 16,000 random updates of the drawing with one drawn from scratch and found no difference.
 
 **Not checked:** real phones, Safari, Firefox and screen readers, and nobody outside the project has tried it. The remaining points of the phase are marked in [design/UX-REVIEW.md](design/UX-REVIEW.md).
 
