@@ -36,6 +36,8 @@ export interface Walkable {
   room(p: Point): string | undefined;
   /** A good place to stand in a room, or nothing when it is full. */
   spot(room: string): Stand | undefined;
+  /** Where someone is set down who points at the plan: right there, or at the nearest place from where one can walk on, in the same room if it has one. Nothing outside the home. Without `towards` there is something to see in the direction `yaw` already. */
+  drop(p: Point, yaw: number): Omit<Stand, "towards"> & Partial<Stand> | undefined;
   /** Where a walk starts: in the selected room or beside the selected furniture or opening, else inside a door to the outside, else in the largest room. */
   start(selected: string): Stand | undefined;
 }
@@ -79,6 +81,10 @@ const VIEW = {
   apart: 400,
   /** A look must not run along a wall or an open door this near for longer than `along`, for that takes half of the picture. Passing a corner is fine. */
   beside: 130, along: 250,
+  /** Someone set down elsewhere keeps looking the same way if they see at least this far. */
+  open: 1300,
+  /** A part of a room smaller than this, in mm², is no place to see it from. */
+  part: 250_000,
   /** How far down to look at most and at least. */
   down: [0.1, 0.42],
 } as const;
@@ -340,10 +346,12 @@ export function walkable(plan: Plan, view: View): Walkable {
   };
 
   const rooms = new Map(faces.map((face, i) => [roomId(face, i), i]));
-  const places = new Map<number, { readonly area: number; readonly at: Point; readonly stands: readonly Point[] } | undefined>();
-  /** The middle of the most open part of a room, in the largest area where one can walk about, and places all over that area. */
-  const place = (face: number) => {
-    if (places.has(face)) return places.get(face);
+  type Cells = { readonly sizes: ReadonlyMap<number, number>; readonly found: readonly { readonly area: number; readonly at: Point; readonly corners: readonly Point[] }[]; readonly close: readonly Bounds[] };
+  const cells = new Map<number, Cells>();
+  /** The free cells of a room, and how much of it each area takes up. */
+  const cellsOf = (face: number): Cells => {
+    const known = cells.get(face);
+    if (known) return known;
     const outline = (faces[face] as View["faces"][number]).outline, left = Math.min(...outline.map(p => p.x)), right = Math.max(...outline.map(p => p.x)), top = Math.min(...outline.map(p => p.y)), bottom = Math.max(...outline.map(p => p.y));
     const sizes = new Map<number, number>(), found: { area: number; at: Point; corners: Point[] }[] = [], inside = within(face);
     for (let j = Math.max(0, line(ys, top) - 1); j < high && (ys[j] as number) < bottom; j++) for (let i = Math.max(0, line(xs, left) - 1); i < wide && (xs[i] as number) < right; i++) {
@@ -353,7 +361,31 @@ export function walkable(plan: Plan, view: View): Walkable {
       // A cell can reach through a doorway, so its corners may lie in another room or outside.
       found.push({ area, at, corners: [at, ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a = 0, b = 0]) => ({ x: at.x + a * (w / 2 - 1), y: at.y + b * (h / 2 - 1) })).filter(inside)] });
     }
-    const main = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0], close = blocks.filter(b => b[0] < right && b[2] > left && b[1] < bottom && b[3] > top);
+    const all = { sizes, found, close: blocks.filter(b => b[0] < right && b[2] > left && b[1] < bottom && b[3] > top) };
+    cells.set(face, all);
+    return all;
+  };
+  let spread: ReadonlyMap<number, number> | undefined;
+  /** How many rooms an area leads to. Half a room more for one that leads out of the home decides between equals. */
+  const leads = (area: number) => {
+    if (!spread) {
+      const count = new Map<number, number>();
+      for (const face of faces.keys()) for (const one of cellsOf(face).sizes.keys()) count.set(one, (count.get(one) ?? 0) + 1);
+      for (const one of new Set([...out].map(cut => areaAt(middle(cut))))) if (count.has(one)) count.set(one, (count.get(one) as number) + 0.5);
+      spread = count;
+    }
+    return spread.get(area) ?? 0;
+  };
+  /** Furniture can cut a room into areas. The one that leads to the most rooms counts, unless hardly anyone could stand in it, and then the largest. */
+  const mainArea = (sizes: ReadonlyMap<number, number>) => {
+    const all = [...sizes].sort((a, b) => b[1] - a[1]), wide = all.filter(([, size]) => size >= VIEW.part);
+    return (wide.length > 1 ? wide.reduce((best, one) => leads(one[0]) > leads(best[0]) ? one : best) : all[0])?.[0];
+  };
+  const places = new Map<number, { readonly area: number; readonly at: Point; readonly stands: readonly Point[] } | undefined>();
+  /** The middle of the most open part of a room, in the area from where one can walk on, and places all over that area. */
+  const place = (face: number) => {
+    if (places.has(face)) return places.get(face);
+    const { sizes, found, close } = cellsOf(face), main = mainArea(sizes);
     const room = ({ x, y }: Point) => close.reduce((least, b) => Math.min(least, Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]))), Infinity);
     let most = -1, best: { area: number; at: Point; stands: Point[] } | undefined;
     const stands = new Map<string, Point>();
@@ -421,19 +453,30 @@ export function walkable(plan: Plan, view: View): Walkable {
     return face === undefined ? undefined : sight(face);
   };
 
+  /** Whether one can walk on from a place as far as from anywhere in its room. A gap behind a sofa, or between a bed and an open door, has room for a person, but no way out. */
+  const roomy = (p: Point) => { const face = faceAt(p), area = areaAt(p); return face >= 0 && area > 0 && leads(area) >= leads(place(face)?.area ?? 0); };
+  const drop = (p: Point, yaw: number) => {
+    const face = faceAt(p), hit = ([x, y, w, h]: Box) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+    // Walls and doorways belong to the home too, and on a small plan they are easily hit.
+    if (face < 0 && !walls.some(hit) && ![...view.cuts.values()].some(hit)) return undefined;
+    const at = roomy(p) ? p : (face < 0 ? undefined : nearest(p, 0, q => within(face)(q) && roomy(q))) ?? nearest(p, 0, roomy);
+    if (!at) return undefined;
+    return depth(at, { x: Math.cos(yaw), y: Math.sin(yaw) }, tall.map(screen), out) >= VIEW.open ? { at } : { at, towards: ahead(at), height: GAZE };
+  };
+
   /** A place in a room from where something can be seen well: a step away from it if possible, else as near as one can get. */
   const facing = (box: Box, height: number | undefined): Stand | undefined => {
     const centre = middle(box), face = faceAt(centre), area = face < 0 ? 0 : place(face)?.area ?? 0, [x, y, w, h] = box;
     // An opening lies in a wall and belongs to the rooms on both sides of it, not to one beyond the end of that wall.
     const sides = sidesOf(box).map(faceAt).filter(i => i >= 0);
     const suits = face >= 0 ? within(face) : (p: Point) => sides.length ? sides.includes(faceAt(p)) : faceAt(p) >= 0;
-    const good = (p: Point) => (area ? areaAt(p) === area : areaAt(p) > 0) && suits(p);
+    const good = (p: Point) => (area ? areaAt(p) === area : roomy(p)) && suits(p);
     const stand = (at: Point): Stand => apart(at, centre) < REACH ? { at, towards: ahead(at) } : { at, towards: centre, ...(height === undefined ? {} : { height }) };
     for (const off of [1100, 700]) {
       const found = [{ x: centre.x, y: y - off }, { x: centre.x, y: y + h + off }, { x: x - off, y: centre.y }, { x: x + w + off, y: centre.y }].find(good);
       if (found) return stand(found);
     }
-    const at = nearest(centre, area, suits);
+    const at = nearest(centre, area, good) ?? nearest(centre, area, suits);
     return at && stand(at);
   };
 
@@ -468,5 +511,5 @@ export function walkable(plan: Plan, view: View): Walkable {
     return doorways.some(([left, top, right, bottom]) => p.x >= left && p.x <= right && p.y >= top && p.y <= bottom) ? undefined : "";
   };
 
-  return { free: p => areaAt(p) > 0, step, route, near, room, spot, start };
+  return { free: p => areaAt(p) > 0, step, route, near, room, spot, drop, start };
 }

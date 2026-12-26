@@ -18,11 +18,11 @@ module.exports=async function editing({p,width,at,click,select,apply,saved,point
   await badge('length',3550);await p.keyboard.type('3350');
   assert.equal(await wall('hall-top'),'-100,3250 11300,3250');
   assert.ok(await p.locator('.ghost').count()>=3);
-  await at('length').fill('3750');assert.match(await at('error').innerText(),/opening/i);
+  await at('length').fill('3750');assert.match(await at('error').innerText(),/front door is in the way/);
   assert.ok(await at('apply').isDisabled());assert.ok(await at('undo').isDisabled());
   assert.equal(await at('areas').innerText(),baseline);assert.equal(await p.locator('.ghost').count(),0);
   await at('length').fill('3350');await at('fixed').selectOption('end');
-  assert.ok(await at('apply').isDisabled());assert.match(await at('error').innerText(),/opening/i);
+  assert.ok(await at('apply').isDisabled());assert.match(await at('error').innerText(),/front door is in the way/);
   await at('length').fill('3500');assert.equal(await wall('partition'),'3850,-50 3850,3450');
   await p.keyboard.press('Escape');assert.equal(await value('length'),'3550');
   await at('thickness').fill('101');await apply();await place(1500,2800);
@@ -57,9 +57,9 @@ module.exports=async function editing({p,width,at,click,select,apply,saved,point
     assert.deepEqual(obscured,[],`Badge on ${id} covers ${obscured}`);
   }
   await place(3000,3450);await badge('width',900);await p.keyboard.type('650');
-  assert.match(await at('warnings').innerText(),/Narrow door/);
+  assert.match(await at('warnings').innerText(),/Door \d+ is narrow at/);
   assert.ok(await at('warnings').evaluate(e=>e.getBoundingClientRect().bottom<=e.closest('aside').getBoundingClientRect().bottom));
-  await at('offset').fill('1100');await at('width').fill('1300');assert.match(await at('warnings').innerText(),/swing meets furniture/);
+  await at('offset').fill('1100');await at('width').fill('1300');assert.match(await at('warnings').innerText(),/cannot open fully, because furniture is in the way/);
   const overlap=await p.locator('.measure').evaluateAll(badges=>badges.flatMap(badge=>{
     const a=badge.getBoundingClientRect();
     return [...document.querySelectorAll('.labels text')].filter(label=>{
@@ -84,11 +84,11 @@ module.exports=async function editing({p,width,at,click,select,apply,saved,point
   await click('undo');await saved();assert.ok(await at('hinge').isEnabled());
 
   await click('Wall');const [x,y]=await point(-100,-100);
-  await p.mouse.move(x+35,y+1);assert.match(await at('hint').innerText(),/^Wall axis/);
-  await p.mouse.move(x+5,y+1);assert.match(await at('hint').innerText(),/^Endpoint · -100, -100 mm/);
-  await p.keyboard.down('Alt');assert.match(await at('hint').innerText(),/^Free placement/);
-  await p.keyboard.up('Alt');assert.match(await at('hint').innerText(),/^Endpoint/);
-  await p.mouse.move(...await point(3850,6000));assert.match(await at('hint').innerText(),/^Aligned/);
+  await p.mouse.move(x+35,y+1);assert.match(await at('hint').innerText(),/^Middle of a wall/);
+  await p.mouse.move(x+5,y+1);assert.match(await at('hint').innerText(),/^End of a wall · -100, -100 mm/);
+  await p.keyboard.down('Alt');assert.match(await at('hint').innerText(),/^Placed freely/);
+  await p.keyboard.up('Alt');assert.match(await at('hint').innerText(),/^End of a wall/);
+  await p.mouse.move(...await point(3850,6000));assert.match(await at('hint').innerText(),/^In line/);
   assert.equal(await p.locator('#guide [stroke-dasharray]').count(),1);
   await place(3850,6000);await p.mouse.move(...await point(5100,6000));
   const anchor=await point(5100,6000);await p.mouse.wheel(0,-100);await p.getByText('111%',{exact:true}).waitFor();
@@ -99,7 +99,7 @@ module.exports=async function editing({p,width,at,click,select,apply,saved,point
   assert.match(await at('error').innerText(),/connect/i);
   await p.keyboard.press('Escape');assert.equal(await p.locator('#guide *').count(),0);
   await click('fit');await click('Wall');await place(2000,4650);await place(2000,4650);
-  assert.match(await at('error').innerText(),/different endpoint/);
+  assert.match(await at('error').innerText(),/needs a length/);
   await place(2000,7700);assert.equal(await value('length'),'3050');
   await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());
   assert.equal(await at('element').evaluate(s=>s.selectedIndex),0);

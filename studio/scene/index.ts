@@ -15,7 +15,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { analyze } from "../../packages/plan/engine.ts";
-import type { Plan } from "../../packages/plan/model.ts";
+import type { Plan, Point } from "../../packages/plan/model.ts";
 import { walkable } from "../../packages/plan/walk.ts";
 import { type Step, screenStep } from "./aim.ts";
 import { BuildingModel, FULL, HEIGHTS_MM, type View } from "./building.ts";
@@ -54,6 +54,8 @@ export interface SceneHandle {
   walk(selected: string, app: WalkApp): "here" | "instead" | undefined;
   /** Stands in a room at once during a walk. Returns false when it has no place to stand. */
   goTo(room: string): boolean;
+  /** Stands at a point of the plan at once during a walk, or at the nearest free spot. Returns false for a point outside the home. */
+  standAt(p: Point): boolean;
   /** Ends a walk. The view of the whole home comes back as it was. */
   leave(): void;
 }
@@ -457,6 +459,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       return stand.instead ? "instead" : "here";
     },
     goTo: room => walk.on && walk.go(room),
+    standAt: p => walk.on && walk.drop(p),
     leave() {
       if (disposed || !walk.on) return;
       walk.stop();

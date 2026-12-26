@@ -1,5 +1,5 @@
 import { wallBands } from "./bands.ts";
-import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, onRun, overlapArea } from "./geometry.ts";
+import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, OpeningError, onRun, overlapArea } from "./geometry.ts";
 import type { Item, Opening, Plan, Point, Room, Wall } from "./model.ts";
 import {furnitureBounds,isFurnitureKind,resizeFurniture,rotateFurniture} from './furniture.ts';
 import { checkItemFinishes, checkRoomFinishes, type FinishUse, ITEM_USES, type ItemUse } from "./finishes.ts";
@@ -133,7 +133,7 @@ function move(plan: Plan, id: string, delta: number): readonly Wall[] {
       const b = a + other.sign * o.width;
       const checkSweep = (at:number, travel:number, radius:number) => {
         if (crossesOpening(a,b,at,at+travel,radius)) {
-          throw new Error(`Move crosses an opening on ${w.id}`);
+          throw new OpeningError(o.id, `Move crosses an opening on ${w.id}`);
         }
       };
       if (start === w.start) checkSweep(run.at,delta,wall.thickness/2);
@@ -387,7 +387,7 @@ function checkOpeningContinuity(opening:Opening, updatedOpening:Opening, oldCont
   if (!oldHost || !newHost) throw new Error(`Missing host for ${opening.id}`);
   const dx=newHost.start.x-oldHost.start.x, dy=newHost.start.y-oldHost.start.y;
   if (removedWallIds.has(opening.host) && (dx!==newHost.end.x-oldHost.end.x || dy!==newHost.end.y-oldHost.end.y)) {
-    throw new Error(`Opening ${opening.id} needs explicit remapping after a host shape or direction change.`);
+    throw new OpeningError(opening.id, `Opening ${opening.id} needs explicit remapping after a host shape or direction change.`);
   }
   // Room anchors stay in world coordinates. Openings travel with their host,
   // so a proven rigid translation preserves the adjacent faces without overlap.
@@ -397,7 +397,7 @@ function checkOpeningContinuity(opening:Opening, updatedOpening:Opening, oldCont
     // Missing floor on one side is a change in adjacency, even if neither
     // space has a name. A stationary opening can gain a new adjoining room.
     if ((dx!==0 || dy!==0) && Boolean(old.face)!==Boolean(next.face)) {
-      throw new Error(`Opening ${opening.id} needs explicit remapping after changing enclosed sides.`);
+      throw new OpeningError(opening.id, `Opening ${opening.id} needs explicit remapping after changing enclosed sides.`);
     }
     const room=old.face?.room;
     const changedRoom=room && !identity.released.has(room.id) && next.face?.room?.id!==room.id;
@@ -413,7 +413,7 @@ function checkOpeningContinuity(opening:Opening, updatedOpening:Opening, oldCont
     const opposite=replaced(old.low,next.high) || replaced(old.high,next.low);
     const expanded=floor==="contained" && dx===0 && dy===0;
     if (changedRoom || floor==="ambiguous" || (!translated && (crossed || (opposite && !expanded)))) {
-      throw new Error(`Opening ${opening.id} needs explicit remapping across a junction.`);
+      throw new OpeningError(opening.id, `Opening ${opening.id} needs explicit remapping across a junction.`);
     }
   }
 }

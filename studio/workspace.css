@@ -10,7 +10,9 @@ nav{overflow:auto;gap:4px}
 nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;padding:5px}
 #scene{position:absolute;inset:0}
 #scene canvas{display:block;width:100%;height:100%}
-#drawing:focus-visible{outline-offset:-3px}
+/* Chromium rings a focused drawing after a click or a tap too. */
+#drawing{outline:none}
+#drawing:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
 #scene canvas:is(:focus-visible,.keyed){outline:2px solid var(--blue);outline-offset:-3px}
 #drawing [data-id]{cursor:pointer}
 #drawing [data-id]:hover{stroke:#2056d9;stroke-width:22}
@@ -28,12 +30,37 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 #drawing .measure:hover rect{fill:#eaf1ff}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .pair label{margin:9px 0 2px}
+/* One mark slides between the three views, so that it is clear that they show the same home. */
+.modes{display:grid;grid-template-columns:repeat(3,84px);border:1px solid #d3d8df}
+.modes button{position:relative;gap:6px;padding:0;color:#434b55}
+.modes button:hover{background:none;color:#23282f}
+.modes .icon{width:17px;height:17px}
+.modes button[aria-pressed=true]{color:var(--blue);background:none;box-shadow:none;font-weight:600}
+.modes::before{content:'';grid-area:1/1;align-self:stretch;border-radius:6px;background:white;box-shadow:0 1px 3px #1e2b4333,0 0 0 1px #aeb8c6;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.modes #plan{grid-area:1/1}
+.modes:has(#model[aria-pressed=true])::before{transform:translateX(100%)}
+.modes:has(#walk[aria-pressed=true])::before{transform:translateX(200%)}
+@media(prefers-reduced-motion:reduce){.modes::before{transition:none}}
+.ways{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;font-size:14px;line-height:1.45}
+.ways li{display:flex;gap:10px}
+.ways .icon{flex:none;margin-top:1px;color:var(--blue)}
+.ways b{display:block;font-weight:650}
+.ways span{color:#434b55}.ways b{color:#23282f}
+.picture{display:block;aspect-ratio:3/2;background:#fbfbf9}
+.picture :is(img,svg){display:block;width:100%;height:100%;object-fit:cover}
+.picture svg{background-image:radial-gradient(#d0d4d2 .72px,transparent .9px);background-size:12px 12px;fill:none;stroke:#282d30;stroke-width:2.4}
+.picture .corner{fill:white;stroke:var(--blue);stroke-width:1.2}
+.home{display:flex;flex-direction:column;align-items:stretch;gap:0;height:auto;padding:0;overflow:hidden;border:1px solid #b9c0ca;border-radius:10px;background:white;text-align:left;font-weight:400;transition:border-color .14s ease-out,box-shadow .14s ease-out}
+.home:hover{background:white;border-color:var(--blue);box-shadow:0 6px 18px #18243a24}
+.home>span:last-child{padding:12px 14px 14px;font-size:13px;color:var(--muted)}
+.home b{display:block;margin-bottom:1px;font-size:16px;font-weight:650;color:#23282f}
 .starts legend{padding:0 0 4px;font-size:13px;font-weight:500}
-.starts label{display:flex;align-items:flex-start;gap:10px;margin:0 -8px;padding:7px 8px;border-radius:6px;font-size:14px;line-height:1.3;cursor:pointer}
+.starts label{display:flex;align-items:center;gap:10px;margin:0 -8px;padding:7px 8px;border-radius:6px;font-size:14px;line-height:1.3;cursor:pointer}
 .starts label:hover{background:#eff1f4}
 .starts label:has(:checked){background:var(--ice)}
 .starts input[type=radio]{flex:none;width:16px;height:16px;margin:1px 0 0;padding:0;cursor:inherit}
 .starts small{display:block;margin-top:2px;font-weight:400}
+.starts .picture{flex:none;width:66px;border-radius:5px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
 #fields .pair select{height:36px;padding:5px}
 #fields input:focus{outline:2px solid var(--blue);outline-offset:1px}
 #fields fieldset>label{margin:9px 0}
@@ -50,16 +77,40 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 #areas b{font-weight:550;white-space:nowrap}
 #warnings,#error,#problem{color:#963b22;font-size:13px;overflow-wrap:anywhere}
 #error:empty,#warnings:empty{display:none}
-#warnings:not(:empty),#error:not(:empty){line-height:1.5;margin:10px 0;background:#fff1e9;padding:10px;border-radius:5px}
+#error:not(:empty),#warnings .told{line-height:1.5;background:#fff1e9;padding:10px;border-radius:5px}
+#error:not(:empty),#warnings:not(:empty){margin:10px 0}
 #notices{overflow:auto;background:white;border-left:1px solid var(--line)}
 #notices>div{margin:12px;padding:10px;border-radius:5px;background:#fff1e9}
 #notices p{color:#963b22;line-height:1.5;margin-bottom:8px}
-#notices button{height:30px;font-size:13px;background:white;border:1px solid var(--line);margin:0 6px 6px 0}
+#notices button{height:auto;min-height:30px;padding:4px 10px;text-align:left;overflow-wrap:anywhere;font-size:13px;background:white;border:1px solid var(--line);margin:0 6px 6px 0}
 #kept button{display:flex;width:100%;height:auto;min-height:34px;padding:6px 10px;margin-bottom:6px;text-align:left;border:1px solid var(--line)}
 footer{justify-content:space-between;gap:14px}
 dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:360px;color:inherit}dialog::backdrop{background:#17233340}
 #confirm,#download{background:var(--blue);color:white}
-@media(max-width:1050px){.modes{position:static;transform:none}header{gap:3px;overflow:auto}header button{white-space:nowrap}#saved{max-width:95px}#project{max-width:130px}}
+#home{padding:0;width:34px;margin-right:2px}#home .mark{margin:0}
+#plan-options{width:34px;padding:0;margin-left:-8px;color:var(--muted)}#plan-options .icon{stroke-width:3}
+#plan-menu{position:fixed;inset:auto;margin:0;width:224px;padding:6px;border:1px solid var(--line);border-radius:9px;background:white;color:inherit;box-shadow:0 8px 24px #18243a26}
+#plan-menu button{display:flex;justify-content:start;width:100%}
+#plan-menu [hidden]{display:none}
+#plan-menu #remove:enabled{color:#963b22}
+#plan-menu p{padding:0 10px 6px;font-size:12px}
+#plan-menu hr{width:auto;margin:6px 10px}
+#fields #walk-here{display:flex;width:100%;height:36px;margin:2px 0 10px;border:1px solid var(--blue);background:white;color:var(--blue);font-weight:600}
+#fields #walk-here:hover{background:var(--ice)}
+#walk-here .icon{width:17px;height:17px}
+@media(max-width:1050px){.modes{position:static;transform:none;grid-template-columns:repeat(3,64px);margin-left:6px}.modes .icon{display:none}header{gap:3px;overflow:auto}header button{white-space:nowrap}#plan-options{margin:0}#saved{max-width:95px}#project{max-width:180px;text-overflow:ellipsis}}
+
+/* The first screen. It fills the window, because there is nothing else to do yet. */
+#welcome{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:auto;background:#f8f8f6}
+.welcome{width:min(1040px,100%);min-height:100%;margin:0 auto;padding:22px 32px 28px;display:flex;flex-direction:column}
+.welcome .top{display:flex;align-items:center;gap:6px;font-size:15px}
+.welcome .top strong{font-weight:650;margin-right:auto}
+#skip{border:1px solid #7f8791;background:white;padding:0 16px}#skip:hover{background:#eff1f4}
+#welcome h1{display:block;outline:none;margin:auto 0 10px;padding-top:32px;font-size:40px;line-height:1.12;font-weight:650;letter-spacing:-.025em;text-wrap:balance}
+#welcome .lead{margin:0;max-width:60ch;font-size:17px;line-height:1.5;color:#434b55;text-wrap:pretty}
+#welcome h2{margin:34px 0 12px;font-size:15px}
+#homes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+#kept-here{margin:28px 0 auto;padding-bottom:8px}
 
 /* Furniture panel. It takes the place of Properties, and the selected element stays docked below the list. */
 label[hidden],aside.furnishing>.heading,aside.furnishing>.block:not(#selection),#furniture-panel[hidden],#furniture-panel [hidden]{display:none}
@@ -144,22 +195,69 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 #walk-note:empty{display:none}
 @media(min-width:741px){#walk-note{display:none}}
 @media(max-width:740px){
-  body.walking{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+  body.walking{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);overflow:hidden}
   #walk-bar{top:8px;max-width:calc(100% - 16px);padding:5px;grid-template-columns:minmax(0,1fr) auto}
   .walk-label{position:absolute;clip-path:inset(50%)}
 }
 @media(max-width:740px),(max-height:500px){#walk-bar.known .walk-keys{display:none}}
 @media(pointer:coarse){
+  header :is(select,button),header .modes button{height:44px;min-width:44px}
   .by-mouse{display:none}.by-touch{display:inline}
-  #walk-bar :is(select,button),#zoom:has(#walk:not([hidden])) button{height:44px;min-width:44px}
+  #walk-bar :is(select,button),#zoom button,#plan-menu button,#fields #walk-here{height:44px;min-width:44px}
+  #notices button{min-height:44px;min-width:44px}
   /* An iPhone zooms the page for a list in smaller type. */
   #walk-room{font-size:16px}
 }
 
+/* The small plan of a walk. It lies in the lower left corner, and in a narrow or low window at the upper left, where a thumb does not need the room. */
+#walk-map{--wide:284px;--high:190px;position:absolute;left:12px;bottom:12px;width:calc(clamp(190px,var(--high)*var(--shape,1),var(--wide)) + 16px);padding:0 7px 7px;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 5px #18243a1a;user-select:none}
+#walk-map .head{display:flex;align-items:center;gap:8px;height:30px;padding-left:2px;font-size:12px}
+#walk-map .place{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#walk-map .how{flex:none;font-size:12px}
+#walk-map .touch{display:none}
+#walk-map .toggle{flex:none;width:24px;height:24px;padding:0;color:var(--muted)}
+#walk-map .toggle .icon{width:16px;height:16px}
+#walk-map.closed{width:auto;padding:0}
+#walk-map.closed :is(.place,.how,.map){display:none}
+#walk-map.closed .head{height:auto;padding:0}
+#walk-map.closed .toggle{width:40px;height:40px;color:inherit;border-radius:9px}
+#walk-map.closed .icon{width:20px;height:20px}
+#walk-map .map{position:relative;width:min(100%,var(--high)*var(--shape,1));aspect-ratio:var(--shape,1);margin:auto;touch-action:manipulation}
+#walk-map :is(.map>*,.marker){position:absolute;inset:0;width:100%;height:100%}
+/* The cone ends at the outer walls. The dot may reach a little beyond them. */
+#walk-map .sight{overflow:hidden;pointer-events:none}
+#walk-map .map>:first-child>*{cursor:pointer}
+#walk-map .marker{overflow:visible;transform-origin:0 0;will-change:transform;pointer-events:none}
+#walk-map .marker path{transform:scale(var(--cone,1));fill:var(--blue);fill-opacity:.26}
+#walk-map .marker circle{transform:scale(var(--dot,1));fill:var(--blue);stroke:white;stroke-width:2}
+#walk-map .floors{fill:#f4efe6}
+#walk-map .floors .here{fill:#d2e2ff}
+#walk-map .walls{fill:#282d30}
+#walk-map .windows{fill:white;stroke:#8b949c;stroke-width:.6;vector-effect:non-scaling-stroke}
+#walk-map .leaves{fill:none;stroke:#6b757e;stroke-width:1;vector-effect:non-scaling-stroke}
+@media(max-width:740px),(max-height:500px){
+  #walk-map{--wide:114px;--high:104px;--dot:.75;--cone:.6;top:calc(var(--bar,0px) + 16px);left:8px;bottom:auto;width:130px}
+  #walk-map .how{display:none}
+  #walk-map .head{gap:0}
+}
+/* In a low window there is only room beside the bar, which makes room for it. */
+@media(max-height:500px) and (min-width:560px){
+  #walk-map{top:12px;left:12px}
+  #walk-bar{max-width:calc(100% - 308px)}
+}
+@media(pointer:coarse){
+  #walk-map{--high:178px}
+  #walk-map .mouse{display:none}#walk-map .touch{display:inline}
+  #walk-map .head{height:44px}
+  #walk-map .toggle,#walk-map.closed .toggle{width:44px;height:44px}
+  #walk-map:not(.closed) .toggle{margin-right:-7px}
+}
+/* Between two walks the card keeps its layout, because working that out again would hold up the next start. */
+#walk-map.waiting,body:not(.walking) #walk-map{visibility:hidden}
+
 /* The header of a narrow window has two rows: the alternatives, then the view and the history. */
 @media(max-width:740px){
   header{height:auto;min-height:90px;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px;overflow:visible}
-  header .mark{display:none}
   header .actions{display:contents}
   /* As wide as the row without the two buttons, so the switch always starts the second row. */
   #project{flex:1 1 calc(100% - 220px);max-width:none;justify-content:start;text-overflow:ellipsis}
@@ -167,10 +265,40 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
   #saved{flex:1 1 0;min-width:min-content;max-width:none;font-size:12px;line-height:1.2;text-align:right}
   header :is(#undo,#redo,#files){padding:0 5px;gap:4px}
   header .arrow{display:none}
-  .modes button{padding:0 10px}
+  .modes{grid-template-columns:repeat(3,auto)}
+  .modes .icon{display:none}
+  .modes button{padding:0 9px}
+  /* The columns are as wide as their words here, so the mark stays with the word instead of sliding. */
+  .modes::before{display:none}
+  .modes button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #1e2b4333,0 0 0 1px #aeb8c6}
+  #home{display:none}#plan-options{margin:0}
 }
 @media(max-width:740px) and (pointer:coarse){
-  header :is(select,button),header .modes button{height:44px;min-width:44px}
   .modes{padding:0 3px}
   #project{font-size:16px}
 }
+
+@media(max-width:740px){
+  .welcome{padding:14px 16px 24px}
+  #welcome h1{padding-top:22px;font-size:30px}
+  #welcome .lead{font-size:16px}
+  #welcome h2{margin-top:24px}
+  #homes,.ways{grid-template-columns:1fr;gap:12px}
+  .home{flex-direction:row;align-items:center;justify-content:start}
+  #homes .picture{flex:none;width:124px}
+}
+@media(pointer:coarse){#skip{height:44px}}
+/* The selected object speaks up. The others wait in quiet lines, and a click selects them. */
+#warnings .told{color:inherit;font-size:13px}
+#warnings .told:not(:last-child){margin-bottom:4px}
+#warnings summary{padding:5px 0;color:var(--muted);cursor:pointer}
+#warnings .other{display:block;width:100%;height:auto;min-height:30px;padding:5px 0;color:#4b545e;font-weight:400;line-height:1.35;text-align:left;text-decoration:underline #a4acb6;text-underline-offset:3px}
+#warnings .other:hover{color:var(--blue);background:none;text-decoration-color:currentColor}
+/* What is open, beside the buttons that answer it. On a wide screen the status line says it until someone goes on without an answer. */
+#change{display:none;margin-top:10px;color:#23282f;line-height:1.45;overflow-wrap:anywhere}
+#change.asked{display:block;padding:9px 10px;border:1px solid var(--blue);border-radius:5px;background:var(--ice)}
+@media(max-width:740px){#change:not(:empty){display:block}.walking #said{display:none}}
+@media(pointer:coarse){#warnings .other{min-height:44px}#warnings summary{padding:12px 0}}
+.in-the-way{fill:none;stroke:#a22e18;stroke-width:44;stroke-linejoin:round}
+.in-the-way .pill{fill:#fff;stroke:#a22e18;stroke-width:28}
+#drawing .in-the-way text{fill:#a22e18;stroke:none;font-size:190px}

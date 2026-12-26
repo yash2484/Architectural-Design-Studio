@@ -1,4 +1,4 @@
-import { axis } from "./geometry.ts";
+import { axis, OpeningError } from "./geometry.ts";
 import type { Box, Opening, Plan, Wall } from "./model.ts";
 
 type Run = ReturnType<typeof axis> & { readonly wall: Wall; readonly index: number };
@@ -106,7 +106,7 @@ function band(
     const radius = cross.wall.thickness / 2;
     for (const s of spans) {
       if (s.lo < cross.at + radius && s.hi > cross.at - radius) {
-        throw new Error(`A junction intersects an opening on ${wall.id}`);
+        throw new OpeningError(s.id, `A junction intersects an opening on ${wall.id}`);
       }
     }
     // Horizontal bands own X joins. At a T the through run owns the square.
@@ -126,7 +126,7 @@ function band(
   let previous = Math.max(lo,run.min);
   for (const span of spans) {
     if (span.lo < previous || span.hi > Math.min(hi,run.max)) {
-      throw new Error(`Invalid or overlapping opening ${span.id}`);
+      throw new OpeningError(span.id, `Invalid or overlapping opening ${span.id}`);
     }
     cuts.set(span.id,box(run,span.lo,span.hi));
     previous = span.hi;

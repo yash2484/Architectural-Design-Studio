@@ -10,4 +10,4 @@
 - **Overlap** needs both footprints and heights to meet. A wall cabinet above a counter does not overlap it.
 - **Finish** is the look someone chose for a floor, the walls of a room, or the fabric, wood or worktop of an object. The plan stores its name. Without one, a floor follows the room name and everything else keeps the look of its kind.
 - **Lowered wall** is an outside wall drawn at 500 mm while the viewer orbits in front of it. The plan does not change.
-- **Walk** is the 3D view at eye level, for someone 450 mm wide with eyes at 1.6 m. A **free spot** is a place where that person fits between walls, windows, open door leaves and furniture. A walk only moves the camera, never the plan.
+- **Walk** is the third view beside Plan and 3D: the home at eye level, for someone 450 mm wide with eyes at 1.6 m. A **free spot** is a place where that person fits between walls, windows, open door leaves and furniture. A walk only moves the camera, never the plan.

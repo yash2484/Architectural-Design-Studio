@@ -25,7 +25,7 @@ function judge(plan: Plan) {
   const { lines, warnings } = draw(plan, view, view, "");
   assert.equal(lines.join("").split("colliding").length - 1, flagged.length, "the plan and the rules agree");
   for (const each of plan.items) assert.equal(furnitureCollides(plan, each, obstacles), flagged.includes(each.id));
-  return { flagged, warnings };
+  return { flagged, warnings: warnings.map(({ text }) => text).join("; ") };
 }
 
 describe("fit rules", () => {
@@ -44,7 +44,7 @@ describe("fit rules", () => {
     }
     const inWall = judge({ ...empty, walls: [wall], items: [item("table", "dining-table", [100, 0, 1400, 800]), item("seat", "dining-chair", [-200, 100, 450, 500])] });
     assert.deepEqual(inWall.flagged, ["seat"], "the table it tucks under does not excuse the wall");
-    assert.match(inWall.warnings, /^Dining chair overlaps a wall\.$/);
+    assert.match(inWall.warnings, /^Dining chair overlaps a wall$/);
     // One chair can be fine under the table and still be in the way of its neighbour.
     const pair = judge({ ...empty, items: [item("table", "dining-table", [0, 0, 1400, 800]), item("a", "dining-chair", [100, 500, 420, 500]), item("b", "dining-chair", [400, 500, 420, 500])] });
     assert.deepEqual(pair.flagged, ["a", "b"]);
@@ -65,7 +65,7 @@ describe("fit rules", () => {
     const warn = (kind: FurnitureKind) => judge({ ...empty, walls: [wall], openings: [door], items: [item("x", kind, [200, -200, 420, 500])] }).warnings;
     assert.equal(warn("rug"), "");
     assert.equal(warn("round-rug"), "");
-    assert.match(warn("dining-chair"), /swing meets furniture/);
+    assert.match(warn("dining-chair"), /Door 1 cannot open fully, because furniture is in the way/);
   });
 
   test("a wall cabinet hangs over low furniture and warns against tall furniture, walls and windows", () => {
@@ -78,23 +78,23 @@ describe("fit rules", () => {
     assert.deepEqual(judge({ ...empty, items: [{ id: "a", footprint: [0, 0, 500, 500] }, item("cabinet", "wall-cabinet", [0, 0, 800, 350])] }).flagged, ["a", "cabinet"]);
     const onWall = (footprint: Box) => judge({ ...empty, walls: [wall], openings: [{ id: "window", host: "wall", kind: "window", offset: 2600, width: 900 }], items: [item("cabinet", "wall-cabinet", footprint)] });
     assert.deepEqual(onWall([50, 1000, 350, 800]).flagged, [], "against the wall");
-    assert.match(onWall([0, 1000, 350, 800]).warnings, /^Wall cabinet overlaps a wall\.$/);
-    assert.match(onWall([0, -300, 350, 500]).warnings, /^Wall cabinet overlaps a wall\.$/, "in the window");
+    assert.match(onWall([0, 1000, 350, 800]).warnings, /^Wall cabinet overlaps a wall$/);
+    assert.match(onWall([0, -300, 350, 500]).warnings, /^Wall cabinet overlaps a wall$/, "in the window");
   });
 
   test("a wall cabinet hangs lower than a door, so it stops one", () => {
     const door = { id: "door", host: "wall", kind: "door", offset: 2600, width: 900 } as const;
     const { warnings } = judge({ ...empty, walls: [wall], openings: [door], items: [item("cabinet", "wall-cabinet", [200, -200, 800, 350])] });
-    assert.match(warnings, /swing meets furniture/);
+    assert.match(warnings, /Door 1 cannot open fully, because furniture is in the way/);
     for (const kind of FURNITURE_KINDS) assert.equal(blocksDoors(item("x", kind, [0, 0, 1, 1])), !kind.endsWith("rug"), kind);
     assert.equal(DOOR_HEAD_MM, HEIGHTS_MM.doorHead);
   });
 
   test("a warning names things as the list does, tells each pair once and starts with the selection", () => {
     const plan: Plan = { ...empty, items: [item("a", "bed", [0, 0, 1600, 2000]), item("b", "nightstand", [1500, 0, 450, 400]), item("c", "bed", [5000, 0, 1600, 2000]), item("d", "bed", [100, 0, 1600, 2000])] };
-    const view = analyze(plan), warnings = (selected: string) => draw(plan, view, view, selected).warnings;
-    assert.equal(warnings("d"), "Bed 3 overlaps Bed 1 and Nightstand. Bed 1 overlaps Nightstand.");
-    assert.equal(warnings(""), "Bed 1 overlaps Nightstand and Bed 3. Nightstand overlaps Bed 3.");
+    const view = analyze(plan), warnings = (selected: string) => draw(plan, view, view, selected).warnings.map(({ id, text }) => [id, text]);
+    assert.deepEqual(warnings("d"), [["d", "Bed 3 overlaps Bed 1 and Nightstand"], ["a", "Bed 1 overlaps Nightstand"]]);
+    assert.deepEqual(warnings(""), [["a", "Bed 1 overlaps Nightstand and Bed 3"], ["b", "Nightstand overlaps Bed 3"]]);
     assert.ok(caption(plan, "d").startsWith("Bed 3 ·"));
   });
 
@@ -162,7 +162,7 @@ describe("every catalog entry", () => {
       plan = applyEdit(plan, { type: "resizeItem", id, width: w, height: h }, plan.revision);
       plan = applyEdit(plan, { type: "rotateItem", id }, plan.revision);
       const view = analyze(plan), { lines: parts, warnings } = draw(plan, view, view, id), lines = parts.join("");
-      assert.equal(warnings, "");
+      assert.deepEqual(warnings, []);
       assert.ok(lines.includes(`data-furniture="${id}"`) && !/NaN|undefined|Infinity/.test(lines), `${w}x${h}`);
     }
     assert.deepEqual(plan.items[0]?.kind, kind);

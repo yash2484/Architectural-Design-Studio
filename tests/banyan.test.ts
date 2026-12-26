@@ -8,7 +8,7 @@ import { analyze, applyEdit } from "../packages/plan/engine.ts";
 import { blocksDoors, furnitureCollisionIds, furnitureHeights, furnitureObstacleBoxes, liesFlat } from "../packages/plan/furniture.ts";
 import type { Box, Item, Opening } from "../packages/plan/model.ts";
 import { draw } from "../studio/plan/drawing.ts";
-import { explain } from "../studio/plan/inspector.ts";
+import { explain } from "../studio/plan/messages.ts";
 
 const view = analyze(plan);
 const solids = [...view.solids.values()].flat();
@@ -65,7 +65,7 @@ test("nothing overlaps, stands in a wall or blocks a door or passage", () => {
   assert.ok(plan.items.length >= 70);
   assert.equal(new Set(plan.items.map((item) => item.id)).size, plan.items.length);
   assert.deepEqual([...furnitureCollisionIds(plan, furnitureObstacleBoxes(plan, solids, view.cuts))], []);
-  assert.equal(draw(plan, view, view, "").warnings, "");
+  assert.deepEqual(draw(plan, view, view, "").warnings, []);
   const obstacles = [...solids, ...plan.openings.filter((each) => each.kind === "window").map(cutOf)];
   const standing = plan.items.filter((item) => !liesFlat(item));
   for (const item of standing) for (const box of obstacles) assert.ok(!meet(cover(item), box), `${item.kind} ${item.id} is in a wall`);
