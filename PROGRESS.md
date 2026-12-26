@@ -1,5 +1,21 @@
 # Project progress
 
+## 2026-12-26 — Easier to use, first pull request
+
+**Built on `feat/ux-pass`.** The four things Yash chose from the UX review. The integrator built the header, the plan menu and the first screen. One delegate built the small plan and one the messages, each in a worktree of its own.
+
+**The walk.** Plan, 3D and Walk are three views in the header, and a selected room has "Walk from this room". A walk that begins in Plan leads back to Plan. If a change is still open, the app offers to keep it or drop it before the walk. A small plan in the corner shows where the visitor stands and looks, and a click takes them there.
+
+**The plan's name.** The menu beside it renames, copies and deletes a plan. A deleted plan can be brought back from a notice until the page is reloaded.
+
+**First screen.** New visitors see what the studio does and choose Willow House, Banyan Apartment or a blank plan. Skip, Escape and any choice are remembered in the browser. Whoever has saved plans never sees it unasked. The house in the corner and "Start screen" in the menu show it again. The app no longer opens on a selected wall.
+
+**Messages.** They name the object, what changes and what to do next. The door that blocks a wall is marked in the drawing. Overlaps are one line per object, and furniture that loses its wall is named.
+
+**Checked on the combined code.** Lint and types are clean, 453 unit tests and 6 speed tests pass, and all 13 browser journeys pass, two of them new. Walking stays at 16.9 ms per frame at the 95th percentile in Banyan, as before the small plan. The pictures were looked at from 390 × 844 to 1440 × 900.
+
+**Not checked:** real phones, Safari, Firefox and screen readers, and nobody outside the project has tried it. The remaining points of the phase are marked in [design/UX-REVIEW.md](design/UX-REVIEW.md).
+
 ## 2026-12-26 — UX review of the whole app
 
 PR #11 with the walk, the README and the MIT license is merged (`41e38d8`), after a passed independent review, green checks on `a826752` and Yash's yes.

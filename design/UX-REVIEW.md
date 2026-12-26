@@ -25,6 +25,8 @@ P1 stops or misleads an ordinary person, P2 slows them down, P3 is small. The ma
 
 ### 1. The walk and the plan's name
 
+**Built on `feat/ux-pass`:** all five, with a small plan in the corner of the walk that also takes the visitor to any place. "Saved locally" and "Not saved" stand in the header, because "Saved in this browser" is too long for a phone.
+
 | | Finding | Change |
 | --- | --- | --- |
 | P1 ✓ | Walk is hard to find and missing in Plan | Third view in the header, and B |
@@ -35,6 +37,8 @@ P1 stops or misleads an ordinary person, P2 slows them down, P3 is small. The ma
 
 ### 2. The first minutes
 
+**Built:** the app starts with nothing selected, a first screen offers both homes and a blank plan, and New plan shows pictures. **Still open:** the first room of a blank plan, walls that continue, and help in the app.
+
 | | Finding | Change |
 | --- | --- | --- |
 | P1 ✓ | The app opens on a selected wall with its measurements | Nothing selected, and a short card: example home, start your own, walk through |
@@ -44,6 +48,8 @@ P1 stops or misleads an ordinary person, P2 slows them down, P3 is small. The ma
 | P2 ✓ | New plan lists the homes as text and starts with the blank one | Cards with a picture of each home |
 
 ### 3. Clear answers while editing
+
+**Built:** clear words for a preview, an open change, deleting, a blocked wall, overlaps, a counter that loses its wall, the tools in 3D, turned furniture and drafting terms, and the icon. **Still open:** the grouped list, placing without a pointer, the footprint before placing, an offer to move a counter along, the tint of a selected floor, darker edges of fields, and the snap and line boxes.
 
 | | Finding | Change |
 | --- | --- | --- |
@@ -64,6 +70,8 @@ P1 stops or misleads an ordinary person, P2 slows them down, P3 is small. The ma
 | P3 | The page asks for an icon that does not exist (404) | Add the icon |
 
 ### 4. Phones and tablets
+
+**Built:** 44 px for the header, the zoom box and the plan menu on touch screens. **Still open:** everything else, and a joystick for the walk, which Yash asked for.
 
 | | Finding | Change |
 | --- | --- | --- |
