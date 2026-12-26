@@ -142,3 +142,22 @@ test("a tap walks, and two fingers that go up without moving do not, also when o
   walk.finger("up", 5, 450);
   assert.ok(!walk.idle, "the next tap walks again");
 });
+
+test("a thumb that rests beside the picture does not stop another finger from looking and walking", () => {
+  // The picture hears nothing of the thumb, only that the next finger is not the first one on the screen.
+  const walk = enter(), way = () => Math.atan2(walk.view.y, walk.view.x), ahead = way();
+  walk.finger("down", 2, 100, false);
+  walk.finger("move", 2, 200, false);
+  walk.finger("up", 2, 200, false);
+  const looked = way();
+  assert.ok(looked < ahead - 0.1, "the picture follows the finger");
+  walk.finger("down", 3, 450, false);
+  walk.finger("down", 4, 600, false);
+  walk.finger("move", 3, 550, false);
+  walk.finger("up", 3, 550, false);
+  walk.finger("up", 4, 600, false);
+  assert.equal(way(), looked, "two fingers on the picture still do nothing");
+  walk.finger("down", 5, 450, false);
+  walk.finger("up", 5, 450, false);
+  assert.ok(!walk.idle, "a tap walks");
+});

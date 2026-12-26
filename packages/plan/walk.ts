@@ -77,6 +77,8 @@ const VIEW = {
   inside: 1450,
   /** Places this near each other show the same. */
   apart: 400,
+  /** A look must not run along a wall or an open door this near for longer than `along`, for that takes half of the picture. Passing a corner is fine. */
+  beside: 130, along: 250,
   /** How far down to look at most and at least. */
   down: [0.1, 0.42],
 } as const;
@@ -84,6 +86,8 @@ const VIEW = {
 type Bounds = readonly [left: number, top: number, right: number, bottom: number];
 const grown = ([x, y, w, h]: Box, by: number): Bounds => [x - by, y - by, x + w + by, y + h + by];
 const middle = ([x, y, w, h]: Box): Point => ({ x: x + w / 2, y: y + h / 2 });
+/** The points just beside the four sides of a box. For an opening, two of them lie in its wall. */
+const sidesOf = ([x, y, w, h]: Box): Point[] => [{ x: x + w / 2, y: y - 10 }, { x: x + w / 2, y: y + h + 10 }, { x: x - 10, y: y + h / 2 }, { x: x + w + 10, y: y + h / 2 }];
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** The point a part of the way from `a` to `b`. */
 const mix = (a: Point, b: Point, part: number): Point => ({ x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part });
@@ -100,8 +104,22 @@ function crossing(p: Point, d: Point, [left, top, right, bottom]: Bounds) {
     if (Math.min(a, b) > enter) { enter = Math.min(a, b); side = k; }
     leave = Math.min(leave, Math.max(a, b));
   }
-  return enter < leave && leave > 0 ? { enter, side } : undefined;
+  return enter < leave && leave > 0 ? { enter, leave, side } : undefined;
 }
+
+/** What ends a look: the box itself, with no gap to slip through between two parts of a wall, and the space beside it. */
+const screen = (box: Box) => ({ of: box, box: grown(box, 1), beside: grown(box, VIEW.beside) });
+/** How far one can look in a direction of length 1. A look that goes `out` of the home shows nothing of the room. */
+const depth = (at: Point, way: Point, screens: readonly ReturnType<typeof screen>[], out: ReadonlySet<Box>) => {
+  let least: number = LEVEL.far, leaves = false;
+  for (const { of, box, beside } of screens) {
+    const met = crossing(at, way, box), near = met ?? crossing(at, way, beside);
+    if (!near) continue;
+    const from = Math.max(0, near.enter);
+    if (from < least && (met || near.leave - from > VIEW.along)) { least = from; leaves = out.has(of); }
+  }
+  return leaves ? 0 : least;
+};
 
 export function walkable(plan: Plan, view: View): Walkable {
   const walls = [...view.solids.values()].flat(), leaves: Box[] = [], hosts = new Map(plan.walls.map(wall => [wall.id, axis(wall).horizontal]));
@@ -296,6 +314,8 @@ export function walkable(plan: Plan, view: View): Walkable {
   }).filter((p, i, all) => i === 0 || i === all.length - 1 || (apart(p, all[i - 1] as Point) > 1 && apart(p, all.at(-1) as Point) > 1));
 
   const faces = view.faces, faceAt = (p: Point) => faces.findIndex(({ outline }) => contains(outline, p));
+  /** The doors and passages of the home to the outside. */
+  const out = new Set(plan.openings.flatMap(({ id, kind }) => { const cut = view.cuts.get(id); return kind !== "window" && cut && sidesOf(cut).filter(p => faceAt(p) >= 0).length < 2 ? [cut] : []; }));
   const within = (face: number) => (p: Point) => contains((faces[face] as View["faces"][number]).outline, p);
 
   const route = (from: Point, to: Point): Route | undefined => {
@@ -312,8 +332,8 @@ export function walkable(plan: Plan, view: View): Walkable {
 
   /** Looks from a point to where its room is widest. */
   const ahead = (at: Point): Point => {
-    const { turns, far, towards } = LEVEL, ways = Array.from({ length: turns }, (_, i) => ({ x: Math.cos(i / turns * 2 * Math.PI), y: Math.sin(i / turns * 2 * Math.PI) }));
-    const depths = ways.map(way => tall.reduce((least, box) => { const met = crossing(at, way, grown(box, 0)); return met ? Math.min(least, Math.max(0, met.enter)) : least; }, far));
+    const { turns, towards } = LEVEL, screens = tall.map(screen), ways = Array.from({ length: turns }, (_, i) => ({ x: Math.cos(i / turns * 2 * Math.PI), y: Math.sin(i / turns * 2 * Math.PI) }));
+    const depths = ways.map(way => depth(at, way, screens, out));
     const open = (i: number) => [-2, -1, 0, 1, 2].reduce((sum, k) => sum + (depths[(i + k + turns) % turns] as number) * (3 - Math.abs(k)), 0);
     const best = ways.reduce((most, _, i) => open(i) > open(most) + TINY ? i : most, 0), way = ways[best] as Point;
     return { x: at.x + way.x * towards, y: at.y + way.y * towards };
@@ -351,7 +371,7 @@ export function walkable(plan: Plan, view: View): Walkable {
   /** The place and the direction that show the most of a room: its furniture and windows, some distance, and nothing right in front. With a door it is a place just inside, and the look goes into the home. */
   const sight = (face: number, door?: Point): Stand | undefined => {
     if (!door && views.has(face)) return views.get(face);
-    const found = place(face), inside = within(face), { turns, far, towards } = LEVEL;
+    const found = place(face), inside = within(face), { turns, towards } = LEVEL;
     const things = [
       ...plan.items.map(item => ({ box: furnitureBounds(item), heights: furnitureHeights(item), flat: liesFlat(item), share: liesFlat(item) ? 0.3 : 1 })),
       ...plan.openings.flatMap(({ kind, id }) => { const box = view.cuts.get(id); return kind === "window" && box ? [{ box, heights: [900, 2100] as const, flat: false, share: 1 }] : []; }),
@@ -362,8 +382,7 @@ export function walkable(plan: Plan, view: View): Walkable {
     // Only what stands around this room can hide a part of it.
     const outline = (faces[face] as View["faces"][number]).outline, xsOf = outline.map(p => p.x), ysOf = outline.map(p => p.y);
     const reach: Bounds = [Math.min(...xsOf) - 50, Math.min(...ysOf) - 50, Math.max(...xsOf) + 50, Math.max(...ysOf) + 50];
-    // A look along the face of a wall must not slip between two parts of it.
-    const nearby = (boxes: readonly Box[]) => boxes.map(box => grown(box, 1)).filter(b => b[0] < reach[2] && b[2] > reach[0] && b[1] < reach[3] && b[3] > reach[1]);
+    const nearby = (boxes: readonly Box[]) => boxes.map(screen).filter(({ box: b }) => b[0] < reach[2] && b[2] > reach[0] && b[1] < reach[3] && b[3] > reach[1]);
     const around = nearby(walls), screens = nearby(tall);
     let most = -Infinity, best = found && { at: found.at, towards: ahead(found.at), height: GAZE };
     if (door) best = undefined;
@@ -373,15 +392,14 @@ export function walkable(plan: Plan, view: View): Walkable {
         const d = { x: centre.x - at.x, y: centre.y - at.y }, off = Math.hypot(d.x, d.y);
         const near = Math.hypot(Math.max(box[0] - at.x, 0, at.x - box[0] - box[2]), Math.max(box[1] - at.y, 0, at.y - box[1] - box[3]));
         // A window is a part of its own wall, at the very end of the line to it.
-        const hidden = around.some(box => { const met = crossing(at, d, box); return met && met.enter < 0.9; });
+        const hidden = around.some(({ box }) => { const met = crossing(at, d, box); return met && met.enter < 0.9; });
         const shown = hidden ? 0 : worth * Math.max(0, Math.min(1, (off - VIEW.close) / (VIEW.clear - VIEW.close)));
         return { way: Math.atan2(d.y, d.x), down: Math.atan2(BODY_MM.eye - height, Math.max(off, 1)), worth: shown, rises: flat ? 0 : shown, looms: !flat && top > VIEW.tall && near < VIEW.looms ? (1 - near / VIEW.looms) * 2.5 : 0 };
       });
       for (let i = 0; i < turns; i++) {
         const angle = i / turns * 2 * Math.PI, way = { x: Math.cos(angle), y: Math.sin(angle) };
         if (door && way.x * (at.x - door.x) + way.y * (at.y - door.y) < 0.5 * apart(at, door)) continue;
-        const depth = screens.reduce((least, box) => { const met = crossing(at, way, box); return met ? Math.min(least, Math.max(0, met.enter)) : least; }, far);
-        let score = Math.min(depth, 5000) / 2500, sum = 0, down = 0;
+        let score = Math.min(depth(at, way, screens, out), 5000) / 2500, sum = 0, down = 0;
         for (const each of seen) {
           const turn = Math.abs(Math.atan2(Math.sin(each.way - angle), Math.cos(each.way - angle))), share = Math.max(0, 1 - (turn / VIEW.half) ** 2);
           score += share * (each.worth - each.looms);
@@ -407,7 +425,7 @@ export function walkable(plan: Plan, view: View): Walkable {
   const facing = (box: Box, height: number | undefined): Stand | undefined => {
     const centre = middle(box), face = faceAt(centre), area = face < 0 ? 0 : place(face)?.area ?? 0, [x, y, w, h] = box;
     // An opening lies in a wall and belongs to the rooms on both sides of it, not to one beyond the end of that wall.
-    const sides = [{ x: centre.x, y: y - 10 }, { x: centre.x, y: y + h + 10 }, { x: x - 10, y: centre.y }, { x: x + w + 10, y: centre.y }].map(faceAt).filter(i => i >= 0);
+    const sides = sidesOf(box).map(faceAt).filter(i => i >= 0);
     const suits = face >= 0 ? within(face) : (p: Point) => sides.length ? sides.includes(faceAt(p)) : faceAt(p) >= 0;
     const good = (p: Point) => (area ? areaAt(p) === area : areaAt(p) > 0) && suits(p);
     const stand = (at: Point): Stand => apart(at, centre) < REACH ? { at, towards: ahead(at) } : { at, towards: centre, ...(height === undefined ? {} : { height }) };
@@ -434,7 +452,7 @@ export function walkable(plan: Plan, view: View): Walkable {
       const into = up < 0 ? -1 : 1, face = Math.max(low, up), seen = sight(face, centre);
       if (seen) return { ...seen, ...instead };
       const at = nearest(off(into * (thick + 700)), place(face)?.area, within(face));
-      if (at) return { at, towards: along ? { x: at.x, y: at.y + into * LEVEL.towards } : { x: at.x + into * LEVEL.towards, y: at.y }, height: GAZE, ...instead };
+      if (at) return { at, towards: ahead(at), height: GAZE, ...instead };
     }
     for (const { i } of faces.map(({ areaMm2 }, i) => ({ areaMm2, i })).sort((a, b) => b.areaMm2 - a.areaMm2)) {
       const seen = sight(i);

@@ -2,7 +2,7 @@
 
 ## 2026-12-26 — Walk at eye level, new README and license
 
-**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. Two independent reviews failed it, their findings are fixed, and a third one checks that. Waiting for GitHub, that review and Yash.
+**Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. Three independent reviews failed it, their findings are fixed, and a fourth one checks that. Waiting for GitHub, that review and Yash.
 
 **Walking.** **Walk** in the 3D view starts it, with keys, mouse or touch. The picture fills the window, and a list goes to any room at once. Walls, windows, open doors and furniture stop the walker. The plan never changes. The header no longer overlaps on phones.
 
@@ -18,7 +18,13 @@ Two smaller findings are fixed as well. A pinch with two fingers turned the view
 
 Three smaller findings are fixed with tests too. With a door or window selected, a walk could start in a third room beyond the end of its wall, as with the guest toilet's door in Banyan. A finger that came back during a pinch turned the view. No unit test noticed a pinch that counted as a tap.
 
-**Local PASS.** Lint, types, build, 428 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
+**Third independent review, of `1ed81c6`: FAIL.** In 251 of 10,974 homes with a hall and two rooms, the walk started with a blank wall 40 cm ahead. The open door of a room took every good spot near the front door, and the start then looked straight away from the front wall, whatever stood there. It now looks to where the hall is widest.
+
+This was the third fault of the same kind, so every way a first view is chosen was gone through. Two more rules came out of that. A look ends where it begins to run along a wall or an open door, and a look out of the front door shows nothing of the room. The test over small homes now has 1,126 of them, with halls, and measures the picture: nothing within a metre in the middle, and more than half of it neither blocked nor outside. The version before fails it in 36 places. In the reviewer's own samples no start in 8,299 halls has a wall right ahead, and of 215 places in Willow and Banyan two moved, by 9 and 25 cm. Rooms less than about 70 cm deep still show a near wall. In 4 of 22,062 rooms of small homes most of the picture is still the outside.
+
+A smaller finding is fixed with a test as well. A thumb that rested on the header kept another finger from looking around.
+
+**Local PASS.** Lint, types, build, 429 unit tests, 6 timing tests, and all browser journeys as one command. Each delegate had seen recovery checks time out in that command, also on the version before their work, while both worked on this laptop at once.
 
 **GitHub, six failures.** On `4437be8` the saved text in the phone header was cut off at 360 px, because the Linux fonts are wider. The header now makes room, and its check also runs with wider letters. The other five came from the checks, not from the app.
 

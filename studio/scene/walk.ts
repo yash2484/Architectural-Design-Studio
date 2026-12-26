@@ -73,6 +73,8 @@ export class Walk {
   /** Whether the view follows the route. Looking around ends that. */
   #steers = false;
   #press: Press | undefined;
+  /** What is down on the picture. A finger that rests anywhere else on the screen does not count. */
+  readonly #touching = new Set<number>();
   #room: string | undefined;
   #frame = 0;
   #last = 0;
@@ -293,13 +295,15 @@ export class Walk {
 
   readonly #pressed = (event: PointerEvent) => {
     this.#canvas.classList.remove("keyed");
+    // The first finger on the screen has no other one beside it, also when one came up unnoticed.
+    if (event.isPrimary) this.#touching.clear();
+    this.#touching.add(event.pointerId);
     if (this.#press) {
       // Two fingers never look or walk, also not when one of them stays.
       this.#press.joined = true;
       return;
     }
-    // A finger is not the primary one while another is still down.
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (event.button !== 0 || this.#touching.size > 1) return;
     const { pointerId: pointer, clientX: x, clientY: y } = event;
     this.#press = { pointer, slop: event.pointerType === "touch" ? TOUCH_SLOP_PX : SLOP_PX, startX: x, startY: y, x, y, moved: false, joined: false };
     this.#canvas.setPointerCapture(pointer);
@@ -321,12 +325,16 @@ export class Walk {
   };
   readonly #released = (event: PointerEvent) => {
     const press = this.#press;
+    this.#lost(event);
     if (event.pointerId !== press?.pointer) return;
-    this.#lost();
     if (!press.moved && !press.joined && event.button === 0) this.#click(event);
   };
   readonly #lost = (event?: Event) => {
-    if (event && (event as PointerEvent).pointerId !== this.#press?.pointer) return;
+    if (event) {
+      const { pointerId } = event as PointerEvent;
+      this.#touching.delete(pointerId);
+      if (pointerId !== this.#press?.pointer) return;
+    }
     this.#press = undefined;
     this.#canvas.style.cursor = "grab";
   };

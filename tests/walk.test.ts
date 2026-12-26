@@ -303,10 +303,40 @@ test("a walk starts in the selected room, beside the selected object, or else in
   }
 });
 
+/** What is wrong with the place and the first look of a stand: it has to be in its room and look into it, with nothing right ahead, and more than half of the picture has to show the home and not something near. */
+function fault(plan: Plan, floor: ReturnType<typeof prepare>, { at, towards }: Stand, id: string) {
+  const angle = Math.atan2(towards.y - at.y, towards.x - at.x), room = floor.room(at), boxes = solidBoxes(plan);
+  if (!room || (id && room !== id)) return "is somewhere else";
+  /** How far it is in a direction to a wall, a door leaf or what stands there, or to the space beside it. */
+  const free = (way: number, beside = 0) => Math.min(...boxes.map(([x, y, w, h]) => {
+    let enter = 0, leave = Infinity;
+    for (const [from, by, low, high] of [[at.x, Math.cos(way), x - beside, x + w + beside], [at.y, Math.sin(way), y - beside, y + h + beside]] as const) {
+      const one = (low - from) / by, other = (high - from) / by;
+      enter = Math.max(enter, Math.min(one, other));
+      leave = Math.min(leave, Math.max(one, other));
+    }
+    return enter < leave ? enter : Infinity;
+  }));
+  // The middle does not look exactly along an axis, where a line could slip between two parts of a wall.
+  const ahead = free(angle + 1e-5, 40), picture = Array.from({ length: 41 }, (_, i) => free(angle + (i / 40 - 0.5) * 1.24 + 1e-5));
+  if (ahead < 1000) return `looks at something ${Math.round(ahead)} mm away`;
+  if (floor.room({ x: at.x + Math.cos(angle) * 1000, y: at.y + Math.sin(angle) * 1000 }) !== room) return "looks out of the room";
+  if (picture.filter(far => far < 600).length > 20) return "has something near in most of the picture";
+  return picture.filter(far => far === Infinity).length > 20 ? "shows mostly what is outside" : "";
+}
+
 test("in a small home that someone draws, a walk and every room start inside and look into the room", () => {
   const bare = pair(), wrong: string[] = [];
   let homes = 0;
-  for (const w of [2000, 3000, 4500, 5000]) for (const h of [2000, 3000, 4500]) for (const side of ["north", "south", "west", "east"]) for (const split of [false, true]) {
+  const check = (walls: Plan["walls"], openings: readonly Opening[], about: string) => {
+    const plan = { ...bare, walls, openings, rooms: [], items: [] }, floor = prepare(plan);
+    homes++;
+    for (const id of ["", ...analyze(plan).faces.map((_, i) => `face:${i}`)]) {
+      const stand = (id ? floor.spot(id) : floor.start("")) ?? assert.fail(), found = fault(plan, floor, stand, id);
+      if (found) wrong.push(`${id || "start"} ${found}: ${about}: ${stand.at.x}, ${stand.at.y} to ${stand.towards.x}, ${stand.towards.y}`);
+    }
+  };
+  for (const w of [2500, 3000, 4500, 5000]) for (const h of [2500, 3000, 4500]) for (const side of ["north", "south", "west", "east"]) for (const split of [false, true]) {
     // A wall across the longer side makes two rooms of it, with a door between them.
     const across = w >= h, half = (across ? w : h) / 2, level = side === "north" || side === "south", run = level ? w : h;
     if (split && half < 1500) continue;
@@ -316,19 +346,23 @@ test("in a small home that someone draws, a walk and every room start inside and
     const centre = split && level === across ? run / 4 : run / 2, ways: Opening[] = [{ id: "way", kind: "passage", host: side, offset: centre - 450, width: 900 }];
     if (centre < 600) continue;
     for (const swing of ["negative", "positive"] as const) for (const hinge of ["min", "max"] as const) for (const offset of [centre - 450, centre]) if (offset + 900 < 2 * centre - 100) ways.push({ id: "way", kind: "door", host: side, offset, width: 900, swing, hinge });
-    for (const way of ways) {
-      const floor = prepare({ ...bare, walls, openings: [way, ...split ? [between] : []], rooms: [], items: [] });
-      homes++;
-      for (const id of ["", "face:0", ...split ? ["face:1"] : []]) {
-        const { at, towards } = (id ? floor.spot(id) : floor.start("")) ?? assert.fail(), far = Math.hypot(towards.x - at.x, towards.y - at.y), room = floor.room(at);
-        const ahead = floor.room({ x: at.x + (towards.x - at.x) / far * 600, y: at.y + (towards.y - at.y) / far * 600 });
-        const fault = !room || (id && room !== id) ? "is somewhere else" : ahead !== room ? "looks at a wall or out of the room" : "";
-        if (fault) wrong.push(`${id || "start"} ${fault}: ${w} x ${h}${split ? " in two" : ""}, ${way.kind} ${side} at ${way.offset} ${way.swing} ${way.hinge}: ${at.x}, ${at.y}`);
-      }
-    }
+    for (const way of ways) check(walls, [way, ...split ? [between] : []], `${w} x ${h}${split ? " in two" : ""}, ${way.kind} ${side} at ${way.offset} ${way.swing} ${way.hinge}`);
   }
-  assert.ok(homes > 500, `${homes}`);
-  assert.deepEqual(wrong.slice(0, 5), [], `${wrong.length} faults in ${homes} homes`);
+  // A hall along one side with two rooms behind it, and a front door anywhere in it, also in a corner behind the open door of a room.
+  for (const deep of [1100, 1200, 1400, 1800]) for (const front of [510, 1500, 3000, 4500, 5490]) for (const swing of ["negative", "positive"] as const) for (const hinge of ["min", "max"] as const) for (const turned of [false, true]) for (const mirrored of [false, true]) {
+    const y = (value: number) => mirrored ? 4700 - value : value, turn = (id: string, x0: number, y0: number, x1: number, y1: number) => ({ ...turned ? wall(id, y0, x0, y1, x1) : wall(id, x0, y0, x1, y1), thickness: 100 });
+    const walls = [turn("front", 0, y(0), 6000, y(0)), turn("back", 0, y(4700), 6000, y(4700)), turn("one", 0, 0, 0, 4700), turn("other", 6000, 0, 6000, 4700), turn("long", 0, y(deep), 6000, y(deep)), turn("short", 3000, Math.min(y(deep), y(4700)), 3000, Math.max(y(deep), y(4700)))];
+    const door = (id: string, host: string, centre: number): Opening => ({ id, kind: "door", host, offset: centre - 450, width: 900, swing, hinge });
+    check(walls, [door("way", "front", front), door("left", "long", 1500), door("right", "long", 4500)], `hall of ${deep}, front door at ${front}, ${swing} ${hinge}${turned ? ", turned" : ""}${mirrored ? ", mirrored" : ""}`);
+  }
+  // Three small rooms, where the open front door is the furthest thing to look at from one of them.
+  for (const kind of ["door", "passage"] as const) {
+    const walls = [wall("north", 0, 0, 3600, 0), wall("south", 0, 3000, 3600, 3000), wall("west", 0, 0, 0, 3000), wall("east", 3600, 0, 3600, 3000), wall("long", 1800, 0, 1800, 3000), wall("short", 1800, 1500, 3600, 1500)].map(each => ({ ...each, thickness: 100 }));
+    const between = (id: string, offset: number): Opening => ({ id, kind: "door", host: "long", offset, width: 900 });
+    check(walls, [{ id: "way", kind, host: "south", offset: 2640, width: 900 }, between("first", 300), between("second", 1800)], `three small rooms, ${kind}`);
+  }
+  assert.ok(homes > 700, `${homes}`);
+  assert.deepEqual(wrong.slice(0, 6), [], `${wrong.length} faults in ${homes} homes`);
 });
 
 test("with a door or window selected a walk starts in a room that it belongs to, also next to where its wall ends", () => {
