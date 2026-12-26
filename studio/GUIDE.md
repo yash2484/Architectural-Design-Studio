@@ -2,15 +2,22 @@
 
 How to use the workspace at `/workspace.html`. The [README](../README.md) explains how to start it.
 
+- [Start](#start)
 - [Preview and apply](#preview-and-apply)
 - [Plan](#plan)
 - [Furniture](#furniture)
 - [Finishes](#finishes)
-- [3D view](#3d-view)
+- [3D](#3d)
 - [Walk](#walk)
 - [Projects and files](#projects-and-files)
 - [Keyboard](#keyboard)
 - [Earlier studies](#earlier-studies)
+
+## Start
+
+The first screen offers two furnished homes and a blank plan. It comes once. **Skip** opens Willow House. To see the screen again, press the house in the upper left corner, or choose **Start screen** in the menu beside the plan's name.
+
+The switch at the top changes between **Plan**, **3D** and **Walk**. All three show the same home.
 
 ## Preview and apply
 
@@ -40,26 +47,32 @@ Projects from before the furniture models keep their nightstands, chairs, stools
 
 Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop. The swatches are in Properties, in both views. Apply or cancel a changed size first. A space needs a name before it can keep a finish.
 
-## 3D view
+## 3D
 
 Click a wall, opening, room or object to select it. Drag selected furniture to move it. Drag anywhere else to turn the view, drag with the right button to slide it, and scroll to zoom. You move walls and openings in Plan, or by typing numbers in 3D.
 
 ## Walk
 
-Choose **Walk** in the 3D view to stand in the home, with your eyes 1.6 m above the floor. You start in the selected room, beside the selected furniture or opening, or else inside the front door.
+Choose **Walk** at the top, in Plan or in 3D, to stand in the home with your eyes 1.6 m above the floor. You start in the selected room, beside the selected furniture or opening, or else inside the front door. A selected room also has its own button, **Walk from this room**. If a change is still open, you are asked to keep or drop it first.
 
 - **Look around** by dragging, with a mouse or one finger.
 - **Walk** by clicking or tapping a floor, or with W A S D or the arrow keys. A click finds the way through the doors.
 - **Go to a room** at once by choosing it from the list at the top.
-- **Leave** with **Leave walk** or Escape. The 3D view comes back as you left it.
+- **Leave** with **Leave walk** or Escape. You are back in the view that you came from, as you left it. **Plan** and **3D** at the top end the walk too.
 
 Walls, windows, open doors and furniture stop you. You can step onto rugs, and you can go a few metres outside through the front door. A walk never changes your plan, but Undo and Redo work. If your system asks for reduced motion, a click takes you there without gliding.
 
 ## Projects and files
 
-**New plan** and **Duplicate** add an alternative beside the current one. The browser saves each alternative with its undo history, for this address only. A different port counts as a different address.
+**New plan** adds a plan beside the current one, and the list at the top changes between them. The menu beside the plan's name has three more commands:
 
-Use **Files** to download a JSON backup or import alternatives as copies. If another tab saves first, download your work before you reload. If saving fails, a notice above Properties says what happened and what you can do. A backup that would be too large to import leaves out the oldest undo steps and tells you.
+- **Rename** gives the plan another name.
+- **Make a copy** adds a second version to try something out.
+- **Delete** removes the plan with its undo steps. **Bring it back** returns it, until you close or reload the page. The only plan cannot be deleted.
+
+The browser saves each plan with its undo history, for this address only. A different port counts as a different address.
+
+Use **Files** to download a JSON backup or add the plans of a downloaded project as copies. If another tab saves first, download your work before you reload. If saving fails, a notice above Properties says what happened and what you can do. A backup that would be too large to import leaves out the oldest undo steps and tells you.
 
 ## Keyboard
 

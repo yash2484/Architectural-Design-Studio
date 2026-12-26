@@ -13,7 +13,10 @@ The first view shows a furnished plan at a scale that leaves room for measuremen
 - Finishes sit below Apply, because a click on a swatch saves at once and Apply belongs to the fields. A swatch always has its name beside it. A tick, a blue ring and heavier type mark the chosen one. Floors and symbols take a paler tone of the material in 3D, so that labels and lines stay readable. A selected room keeps the pattern of a floor someone chose, under a light blue tint and an outline.
 - During a walk the picture takes all the space below the header, because nothing can be edited until the walk ends. The drawing tools and Properties come back afterwards with the same view of the home. A white bar at the top of the picture holds the list of rooms, the way to leave and one line about the controls. Choosing a room stands the visitor in it at once, and clicking a floor walks there. The status line names the room. In a narrow window, which has no status line, the bar also says when no way leads somewhere, and there, as on a phone held sideways, the line about the controls goes after the first look around.
 - The ring around the 3D picture shows while the keyboard is in use, not after a click or a tap.
-- In a window up to 740 px wide the header has two rows: the alternatives, then the view, the saving state and the history. On touch screens each control there is at least 44 px in both directions.
+- The header's switch holds the three views of one home: Plan, 3D and Walk. A white mark slides to the open one, whose name turns blue and heavier. Walk works from both other views, and leaving it leads back to where it began. A selected room has a second entrance in Properties.
+- The menu beside the plan's name holds what concerns the plan as a whole. Deleting needs no question, because a notice brings the plan back with its undo steps until the page closes.
+- The first screen fills the window and comes once, for someone without a saved plan. It has a plain ground, because the pictures of the homes are what to look at. The furnished homes come before the blank plan. The title takes the focus, so that no home looks chosen.
+- In a window up to 740 px wide the header has two rows: the plans, then the view, the saving state and the history. On touch screens each control there is at least 44 px in both directions.
 
 ## Review boundary
 
