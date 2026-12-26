@@ -113,4 +113,4 @@ Read [PROJECT.md](PROJECT.md) for scope, [PRODUCT.md](PRODUCT.md) for goals, [CO
 
 ## License
 
-[MIT](LICENSE). You may use, change and share the code if you keep the copyright notice.
+[MIT License](LICENSE)
