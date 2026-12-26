@@ -1,7 +1,7 @@
 import {analyze} from '../plan/engine.ts';
 import type {Plan} from '../plan/model.ts';
 
-interface Branch {name:string; steps:readonly Plan[]; cursor:number}
+export interface Branch {name:string; steps:readonly Plan[]; cursor:number}
 export interface Project {branches:readonly Branch[]; active:number; plan:Plan}
 
 export function begin(name:string,plan:Plan):Project {
@@ -19,11 +19,43 @@ export function activate(doc:Project,index:number) {
   return select(doc.branches,index,doc.plan.revision+1);
 }
 
-export function fork(doc:Project,name:string,seed=doc.plan) {
+function usable(name:string,others:readonly Branch[]) {
   name=name.trim();
-  if(!name || name.length>60 || doc.branches.some(b=>b.name===name)) throw new Error('Choose a unique name (1–60 characters).');
+  if(!name || name.length>60) throw new Error('Give the plan a name of 1 to 60 characters.');
+  if(others.some(b=>b.name===name)) throw new Error('Another plan already has this name.');
+  return name;
+}
+
+/** A name like this one that no branch has yet. */
+function free(name:string,taken:ReadonlySet<string>) {
+  let made=name;
+  for(let i=2;taken.has(made);i++)made=`${name.slice(0,48)} (${i})`;
+  return made;
+}
+
+export function fork(doc:Project,name:string,seed=doc.plan) {
+  name=usable(name,doc.branches);
   analyze(seed);
   return select([...doc.branches,{name,steps:[seed],cursor:0}],doc.branches.length,doc.plan.revision+1);
+}
+
+/** Gives the active branch another name. */
+export function rename(doc:Project,name:string) {
+  name=usable(name,doc.branches.filter((_,i)=>i!==doc.active));
+  return replace(doc,b=>({...b,name}));
+}
+
+/** Drops the active branch with its history. The one after it opens, or the one before the last. */
+export function remove(doc:Project) {
+  if(doc.branches.length<2) throw new Error('This is the only plan. Make another one before you delete it.');
+  const branches=doc.branches.filter((_,i)=>i!==doc.active);
+  return select(branches,Math.min(doc.active,branches.length-1),doc.plan.revision+1);
+}
+
+/** Opens a dropped branch again at the place it had. Work done since then stays. */
+export function putBack(doc:Project,branch:Branch,at:number) {
+  const name=free(branch.name,new Set(doc.branches.map(b=>b.name))),place=Math.min(at,doc.branches.length);
+  return select(doc.branches.toSpliced(place,0,{...branch,name}),place,doc.plan.revision+1);
 }
 
 function replace(doc:Project,change:(b:Branch)=>Branch) {
@@ -61,8 +93,7 @@ export function importCopy(doc:Project,raw:unknown) {
   const copy=restore(raw);
   const names=new Set(doc.branches.map(b=>b.name));
   const incoming=copy.branches.map(b=>{
-    let name=b.name;
-    for(let i=2;names.has(name);i++)name=`${b.name.slice(0,48)} (${i})`;
+    const name=free(b.name,names);
     names.add(name);
     return {...b,name};
   });

@@ -56,7 +56,7 @@ module.exports=async(browser,url,only='')=>{
       await a.p.evaluate(corrupt);const damaged=await a.p.evaluate(read,'workspace');
       await a.open();await a.notice(/could not be opened/).waitFor();
       assert.match(await a.at('notices').innerText(),/not been changed[\s\S]*not being saved/);
-      assert.equal(await a.at('saved').textContent(),'Session only');
+      assert.equal(await a.at('saved').textContent(),'Not saved');
       assert.equal(await a.warned(),false,'nothing applied, nothing to lose');
       const b=await tab(context,errors);await b.open();
       if(shots)for(const [width,height] of [[1280,800],[1440,900],[390,844]]){await a.p.setViewportSize({width,height});await a.p.screenshot({path:`${shots}/notice-unreadable-${width}.png`});}
@@ -203,6 +203,7 @@ module.exports=async(browser,url,only='')=>{
       const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
       await a.p.route(scenePath,route=>route.abort());
       await a.at('model').click();await a.notice(/3D view could not be loaded/).waitFor();
+      await a.at('walk').click();await a.p.waitForFunction(()=>document.getElementById('hint').textContent==='The 3D view could not be loaded.');
       await a.at('element').selectOption('north-1');assert.ok(await a.action('Reload to try again').isVisible());
       assert.ok(await a.at('drawing').isVisible());
       await a.p.unroute(scenePath);await Promise.all([a.p.waitForEvent('load'),a.action('Reload to try again').click()]);

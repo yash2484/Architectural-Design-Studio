@@ -6,9 +6,9 @@ const blank:Plan={revision:0,level:willowPlan.level,walls:[],openings:[],rooms:[
 
 /** What a new plan can start from. The first one is chosen until someone picks another. */
 export const STARTS=[
-  {id:'blank',name:'Blank plan',about:'Draw your own walls',plan:blank},
-  {id:'willow',name:'Willow House',about:'Two bedrooms on one level, furnished',plan:willowPlan},
-  {id:'banyan',name:'Banyan Apartment',about:'Five bedrooms in a building, furnished',plan:banyanPlan},
+  {id:'blank',name:'Blank plan',about:'Draw your own walls',size:'',plan:blank},
+  {id:'willow',name:'Willow House',about:'Two bedrooms, furnished',size:'82 m²',plan:willowPlan},
+  {id:'banyan',name:'Banyan Apartment',about:'Five bedrooms, furnished',size:'244 m²',plan:banyanPlan},
 ] as const;
 export const startFrom=(id:unknown)=>STARTS.find(start=>start.id===id)??STARTS[0];
 
@@ -17,4 +17,9 @@ export function freeName(name:string,taken:readonly string[]){
   let free=name;
   for(let i=2;taken.includes(free);i++)free=`${name} ${i}`;
   return free;
+}
+
+/** A free name for a copy, short enough to be allowed. A copy of a copy counts on instead of piling up words. */
+export function copyName(name:string,taken:readonly string[]){
+  return freeName(`${name.replace(/ copy(?: \d+)?$/,'').slice(0,50).trimEnd()} copy`,taken);
 }

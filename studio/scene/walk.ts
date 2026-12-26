@@ -11,6 +11,8 @@ export interface WalkApp {
   room(id: string): void;
   /** Where a click leads: `there`, `beside` something, or only as near as possible because the place is `cut off`. */
   way(end: Route["end"]): void;
+  /** Where someone stands in the plan, and which way they look, in radians clockwise from its X axis. This comes with every step, so it has to be quick. */
+  stands(at: Point, yaw: number): void;
 }
 
 /** What the walk needs of the picture. */
@@ -152,6 +154,20 @@ export class Walk {
     return !!stand;
   }
 
+  /** Stands at a point of the home at once, or as near to it as there is room. Returns false for a point outside. */
+  drop(p: Point): boolean {
+    const found = this.#floor?.drop(p, this.#yaw);
+    if (!found) return false;
+    const { at, towards } = found;
+    if (towards) this.#stand({ ...found, towards });
+    else {
+      this.halt();
+      this.#at = at;
+      this.#show();
+    }
+    return true;
+  }
+
   #stand({ at, towards, height }: Stand) {
     const x = towards.x - at.x, y = towards.y - at.y;
     this.halt();
@@ -184,6 +200,7 @@ export class Walk {
     const { position, quaternion } = this.#camera, { x, y } = this.#at;
     position.set(x / 1000, (this.#elevation + BODY_MM.eye) / 1000, y / 1000);
     quaternion.setFromEuler(new Euler(this.#pitch, Math.atan2(-Math.cos(this.#yaw), -Math.sin(this.#yaw)), 0, "YXZ"));
+    this.#app?.stands(this.#at, this.#yaw);
     const room = this.#floor?.room(this.#at);
     if (room !== undefined && room !== this.#room) {
       this.#room = room;

@@ -406,3 +406,83 @@ test("only the heights that furniture has anyway decide what is in the way", () 
     assert.equal(free({ x: 2000, y: 2000 }), liesFlat(item) || furnitureHeights(item)[0] >= BODY_MM.head, kind);
   }
 });
+
+test("someone set down on the plan stands right there, or at the nearest free place of the same room", () => {
+  const table = piece("coffee-table", [1500, 1500, 1000, 1000]), floor = prepare(pair([between], [table]));
+  assert.deepEqual(floor.drop({ x: 3000, y: 3000 }, 0)?.at, { x: 3000, y: 3000 }, "a free place");
+  const beside = floor.drop({ x: 2400, y: 2000 }, 0)?.at ?? assert.fail();
+  assert.ok(floor.free(beside) && Math.abs(beside.x - 2500 - HALF) < 1 && beside.y === 2000, `${beside.x}, ${beside.y}`);
+  for (const [x, room] of [[3890, "left"], [4110, "right"]] as const) assert.equal(floor.room(floor.drop({ x, y: 500 }, 0)?.at ?? assert.fail()), room, "at the foot of a wall one stays on that side");
+  assert.ok(floor.room(floor.drop({ x: 4000, y: 500 }, 0)?.at ?? assert.fail()), "on a wall inside the home");
+  assert.ok(floor.room(floor.drop({ x: 20, y: 2000 }, 0)?.at ?? assert.fail()), "on an outside wall one stays inside");
+  for (const p of [{ x: -200, y: 2000 }, { x: 9000, y: 2000 }, { x: 2000, y: -5000 }]) assert.equal(floor.drop(p, 0), undefined, "outside");
+  assert.equal(prepare({ ...pair(), walls: [], rooms: [] }).drop({ x: 0, y: 0 }, 0), undefined, "no home");
+});
+
+test("someone set down keeps looking the same way where that is open, and into the room where it is not", () => {
+  const floor = prepare(pair()), EAST = 0, WEST = Math.PI;
+  assert.equal(floor.drop({ x: 1000, y: 2000 }, EAST)?.towards, undefined, "three metres to look");
+  const { at, towards } = floor.drop({ x: 3500, y: 2000 }, EAST) ?? assert.fail();
+  assert.ok(towards && towards.x < at.x, "a wall right ahead turns the view");
+  assert.equal(floor.drop({ x: 3500, y: 2000 }, WEST)?.towards, undefined);
+  // The front door of Willow is open, but what is behind it is not the home.
+  const home = prepare(willowPlan), door = home.start("") ?? assert.fail(), out = home.drop(door.at, WEST) ?? assert.fail();
+  assert.ok(out.towards && out.towards.x > out.at.x, "not out of the front door");
+});
+
+test("where furniture cuts a room in two, a walk stands in the part that leads on", () => {
+  // Each of these moves closes off a part of a room, which is often its largest.
+  for (const [id, dx, dy] of [["item-37", 250, -950], ["item-0", 500, 0], ["item-0", 900, 300], ["item-1", 900, 300], ["item-2", -250, 950], ["item-16", -500, 0], ["item-17", 0, 500], ["item-18", -250, 950], ["item-26", -900, -300]] as const) {
+    const items = willowPlan.items.map(item => item.id === id ? { ...item, footprint: [item.footprint[0] + dx, item.footprint[1] + dy, item.footprint[2], item.footprint[3]] as const } : item);
+    const floor = prepare({ ...willowPlan, items }), door = floor.start("")?.at ?? assert.fail(), leads = (from: Point) => floor.route(from, door)?.end === "there";
+    let shut = 0;
+    for (const { id: room } of willowPlan.rooms) {
+      const places: Point[] = [];
+      for (let x = 130; x < 11300; x += 600) for (let y = 130; y < 7700; y += 600) if (floor.room({ x, y }) === room && floor.free({ x, y })) places.push({ x, y });
+      const closed = places.filter(p => !leads(p));
+      // The bench in the hall can shut the whole bath in.
+      if (closed.length === places.length) continue;
+      shut += closed.length;
+      assert.ok(leads(floor.spot(room)?.at ?? assert.fail()), `${id}: a walk from ${room}`);
+      for (const p of closed) {
+        const found = floor.drop(p, 0)?.at ?? assert.fail();
+        assert.ok(leads(found) && floor.room(found) === room, `${id}: a click at ${p.x}, ${p.y} in ${room}`);
+      }
+    }
+    assert.ok(shut, `${id} closes something off`);
+  }
+});
+
+test("someone beside a window stands where they can walk on", () => {
+  // A wide table closes off the strip in front of the window.
+  const table = piece("dining-table", [100, 700, 3800, 800]), base = pair([between], [table]), window = { id: "view", host: "home-n", kind: "window", offset: 1500, width: 1000 } as const;
+  const floor = prepare({ ...base, openings: [...base.openings, window] }), at = floor.start("view")?.at ?? assert.fail(), centre = floor.spot("right")?.at ?? assert.fail();
+  assert.equal(floor.route(at, centre)?.end, "there");
+});
+
+test("in both homes everyone set down anywhere has room, stays in the room they chose and sees more than a wall", () => {
+  for (const [name, plan] of Object.entries(homes)) {
+    const floor = prepare(plan), boxes = solidBoxes(plan), random = dice(5), solid = [...analyze(plan).solids.values()].flat();
+    const door = floor.start("")?.at ?? assert.fail(), across = Math.max(...solid.map(([x, , w]) => x + w)), down = Math.max(...solid.map(([, y, , h]) => y + h));
+    let placed = 0;
+    for (let i = 0; i < 1500; i++) {
+      const p = { x: random() * (across + 1000) - 500, y: random() * (down + 1000) - 500 }, yaw = random() * 2 * Math.PI, room = floor.room(p), found = floor.drop(p, yaw);
+      if (room) assert.ok(found, `${name} ${room}`);
+      if (!found) continue;
+      placed++;
+      assertFree(boxes, found.at, name);
+      assert.ok(floor.room(found.at), `${name} ${p.x}, ${p.y} leads outside`);
+      if (room) assert.equal(floor.room(found.at), room);
+      // Beside a bed there can be room for a person whom the bed and the open door shut in.
+      const leads = (from: Point) => floor.route(from, door)?.end === "there";
+      assert.ok(leads(found.at), `${name} ${p.x}, ${p.y} leads to a place without a way out`);
+      if (floor.free(p) && room && leads(p)) assert.deepEqual(found.at, p);
+      const way = found.towards ? Math.atan2(found.towards.y - found.at.y, found.towards.x - found.at.x) : yaw, walls = solid;
+      for (let far = 0; far < 600; far += 50) {
+        const q = { x: found.at.x + Math.cos(way) * far, y: found.at.y + Math.sin(way) * far };
+        assert.ok(!walls.some(([x, y, w, h]) => q.x > x && q.x < x + w && q.y > y && q.y < y + h), `${name} ${p.x}, ${p.y} looks at a wall ${far} mm away`);
+      }
+    }
+    assert.ok(placed > 800, `${placed}`);
+  }
+});

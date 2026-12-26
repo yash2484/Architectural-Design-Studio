@@ -1,33 +1,37 @@
 <!doctype html>
 <html lang="en"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Plan studio · Workspace</title>
+  <title>Architectural Design Studio</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css">
   <script type="module" src="/workspace.ts"></script>
 </head><body>
 <!-- The drawing and the furniture panel share these patterns, so they stay outside the drawing, which 3D hides. -->
 <svg class="sr-only" aria-hidden="true"><defs id="art-defs"></defs></svg>
 <header>
-  <svg aria-hidden="true" class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21V8L12 2l10 6v13H2Zm7 0V10h13M15 10v6h7"/></svg>
-  <select id="project" aria-label="Design alternative"></select>
-  <button type="button" id="copy">Duplicate</button><button type="button" id="new">New plan</button>
-  <div class="modes"><button type="button" id="plan" aria-pressed="true">Plan</button><button type="button" id="model" aria-pressed="false">3D view</button></div>
+  <button type="button" id="home" aria-label="Start screen" title="Start screen"><svg aria-hidden="true" class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21V8L12 2l10 6v13H2Zm7 0V10h13M15 10v6h7"/></svg></button>
+  <select id="project" aria-label="Plan"></select>
+  <button type="button" id="plan-options" popovertarget="plan-menu" aria-label="Rename, copy or delete this plan" title="Rename, copy or delete this plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+  <button type="button" id="new">New plan</button>
+  <div class="modes"><button type="button" id="plan" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h8V4M12 20v-5"/></svg>Plan</button><button type="button" id="model" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button><button type="button" id="walk" aria-pressed="false" title="Walk through the home at eye level"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 5.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M8 21.5l2.8-5.7-.6-5.6 1.7-2.4 2.3 3 3 1M10.8 8.2L7.6 10l-.8 3.2M10.9 14.4l3.4 2.6 1.2 4.5"/></svg>Walk</button></div>
   <div class="actions"><small id="saved" role="status">Opening…</small><button type="button" id="undo"><span class="arrow" aria-hidden="true">↶ </span>Undo</button><button type="button" id="redo"><span class="arrow" aria-hidden="true">↷ </span>Redo</button><button type="button" id="files">Files</button></div>
 </header>
+<div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button></div>
 <main>
   <nav aria-label="Drawing tools"></nav>
   <section id="canvas" aria-label="Drawing area">
     <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the drawing owns keyboard movement and cancellation -->
-      <svg id="drawing" tabindex="0" aria-label="Plan. Select an element and use arrow keys to move, Enter to apply or Escape to cancel.">
+      <svg id="drawing" tabindex="0" aria-label="Plan. Choose something from the list and use the arrow keys to move it, Enter to keep the change or Escape to drop it.">
        <title>Editable floor plan</title>
-      <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="guide" pointer-events="none"></g>
+      <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="marks" pointer-events="none"></g><g id="guide" pointer-events="none"></g>
     </svg>
     <div id="scene" hidden></div>
-    <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button><button type="button" id="walk" title="Walk through the home at eye level" hidden>Walk</button></div>
+    <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button></div>
     <section id="walk-bar" aria-label="Walk" hidden>
       <label class="walk-label" for="walk-room">Room</label><select id="walk-room" title="Choose a room to stand in it"></select><button type="button" id="walk-end">Leave walk</button>
       <p class="walk-keys"><span class="by-mouse">Drag to look around · Click the floor or use W A S D to walk · Q and E turn · Esc leaves</span><span class="by-touch">Drag to look around · Tap the floor to walk</span></p><p id="walk-note" role="status"></p>
     </section>
+    <section id="walk-map" aria-label="Small plan"></section>
   </section>
   <div id="notices" role="alert" aria-atomic="false"></div>
   <aside>
@@ -40,15 +44,32 @@
       <div id="catalog"></div>
     </section>
     <div class="heading">Properties <small>Floor plan</small></div>
-    <div class="block" id="selection"><select id="element" aria-label="Select element"></select><div id="fields"></div>
-      <div id="error" role="alert"></div><div id="warnings" role="status"></div>
+    <div class="block" id="selection"><select id="element" aria-label="Select a wall, room or object"></select><div id="fields"></div>
+      <div id="error" role="alert"></div><div id="warnings"></div>
+      <p id="change"></p>
       <div id="commit"><button type="button" id="cancel">Cancel</button><button type="button" id="apply">Apply change</button></div>
       <section id="finishes" aria-label="Finishes" hidden></section>
     </div>
     <div class="block"><h2>Floor areas</h2><div id="areas"></div></div>
-      <div class="block"><h2>Drawing</h2><label><input id="art" type="checkbox" checked> Furniture reference</label><label><input id="draft" type="checkbox"> Linework</label><label><input id="snap" type="checkbox" checked> Snap to walls & 50 mm grid</label></div>
+      <div class="block"><h2>Drawing</h2><label><input id="art" type="checkbox" checked> Furniture reference</label><label><input id="draft" type="checkbox"> Plain lines</label><label><input id="snap" type="checkbox" checked> Snap to walls & 50 mm grid</label></div>
   </aside>
 </main>
-<footer><span id="hint" role="status"></span><span>Concept plan · mm</span></footer>
-<dialog id="dialog"><form method="dialog"><h1 id="title">Project files</h1><fieldset id="start" class="starts"><legend>Start from</legend><div id="starts"></div></fieldset><label id="nameLabel">Name<input maxlength="60" id="name" required></label><div id="transfer"><button type="button" id="download">Download project</button><label>Import alternatives and history as copies<input type="file" id="upload" accept=".json"></label><div id="kept"></div></div><p id="problem" role="alert"></p><button type="submit" id="confirm" value="ok">Create</button><button type="submit" formnovalidate value="cancel">Close</button></form></dialog>
+<footer><span id="hint"></span><span>Concept plan · mm</span></footer><p id="said" class="sr-only" role="status"></p>
+<dialog id="welcome" aria-labelledby="welcome-title">
+  <div class="welcome">
+    <div class="top"><svg aria-hidden="true" class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21V8L12 2l10 6v13H2Zm7 0V10h13M15 10v6h7"/></svg><strong>Architectural Design Studio</strong><button type="button" id="skip">Skip</button></div>
+    <h1 id="welcome-title" tabindex="-1">Plan a home, then walk through it</h1>
+    <p class="lead">Draw the walls, place the furniture and look around at eye level. You do not need to know CAD.</p>
+    <h2>Choose where to start</h2>
+    <div id="homes"></div>
+    <h2>Look at your home in three ways</h2>
+    <ul class="ways">
+      <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h8V4M12 20v-5"/></svg><span><b>Plan</b> Draw walls and doors, and place furniture to size.</span></li>
+      <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span><b>3D</b> See the whole home, move things and pick finishes.</span></li>
+      <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 5.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M8 21.5l2.8-5.7-.6-5.6 1.7-2.4 2.3 3 3 1M10.8 8.2L7.6 10l-.8 3.2M10.9 14.4l3.4 2.6 1.2 4.5"/></svg><span><b>Walk</b> Stand in any room and look around.</span></li>
+    </ul>
+    <p id="kept-here">Your plans are saved in this browser, on this device. There is no account.</p>
+  </div>
+</dialog>
+<dialog id="dialog"><form method="dialog"><h1 id="title">Project files</h1><fieldset id="start" class="starts"><legend>Start from</legend><div id="starts"></div></fieldset><label id="nameLabel">Name<input maxlength="60" id="name" required></label><div id="transfer"><button type="button" id="download">Download project</button><label>Add the plans of a downloaded project<input type="file" id="upload" accept=".json"></label><div id="kept"></div></div><p id="problem" role="alert"></p><button type="submit" id="confirm" value="ok">Create</button><button type="submit" id="close" formnovalidate value="cancel">Close</button></form></dialog>
 </body></html>

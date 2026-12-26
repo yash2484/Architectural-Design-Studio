@@ -1,9 +1,10 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, recovery, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
+// An optional second argument runs one part: view, starts, plans, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
 // It can also name a group of parts, as GitHub does: in-plan, in-3d or in-walk. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
+const {acquaint,opened,planMenu}=require('./visitor.cjs');
 const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
 /** In a narrow window everything in the header is whole and apart, whatever it says about saving and also in a font with wider letters. */
 async function header(p,touch){
@@ -15,13 +16,13 @@ async function header(p,touch){
 async function fits(p,touch){
   for(const width of [360,390,430]){
     await p.setViewportSize({width,height:844});
-    for(const words of ['Local project','Saved locally','Session only','Unsaved','Saving…']){
+    for(const words of ['Example home','Saved locally','Not saved','Unsaved','Saving…']){
       const boxes=await p.evaluate(words=>{
         const saved=document.querySelector('#saved'),said=saved.textContent;saved.textContent=words;
-        const boxes=[...document.querySelectorAll('header :is(select,button,small)')].map(one=>{const {left,right,top,bottom}=one.getBoundingClientRect();return {id:one.id,left,right,top,bottom,cut:one.scrollWidth>one.clientWidth+1||one.scrollHeight>one.clientHeight+1};});
+        const boxes=[...document.querySelectorAll('header :is(select,button,small)')].filter(one=>one.offsetParent).map(one=>{const {left,right,top,bottom}=one.getBoundingClientRect();return {id:one.id,left,right,top,bottom,cut:one.scrollWidth>one.clientWidth+1||one.scrollHeight>one.clientHeight+1};});
         saved.textContent=said;return boxes;
       },words);
-      assert.equal(boxes.length,9);
+      assert.equal(boxes.length,10);
       for(const [i,a] of boxes.entries()){
         assert.ok(a.left>=0&&a.right<=width&&a.top>=0&&!a.cut,`${a.id} is whole at ${width} px with "${words}"`);
         if(touch&&a.id!=='saved')assert.ok(a.right-a.left>=44&&a.bottom-a.top>=44,`${a.id} is large enough to tap at ${width} px`);
@@ -49,15 +50,19 @@ async function run(browser,width,height,editing){
   // The drawing replaces only what changed. It must end up the same as one drawn from scratch.
   const markup=page=>page.evaluate(()=>['floors','lines'].map(id=>document.getElementById(id).innerHTML));
   try{
-    await p.goto(url);await at('delta').waitFor();
+    await p.goto(url);await opened(p);assert.equal(await at('element').inputValue(),'','nothing is selected at first');await select('partition');
     if(editing){
       await require('./editing.cjs')({p,width,at,click,select,apply,saved,point,place});
       await require('./furniture.cjs')({p,width,errors,url,browserVersion:browser.version()});
       assert.deepEqual(errors,[]);console.log(width,'editing passed',browser.version());return;
     }
     if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/workspace-${width}.png`});
+    // While a wall moves, the furniture keeps its elements. Drawing them again at every step makes the drag slow in a large home.
+    await p.evaluate(()=>{window.furniture=[...document.querySelectorAll('#lines [data-furniture]')];});
     await p.mouse.move(...await point(3850,1500));await p.mouse.down();await p.mouse.move(...await point(4050,1500),{steps:4});
-    assert.equal(await at('delta').inputValue(),'200');await p.keyboard.press('Escape');await p.mouse.up();
+    assert.equal(await at('delta').inputValue(),'200');assert.ok(await p.locator('#lines .ghost').count(),'the old place of the wall is drawn too');
+    assert.deepEqual(await p.evaluate(()=>window.furniture.filter(node=>!node.isConnected).map(node=>node.dataset.furniture)),[]);
+    await p.keyboard.press('Escape');await p.mouse.up();
     assert.equal(await at('delta').inputValue(),'0');
     await place(3850,1500);await p.keyboard.press('Shift+ArrowRight');
     assert.equal(await at('delta').inputValue(),'100');
@@ -77,7 +82,7 @@ async function run(browser,width,height,editing){
     await click('undo');assert.equal(await at('width').inputValue(),'2000');await click('redo');await saved();
     const patched=await markup(p);
     await p.reload();await select('north-1');assert.equal(await at('width').inputValue(),'1500');assert.deepEqual(await markup(p),patched);
-    await click('copy');await at('name').fill('Garden');await click('confirm');await saved();
+    await planMenu(p,'copy');await at('name').fill('Garden');await click('confirm');await saved();
     await select('door-1');await at('width').fill('800');await apply();
     await click('model');await p.locator('#scene canvas').waitFor();
     await at('offset').fill('2450');await apply();
@@ -143,7 +148,7 @@ async function recovery(browser){
     const p=await context.newPage(),at=id=>p.locator(`#${id}`);p.on('pageerror',e=>errors.push(e.message));
     let release;const gate=new Promise(r=>{release=r;});
     await p.route(u=>/\/(scene\/index|assets\/scene-)/.test(u.pathname),async route=>{await gate;await route.continue();});
-    await p.goto(url);await at('delta').waitFor();await p.getByText('Local project',{exact:true}).or(p.getByText('Saved locally',{exact:true})).waitFor();
+    await p.goto(url);await opened(p);assert.equal(await at('saved').textContent(),'Example home');
     const requested=p.waitForRequest(r=>/\/(scene\/index|assets\/scene-)/.test(r.url()));
     await at('model').click();await requested;await at('Wall').click();
     const loaded=p.waitForResponse(r=>/\/(scene\/index|assets\/scene-)/.test(r.url()));
@@ -154,7 +159,7 @@ async function recovery(browser){
     await at('model').click();await p.locator('#scene canvas').waitFor();await at('plan').click();
 
     // The first of two queued saves fails and the second succeeds, so no failure may remain on screen.
-    await at('copy').click();await at('name').fill('Queue');await at('confirm').click();await p.getByText('Saved locally',{exact:true}).waitFor();
+    await planMenu(p,'copy');await at('name').fill('Queue');await at('confirm').click();await p.getByText('Saved locally',{exact:true}).waitFor();
     await at('element').selectOption('partition');await at('delta').fill('100');await at('apply').click();await p.getByText('Saved locally',{exact:true}).waitFor();
     await p.evaluate(()=>{
       const put=IDBObjectStore.prototype.put;let failed=false;
@@ -170,7 +175,7 @@ async function recovery(browser){
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no sideways page scroll');
     await header(p,false);
     const phone=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
-    try{const q=await phone.newPage();await q.goto(url);await q.locator('#delta').waitFor();await header(q,true);}finally{await phone.close();}
+    try{const q=await phone.newPage();await q.goto(url);await opened(q);await header(q,true);}finally{await phone.close();}
 
     await p.setViewportSize({width:1280,height:800});
     await p.goto(new URL('/index.html',url).href);await at('draft').click();await at('plan').click();
@@ -187,9 +192,9 @@ async function starts(browser,width,height){
     const names=()=>p.locator('#project option').allTextContents();
     const drawn=async()=>{await at('element').selectOption('');return p.evaluate(()=>['floors','lines','areas'].map(id=>document.getElementById(id).innerHTML));};
     const start=()=>p.locator('#starts input:checked').getAttribute('value'),name=()=>at('name').inputValue();
-    await p.goto(url);await at('delta').waitFor();
+    await p.goto(url);await opened(p);
     assert.deepEqual(await names(),['Willow House'],'a new visitor sees Willow House');
-    await at('delta').fill('100');await at('apply').click();await saved();
+    await at('element').selectOption('partition');await at('delta').fill('100');await at('apply').click();await saved();
     const willow=await drawn();
 
     await at('new').click();
@@ -202,9 +207,9 @@ async function starts(browser,width,height){
     await at('name').fill('Our flat');
     await p.getByRole('radio',{name:/Willow House/}).check();assert.equal(await name(),'Our flat','a typed name stays');
     if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/starts-${width}.png`});
-    await p.getByRole('button',{name:'Close',exact:true}).click();
+    await at('dialog').getByRole('button',{name:'Cancel'}).click();
     assert.deepEqual(await names(),['Willow House'],'closing adds nothing');
-    await at('copy').click();assert.ok(await at('start').isHidden());assert.equal(await name(),'');await p.keyboard.press('Escape');
+    await planMenu(p,'copy');assert.ok(await at('start').isHidden());assert.equal(await name(),'Willow House copy');await p.keyboard.press('Escape');
 
     await at('new').click();assert.deepEqual([await start(),await name()],['blank','Blank plan'],'each new plan begins afresh');
     await p.keyboard.press('ArrowUp');assert.equal(await start(),'banyan');
@@ -226,6 +231,87 @@ async function starts(browser,width,height){
     assert.deepEqual(errors,[]);console.log(width,'starts passed',browser.version());
   }finally{await context.close();}
 }
+// The first screen greets someone new, once. The menu beside the plan's name renames, copies and deletes it.
+async function plans(browser){
+  const errors=[],visit=async(open,options={viewport:{width:1280,height:800}})=>{
+    const context=await open(options),p=await context.newPage(),at=id=>p.locator(`#${id}`);p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
+    await p.goto(url);await opened(p);
+    return {context,p,at,names:()=>p.locator('#project option').allTextContents(),saved:()=>p.getByText('Saved locally',{exact:true}).waitFor(),greeted:()=>at('welcome').evaluate(node=>node.open),again:async()=>{await p.reload();await opened(p);}};
+  };
+  for(const options of [{viewport:{width:1280,height:800}},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){
+    const {context,p,at,greeted,again,names}=await visit(browser.stranger,options);
+    try{
+      await at('welcome-title').waitFor();assert.equal(await p.evaluate(()=>document.activeElement.id),'welcome-title','no home looks chosen');
+      if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/welcome-${options.viewport.width}.png`});
+      const buttons=await p.locator('#welcome button').evaluateAll(all=>all.map(one=>{const {left,right,width,height}=one.getBoundingClientRect();return {left,right,width,height};}));
+      assert.equal(buttons.length,4);for(const {left,right,width,height} of buttons)assert.ok(left>=0&&right<=options.viewport.width&&width>=44&&height>=(options.hasTouch?44:24));
+      assert.ok(await p.locator('#welcome img').evaluateAll(all=>all.length===2&&all.every(one=>one.complete&&one.naturalWidth>0)),'the pictures are there');
+      assert.ok(await at('welcome').evaluate(node=>node.scrollWidth<=node.clientWidth));
+      await at('skip').click();assert.ok(!await greeted());assert.deepEqual(await names(),['Willow House']);
+      await again();assert.ok(!await greeted(),'who skipped it is not asked again');
+    }finally{await context.close();}
+  }
+  const someone=await visit(browser.stranger);
+  try{
+    const {p,at,names,saved,greeted,again}=someone;
+    await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.dataset.start),'willow');
+    await p.keyboard.press('Tab');await p.keyboard.press('Enter');await saved();
+    assert.deepEqual(await names(),['Banyan Apartment'],'the example that nobody touched gives way');assert.match(await at('hint').textContent(),/3D and Walk are at the top/);
+    await p.evaluate(()=>localStorage.clear());await again();assert.ok(!await greeted(),'a saved plan is greeting enough');assert.deepEqual(await names(),['Banyan Apartment']);
+    // The house in the corner opens it again. What is there stays.
+    await at('home').click();assert.ok(await greeted());await p.keyboard.press('Escape');assert.ok(!await greeted());assert.deepEqual(await names(),['Banyan Apartment']);
+    await at('home').click();await p.locator('[data-start=blank]').click();await saved();assert.deepEqual(await names(),['Banyan Apartment','Blank plan']);assert.match(await at('hint').textContent(),/Choose Wall/);
+  }finally{await someone.context.close();}
+  // Whoever changed the example has work of their own, also before the first reload.
+  const editor=await visit(browser.stranger);
+  try{
+    const {p,at,names,saved}=editor;
+    await at('skip').click();await at('element').selectOption('partition');await at('delta').fill('200');await at('apply').click();await saved();const mine=await at('areas').innerText();
+    for(const [id,count] of [['banyan',2],['blank',3],['willow',4]]){await at('home').click();await p.locator(`[data-start=${id}]`).click();await saved();assert.equal((await names()).length,count,'a start adds a plan and replaces none');}
+    await at('project').selectOption('0');assert.equal(await at('areas').innerText(),mine);await saved();
+  }finally{await editor.context.close();}
+
+  const {context,p,at,names,saved,again}=await visit(browser.newContext);
+  try{
+    const select=id=>at('element').selectOption(id),shown=()=>p.locator('#plan-menu').evaluate(node=>node.matches(':popover-open')),focus=()=>p.evaluate(()=>document.activeElement.id);
+    await select('partition');await at('plan-options').click();assert.ok(await at('remove').isDisabled());assert.ok(await at('only').isVisible());
+    await p.keyboard.press('Escape');assert.ok(!await shown());assert.equal(await at('element').inputValue(),'partition','Escape closes only the menu');
+    await at('plan-options').focus();await p.keyboard.press('Enter');await p.keyboard.press('Tab');assert.equal(await focus(),'rename');await p.keyboard.press('Enter');
+    assert.equal(await at('name').inputValue(),'Willow House');await p.keyboard.type('Our house');await p.keyboard.press('Enter');await saved();assert.equal(await focus(),'plan-options','the keyboard goes on where it was');assert.deepEqual(await names(),['Our house']);
+    assert.equal(await at('element').inputValue(),'partition','a new name changes nothing else');
+    await planMenu(p,'copy');await p.keyboard.press('Enter');await saved();assert.deepEqual(await names(),['Our house','Our house copy']);
+    await planMenu(p,'rename');await at('name').fill('Our house');await at('confirm').click();assert.match(await at('problem').textContent(),/already has this name/);await p.keyboard.press('Escape');
+    await select('partition');await at('delta').fill('100');assert.ok(await at('plan-options').isDisabled(),'an open change comes first');await at('apply').click();await saved();const changed=await at('areas').innerText();
+
+    await planMenu(p,'remove');await saved();assert.deepEqual(await names(),['Our house']);assert.notEqual(await at('areas').innerText(),changed);
+    const notice=p.locator('[data-topic=deleted]');assert.match(await notice.innerText(),/Our house copy is deleted/);
+    await notice.getByRole('button',{name:'Bring it back'}).click();await saved();assert.deepEqual(await names(),['Our house','Our house copy']);assert.equal(await at('areas').innerText(),changed);assert.ok(await notice.isHidden());
+    await at('undo').click();await saved();assert.notEqual(await at('areas').innerText(),changed,'its undo steps came back too');
+    // Every deleted plan keeps its way back, also one with the name of another and after the notice was closed.
+    const make=async(name,...widths)=>{await planMenu(p,'copy');await at('name').fill(name);await p.keyboard.press('Enter');await saved();for(const mm of widths){await select('partition');await at('delta').fill(mm);await at('apply').click();await saved();}const text=await at('areas').innerText();await planMenu(p,'remove');await saved();return text;};
+    const start=await names(),plain=await make('Idea'),edited=await make('Idea','50','50');await make('Other');assert.notEqual(plain,edited);assert.deepEqual(await names(),start);
+    assert.match(await notice.innerText(),/^Idea, Idea and Other are deleted, with their undo steps\. You can bring them back/);
+    await notice.getByRole('button',{name:'Close'}).click();assert.ok(await notice.isHidden());await planMenu(p,'deleted');
+    assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Bring back Other');
+    await notice.getByRole('button',{name:'Bring back Idea (2 changes)'}).click();await saved();assert.equal(await at('areas').innerText(),edited);
+    // An open change is not lost over it.
+    await select('partition');await at('delta').fill('100');await notice.getByRole('button',{name:'Bring back Idea'}).click();assert.match(await at('change').innerText(),/not saved yet/);assert.equal(await at('delta').inputValue(),'100');await at('cancel').click();
+    await notice.getByRole('button',{name:'Bring back Idea'}).click();await saved();assert.equal(await at('hint').textContent(),'Idea is back as Idea (2).');assert.equal(await at('areas').innerText(),plain);assert.deepEqual((await names()).filter(name=>name.startsWith('Idea')).sort(),['Idea','Idea (2)']);
+    await notice.getByRole('button',{name:'Bring it back'}).click();await saved();assert.ok(await notice.isHidden());
+    await at('plan-options').click();assert.ok(await at('deleted').isHidden(),'nothing is left to bring back');await p.keyboard.press('Escape');
+    for(const label of ['Idea','Idea (2)','Other']){await at('project').selectOption({label});await planMenu(p,'remove');await saved();}assert.deepEqual(await names(),start);await at('project').selectOption('1');await saved();
+
+    // In 3D the view stays open.
+    await at('model').click();await p.locator('#scene canvas').waitFor();await planMenu(p,'remove');await saved();assert.ok(await p.locator('#scene canvas').isVisible());
+    await again();assert.deepEqual(await names(),['Our house'],'deleted is deleted after a reload');
+    // The menu stays inside a narrow window.
+    await p.setViewportSize({width:360,height:740});await at('plan-options').click();const box=await at('plan-menu').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=360,JSON.stringify(box));
+    // A long name stays inside its button.
+    await p.keyboard.press('Escape');await make('The house of my grandparents near the lake, second version');await make('Other');
+    for(const button of await notice.getByRole('button').all())assert.ok(await button.evaluate(node=>node.scrollWidth<=node.clientWidth&&node.scrollHeight<=node.clientHeight),await button.innerText());
+    assert.deepEqual(errors,[]);console.log('plans passed',browser.version());
+  }finally{await context.close();}
+}
 // Each part has its own browser, so parts can run at the same time. Name one to run it alone.
 const sized=(width,height)=>async browser=>{
   await run(browser,width,height,true);
@@ -233,16 +319,17 @@ const sized=(width,height)=>async browser=>{
 };
 const edited=home=>async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./scene.cjs')(browser,url,w,h,home);};
 const parts={
-  view:recovery,recovery:browser=>require('./recovery.cjs')(browser,url),
+  view:recovery,plans,recovery:browser=>require('./recovery.cjs')(browser,url),
+  messages:browser=>require('./messages.cjs')(browser,url),
   starts:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await starts(browser,w,h);},
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
   willow3d:edited('willow'),banyan3d:edited('banyan'),switches3d:browser=>require('./scene.cjs')(browser,url,1280,800,'willow',['resources']),
-  walk:browser=>require('./walk.cjs')(browser,url,['moving','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady']),
+  walk:browser=>require('./walk.cjs')(browser,url,['moving','map','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady']),
 };
 /** GitHub gives each group a machine of its own. */
 const groups={
-  'in-plan':['view','recovery','starts','1280','1440','finishes'],
+  'in-plan':['view','recovery','starts','plans','messages','1280','1440','finishes'],
   'in-3d':['willow3d','banyan3d','switches3d'],
   'in-walk':['walk','walkedit'],
 };
@@ -253,7 +340,7 @@ assert.ok(names.every(name=>Object.hasOwn(parts,name)),`unknown part ${wanted}`)
 const waiting=names.map(name=>parts[name]),together=Math.max(2,Math.floor(availableParallelism()*3/4));
 void Promise.all(Array.from({length:together},async()=>{
   for(let work=waiting.shift();work;work=waiting.shift()){
-    const browser=await chromium.launch({executablePath:chromium.executablePath()});
+    const browser=acquaint(await chromium.launch({executablePath:chromium.executablePath()}));
     try{await work(browser);}finally{await browser.close();}
   }
 }));

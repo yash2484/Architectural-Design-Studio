@@ -19,11 +19,11 @@ Open <http://localhost:5173/workspace.html>. Vite prints another port if 5173 is
 
 Then take a short tour:
 
-1. **Open a home.** You start in Willow House, with two bedrooms and 82 m². Choose **New plan** and **Banyan Apartment** for a home with five bedrooms and 244 m², or start from a blank plan.
+1. **Open a home.** The first screen offers Willow House, with two bedrooms and 82 m², Banyan Apartment, with five bedrooms and 244 m², and a blank plan.
 2. **Change a wall.** In Plan, drag a wall or type its length. Check the new floor areas, then press Enter to keep the change or Escape to drop it.
-3. **Switch to 3D view.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
+3. **Switch to 3D.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
 4. **Pick finishes.** Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop.
-5. **Walk through it.** Choose **Walk** in the 3D view. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave.
+5. **Walk through it.** Choose **Walk** at the top. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave. The small plan in the corner shows where you are, and a click on it takes you there.
 
 The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 
@@ -38,16 +38,17 @@ The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 | Plan | Draw and move walls, add doors, windows and passages, name rooms, and set clear room sizes in millimetres |
 | Furniture | Place 34 kinds of object, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
 | 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
-| Walk | Explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home |
+| Walk | Explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home, and a small plan to find your way |
 | Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |
-| Projects | Keep several alternatives, undo and redo after a reload, and save or import a JSON backup |
+| Projects | Keep several plans, rename, copy and delete them, undo and redo after a reload, and save or import a JSON backup |
 | CAD | Export the older bedroom study as DXF, and view the lines of another DXF file as a reference |
 
 ## What comes next
 
-1. Suggested layouts from a size and a list of rooms
-2. Changes asked for in words, which you see before you accept them
-3. Two versions side by side, a printable sheet and a DXF export of your own plan
+1. An easier start from a blank plan, and editing that suits phones and tablets
+2. Suggested layouts from a size and a list of rooms
+3. Changes asked for in words, which you see before you accept them
+4. Two versions side by side, a printable sheet and a DXF export of your own plan
 
 [PROJECT.md](PROJECT.md#order-of-the-next-features) has the full order, including realistic pictures, a new outside view and homes with two levels.
 
@@ -70,16 +71,17 @@ The [plan engine](packages/plan/README.md) stores walls, openings, rooms and fur
 
 ### Speed
 
-We measured the 3D view at 1440 × 900 on a laptop with an i7-1265U and Intel Iris Xe graphics, in Chromium. The values are 95th percentiles for the larger home, Banyan.
+We measured the app at 1440 × 900 on a laptop with an i7-1265U and Intel Iris Xe graphics, in Chromium. The values are 95th percentiles for the larger home, Banyan.
 
 | Action | Measured | Limit |
 | --- | --- | --- |
+| Drag a wall in Plan | 28 to 48 ms | 50 ms |
 | Change a wall in 3D | 36 to 41 ms | 50 ms |
 | Drag a sofa in 3D | 36 ms | 50 ms |
 | Turn the view | 17 ms per frame | 33.4 ms |
 | Walk | 17 ms per frame | 33.4 ms |
 
-[PROGRESS.md](PROGRESS.md) records each measurement with its conditions, including the reviews that failed.
+With the processor slowed to about 45 % of its speed, dragging a wall takes up to 60 ms, which is over the limit. [PROGRESS.md](PROGRESS.md) records each measurement with its conditions, including the reviews that failed.
 
 ## Check a change
 
