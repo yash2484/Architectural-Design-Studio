@@ -1,5 +1,6 @@
 // Finishes in one fresh project per viewport: by mouse and keyboard, in Plan and in 3D, and what keeps them.
 const assert=require('node:assert/strict'),{readFile}=require('node:fs/promises');
+const {opened,planMenu}=require('./visitor.cjs');
 
 module.exports=async function finishes(browser,url,width,height){
   const context=await browser.newContext({viewport:{width,height}}),p=await context.newPage(),errors=[];
@@ -21,7 +22,7 @@ module.exports=async function finishes(browser,url,width,height){
   const picture=async()=>{await p.waitForTimeout(400);return (await at('canvas').screenshot()).toString('base64');};
   const point=(x,y)=>at('drawing').evaluate((svg,[x,y])=>{const q=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [q.x,q.y];},[x,y]);
   try{
-    await p.goto(url);await at('delta').waitFor();
+    await p.goto(url);await opened(p);
     assert.ok(await at('finishes').isHidden(),'a wall has no finishes of its own');
 
     // Plan, with the mouse. A room without a choice follows its name.
@@ -111,8 +112,8 @@ module.exports=async function finishes(browser,url,width,height){
     const all=async()=>{const found={};for(const id of ['living','bath','item-6','item-8']){await select(id);found[id]=await chosen();}return found;};
     const kept={living:{floor:'walnut-boards',walls:'clay'},bath:{floor:'tile',walls:'white'},'item-6':{wood:'walnut',worktop:'dark-stone'},'item-8':{fabric:'blue'}};
     assert.deepEqual(await all(),kept);
-    await p.reload();await at('delta').waitFor();assert.deepEqual(await all(),kept);
-    await click('copy');await at('name').fill('Second look');await click('confirm');await saved();assert.deepEqual(await all(),kept);
+    await p.reload();await opened(p);assert.deepEqual(await all(),kept);
+    await planMenu(p,'copy');await at('name').fill('Second look');await click('confirm');await saved();assert.deepEqual(await all(),kept);
     await choose('fabric','sage');await at('project').selectOption('0');await saved();assert.deepEqual(await all(),kept);
     await click('files');const download=p.waitForEvent('download');await click('download');
     const file=await (await download).path(),text=await readFile(file,'utf8');

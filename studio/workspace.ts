@@ -1,5 +1,5 @@
 import {willowPlan} from '../fixtures/willow.ts';
-import {activate,backup,begin,fork,importCopy,importLimit,record,travel,type Project} from '../packages/document/history.ts';
+import {activate,backup,begin,fork,importCopy,importLimit,putBack,record,remove,rename,travel,type Project} from '../packages/document/history.ts';
 import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {duplicateFurniture} from '../packages/plan/copy.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
@@ -18,8 +18,9 @@ import {partsIn} from './plan/parts.ts';
 import {caption,explain,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {itemName} from './plan/names.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
-import {freeName,STARTS,startFrom} from './projects/starts.ts';
+import {copyName,freeName,STARTS,startFrom} from './projects/starts.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
+import {mountWelcome,pictureOf} from './projects/welcome.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
 import type {SceneApp,WalkApp} from './scene/index.ts';
 import {mountWalkMap} from './walk-map.ts';
@@ -32,7 +33,7 @@ const svg=el<SVGSVGElement>('drawing'),sceneBox=el('scene');
 const message=(error:unknown)=>error instanceof Error?error.message:String(error);
 const icons={Select:'M5 3l14 10-7 1-3 7z',Pan:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',Wall:'M3 5h18v5H8v11H3z',Door:'M3 21V4a17 17 0 0 1 17 17H3',Window:'M2 6h20v12H2zM2 10h20M2 14h20M6 6v12M18 6v12',Passage:'M2 6h5v12H2zM17 6h5v12h-5zM7 12h10',Room:'M4 4h16v16H4zM8 12h8M12 8v8'};
 type Tool=keyof typeof icons;
-let tool:Tool='Select',selected='partition',start:Point|undefined;
+let tool:Tool='Select',selected='',start:Point|undefined;
 let snapTarget:SnapResult|undefined,spacePan=false;
 let wallPointer:MouseEvent|undefined;
 let doc=begin('Willow House',willowPlan),base=analyze(doc.plan);
@@ -45,6 +46,8 @@ let scene:ReturnType<typeof import('./scene/index.ts').mountScene>|undefined;
 let model=false,viewRequest=0;
 /** Someone walks through the home at eye level. Nothing edits the plan until that ends. */
 let walking=false;
+/** The walk was started from Plan, so leaving it leads back there. */
+let fromPlan=false;
 let sceneBranch=-1;
 /** The home that the 3D camera was last placed for. An empty plan has none. */
 let framed:Outline|undefined;
@@ -63,7 +66,7 @@ const nextId=(kind:string)=>`${kind}-${randomId().slice(0,8)}`;
 const hint=(s:string)=>{el('hint').textContent=s;};
 const error=(s:string)=>{el('error').textContent=s;};
 /** Unlike an error, a notice stays until its own topic is settled, whatever is selected or shown meanwhile. */
-function notify(topic:'storage'|'model'|'backup',text='',actions:[label:string,run:()=>unknown][]=[]){
+function notify(topic:'storage'|'model'|'backup'|'walk'|'deleted',text='',actions:[label:string,run:()=>unknown][]=[]){
   const old=el('notices').querySelector(`[data-topic=${topic}]`),focused=old?.contains(document.activeElement);
   if(old?.querySelector('p')?.textContent===text)return;
   const box=document.createElement('div'),words=document.createElement('p');let busy=false;
@@ -126,7 +129,8 @@ function paint(){
   const branch=doc.branches[doc.active];
   button('undo').disabled=!!pending||!branch?.cursor;
   button('redo').disabled=!!pending||!branch||branch.cursor===branch.steps.length-1;
-  for(const id of ['project','new','copy','files'])el(id).toggleAttribute('disabled',!!pending);
+  for(const id of ['project','plan-options','new','files','home'])el(id).toggleAttribute('disabled',!!pending);
+  if(!unfinished())notify('walk');
   if(model&&scene){try{showScene();}catch(e){showPlan();error(message(e));}}
 }
 /** Another alternative keeps the camera when its outline is about the same, so that the two can be compared. */
@@ -168,8 +172,7 @@ function showPlan(){
   showDrawing();
   sceneBox.hidden=true;svg.style.display='';
   for(const id of ['out','in','scale'])el(id).hidden=false;
-  button('walk').hidden=true;
-  button('model').setAttribute('aria-pressed','false');button('plan').setAttribute('aria-pressed','true');
+  markView();
   if(unfitted)fit();else camera();
   if(placing)hintPlacing(placing);
   else hint(tool==='Pan'?PAN_HINT:'Select any wall or opening. Drag or use the arrow keys.');
@@ -182,17 +185,24 @@ sceneBox.addEventListener('scene-context',e=>{
   if(lost&&model){showPlan();error(notice);}
   if(!lost&&el('error').textContent===notice)error('');
 });
-button('model').onclick=async()=>{
-  if(model)return;
+/** The switch in the header shows which of the three views is open. */
+function markView(){
+  const now=walking?'walk':model?'model':'plan';
+  for(const id of ['plan','model','walk'])button(id).setAttribute('aria-pressed',String(id===now));
+}
+button('model').onclick=()=>{if(walking)endWalk();else void openModel();};
+/** Returns whether the 3D view is open now, and not something that was chosen meanwhile. */
+async function openModel():Promise<boolean>{
+  if(model)return true;
   const request=++viewRequest;
   const mountScene=await import('./scene/index.ts').then(({mountScene})=>mountScene,()=>undefined);
   // Plan or a drawing tool was chosen while the 3D code was loading.
-  if(request!==viewRequest)return;
+  if(request!==viewRequest)return false;
   if(!mountScene){
     // Chromium remembers a failed module download until the page reloads, so importing again cannot work.
     notify('model','The 3D view could not be loaded. You can keep working in Plan, or reload the page to try again. Saved work is kept when you reload.',
       [['Reload to try again',reload],['Close',()=>notify('model')]]);
-    return;
+    return false;
   }
   notify('model');
   try{
@@ -201,11 +211,11 @@ button('model').onclick=async()=>{
     scene??=mountScene(sceneBox,current(),hands);scene.pan(tool==='Pan');
     showScene();
     for(const id of ['out','in','scale'])el(id).hidden=true;
-    button('walk').hidden=false;
-    button('model').setAttribute('aria-pressed','true');button('plan').setAttribute('aria-pressed','false');
+    markView();
     hintScene();
   }catch(e){if(request===viewRequest){showPlan();error(`3D unavailable. ${message(e)}`);}}
-};
+  return model;
+}
 /** What the mouse and the keys do in 3D with the present selection. */
 function hintScene(){
   if(walking){hint(whereabouts());return;}
@@ -252,15 +262,31 @@ function showWalk(on:boolean){
   walking=on;
   document.body.classList.toggle('walking',on);
   el('walk-bar').hidden=!on;el('walk-bar').classList.remove('known');
+  markView();
   if(!on)scrollTo(0,scrolled);
 }
-function startWalk(){
-  if(!scene||!model)return;
-  if(unfinished()){hint('Apply or cancel the current preview first.');return;}
+/** What started the walk gets the focus back after it. */
+let doorway:HTMLElement|undefined;
+/** Walks from the selection, or from the front door. From Plan it opens the 3D view first. */
+async function startWalk(){
+  if(walking)return;
+  if(unfinished()){askBeforeWalk();return;}
+  const plan=!model;
+  doorway=document.activeElement instanceof HTMLElement&&document.activeElement.id==='walk-here'?document.activeElement:button('walk');
+  if(plan){
+    hint('Opening the walk…');
+    if(!await openModel())return;
+  }
+  // Something may have changed while the 3D code was loading.
+  if(!scene||walking||unfinished())return;
+  fromPlan=plan;
   if(furniture.open||placing){furniture.hide();setTool('Select');}
   error('');here='';el('walk-note').textContent='';listRooms();showWalk(true);
   const began=scene.walk(selected,walker);
-  if(!began){showWalk(false);hint(base.faces.length?'No room has a free spot to stand in.':'Enclose a room before walking through the home.');return;}
+  if(!began){
+    showWalk(false);if(plan)showPlan();
+    hint(base.faces.length?'No room has a free spot to stand in.':'Draw walls around a room first. Then you can walk in it.');return;
+  }
   told=here;
   hint(began==='instead'?`There is no free spot by the selection. ${whereabouts()}`:whereabouts());
   focusDrawing();
@@ -269,11 +295,19 @@ function endWalk(){
   if(!walking)return;
   const elsewhere=document.querySelector('header')?.contains(document.activeElement);
   clearTimeout(telling);showWalk(false);scene?.leave();
-  if(!elsewhere)button('walk').focus({preventScroll:true});
+  if(!elsewhere)(doorway?.isConnected?doorway:button('walk')).focus({preventScroll:true});
   if(model)hintScene();
 }
-button('walk').onclick=startWalk;
-button('walk-end').onclick=endWalk;
+/** Ends the walk in the view that it was started from. */
+function leaveWalk(){endWalk();if(fromPlan)showPlan();}
+/** The walk shows the saved home, so an open change has to be kept or dropped before it. */
+function askBeforeWalk(){
+  const go=()=>{if(!unfinished())void startWalk();},keep:[string,()=>unknown][]=pending&&!invalidFurniture?[['Keep it and walk',()=>{commit();go();}]]:[];
+  notify('walk','A change is still open. Keep it or drop it before you walk.',[...keep,['Drop it and walk',()=>{button('cancel').click();go();}]]);
+  hint('A change is still open. Keep it or drop it before you walk.');
+}
+button('walk').onclick=()=>void startWalk();
+button('walk-end').onclick=leaveWalk;
 /** Who has looked around or walked knows how. In a small window that makes the bar smaller. */
 sceneBox.addEventListener('pointerup',()=>el('walk-bar').classList.toggle('known',walking));
 walkRoom.onchange=()=>{
@@ -355,7 +389,7 @@ function inspect(){
   const size=face&&clearSize(face);
   const host=o&&doc.plan.walls.find(w=>w.id===o.host);
    const body=wall?wallFields(wall):o&&host?openingFields(o,host):room?roomFields(room.name,size):item?furnitureFields(item):'';
-   fields.innerHTML=`<fieldset ${entity.locked?'disabled':''}>${body}<button data-remove>${room?'Release name':'Delete'}</button></fieldset><button id="lock">${entity.locked?'Unlock':'Lock'}</button>${item?'<button type="button" id="duplicate" aria-label="Duplicate this furniture" title="Ctrl+D">Duplicate</button>':''}`;
+   fields.innerHTML=`${room?`<button type="button" id="walk-here">${button('walk').querySelector('svg')?.outerHTML??''}Walk from this room</button>`:''}<fieldset ${entity.locked?'disabled':''}>${body}<button data-remove>${room?'Release name':'Delete'}</button></fieldset><button id="lock">${entity.locked?'Unlock':'Lock'}</button>${item?'<button type="button" id="duplicate" aria-label="Duplicate this furniture" title="Ctrl+D">Duplicate</button>':''}`;
   fields.oninput=()=>{
     try{
       const edits:Edit[]=[];
@@ -405,8 +439,9 @@ function inspect(){
       button('lock').focus();
     }catch(e){error(message(e));}
   };
-  const remove=fields.querySelector<HTMLButtonElement>('[data-remove]');
-  if(remove)remove.onclick=()=>{if(removeSelected())button('apply').focus();};
+  if(room)button('walk-here').onclick=()=>void startWalk();
+  const drop=fields.querySelector<HTMLButtonElement>('[data-remove]');
+  if(drop)drop.onclick=()=>{if(removeSelected())button('apply').focus();};
   const copy=fields.querySelector<HTMLButtonElement>('#duplicate');
   if(copy)copy.onclick=duplicate;
 }
@@ -507,7 +542,25 @@ for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=
   save(travel(doc,delta));
   if(document.activeElement===document.body||button(id).disabled&&document.activeElement===button(id))focusDrawing();
 };
-projects.onchange=()=>{save(activate(doc,projects.selectedIndex));if(model)unfitted=true;else fit();};
+/** Opens another plan in the view that is shown now. */
+function openPlan(next:Project){save(next);if(model)unfitted=true;else fit();}
+projects.onchange=()=>openPlan(activate(doc,projects.selectedIndex));
+const planMenu=el('plan-menu'),planOptions=button('plan-options');
+planMenu.addEventListener('beforetoggle',e=>{
+  if((e as ToggleEvent).newState!=='open')return;
+  const {left,bottom}=planOptions.getBoundingClientRect(),only=doc.branches.length<2;
+  planMenu.style.left=`${Math.max(8,Math.min(left,innerWidth-232))}px`;planMenu.style.top=`${bottom+4}px`;
+  button('remove').disabled=only;el('only').hidden=!only;
+});
+planMenu.addEventListener('click',e=>{if((e.target as Element).closest('button'))planMenu.hidePopover();});
+button('remove').onclick=()=>{
+  const at=doc.active,gone=doc.branches[at];
+  if(!gone)return;
+  openPlan(remove(doc));
+  hint(`${gone.name} is deleted.`);
+  notify('deleted',`${gone.name} is deleted, with its undo steps. You can bring it back until you close or reload this page.`,
+    [['Bring it back',()=>{notify('deleted');openPlan(putBack(doc,gone,at));hint(`${gone.name} is back.`);}],['Close',()=>notify('deleted')]]);
+};
 
 const furniture=mountFurniturePanel(entry=>{
   if(pending){hint('Apply or cancel the current preview first.');return;}
@@ -724,7 +777,8 @@ document.addEventListener('keyup',e=>{
   if(wallPointer&&!spacePan&&!drag&&!model&&(e.key==='Alt'||e.code==='Space'))snap(wallPointer,e.altKey);
 });
 document.addEventListener('keydown',e=>{
-  if(el<HTMLDialogElement>('dialog').open)return;
+  // A dialog or the plan's menu hears its keys alone.
+  if(document.querySelector('dialog[open],[popover]:popover-open'))return;
   if(e.key==='Alt'&&wallPointer&&!spacePan&&!drag&&!model){e.preventDefault();snap(wallPointer,true);return;}
   if(e.code==='Space'&&!model&&(e.target===svg||e.target===document.body||!furniture.open&&e.target===button(tool))){
     e.preventDefault();spacePan=true;svg.classList.add('space-pan');return;
@@ -735,7 +789,7 @@ document.addEventListener('keydown',e=>{
   }
   // The keys that walk are heard by the scene.
   if(walking){
-    if(e.key==='Escape')endWalk();
+    if(e.key==='Escape')leaveWalk();
     else if(e.key.toLowerCase()==='d'&&(e.ctrlKey||e.metaKey))e.preventDefault();
     return;
   }
@@ -802,16 +856,17 @@ document.addEventListener('keydown',e=>{
 });
 
 const dialog=el<HTMLDialogElement>('dialog');
-el('starts').innerHTML=STARTS.map(({id,name,about})=>`<label><input type="radio" name="start" value="${id}"><span>${name}<small>${about}</small></span></label>`).join('');
+el('starts').innerHTML=STARTS.map(({id,name,about,size})=>`<label><input type="radio" name="start" value="${id}">${pictureOf(id)}<span>${name}<small>${about}${size?` · ${size}`:''}</small></span></label>`).join('');
 const chosenStart=()=>startFrom(el('starts').querySelector<HTMLInputElement>(':checked')?.value);
 // The name follows the choice until someone types their own.
 let named=false;
 const suggestName=()=>{if(!named)input('name').value=freeName(chosenStart().name,doc.branches.map(branch=>branch.name));};
 input('name').oninput=()=>{named=input('name').value!=='';};
 el('starts').onchange=suggestName;
-for(const action of ['new','copy','files'])button(action).onclick=()=>{
-  const files=action==='files';
-  el('title').textContent=files?'Project files':action==='new'?'New plan':'Duplicate alternative';
+const TITLES={new:['New plan','Create'],copy:['Make a copy','Make a copy'],rename:['Rename the plan','Rename'],files:['Project files','']} as const;
+for(const action of ['new','copy','rename','files'] as const)button(action).onclick=()=>{
+  const files=action==='files',names=doc.branches.map(branch=>branch.name),own=names[doc.active]??'';
+  [el('title').textContent,button('confirm').textContent]=TITLES[action];button('close').textContent=files?'Close':'Cancel';
   el('transfer').hidden=!files;el('start').hidden=action!=='new';el('nameLabel').hidden=button('confirm').hidden=files;
   el('kept').replaceChildren();
   if(files)store?.listAside().then(copies=>el('kept').replaceChildren(...copies.map(({key,date})=>{
@@ -825,16 +880,19 @@ for(const action of ['new','copy','files'])button(action).onclick=()=>{
     const [first]=el('starts').querySelectorAll('input');
     if(first)first.checked=true;
     suggestName();
-  }
+  }else if(!files)input('name').value=action==='rename'?own:copyName(own,names);
   el('problem').textContent='';input('upload').value='';
   dialog.onsubmit=e=>{
     if(e.submitter!==button('confirm'))return;
     e.preventDefault();
     try{
-      save(fork(doc,input('name').value,action==='new'?chosenStart().plan:doc.plan));dialog.close();showPlan();fit();
+      const name=input('name').value;
+      if(action==='rename'){save(rename(doc,name));dialog.close();return;}
+      save(fork(doc,name,action==='new'?chosenStart().plan:doc.plan));dialog.close();showPlan();fit();
     }catch(e){el('problem').textContent=message(e);}
   };
   dialog.showModal();
+  if(action==='copy'||action==='rename')input('name').select();
 };
 const unlisted=()=>{el('problem').textContent='Projects set aside in this browser could not be read. They have not been changed.';};
 function deliver(text:string,name:string){
@@ -860,6 +918,15 @@ input('upload').onchange=async()=>{
     save(importCopy(doc,imported));dialog.close();showPlan();fit();
   }catch(e){el('problem').textContent=`Could not import. ${message(e)}`;}
 };
+/** A home from the first screen. An example that nobody has touched gives way to it. */
+const welcome=mountWelcome(el<HTMLDialogElement>('welcome'),id=>{
+  const {name,plan}=startFrom(id),untouched=doc===stored&&!store?.initial;
+  if(!untouched)save(fork(doc,freeName(name,doc.branches.map(branch=>branch.name)),plan));
+  else if(doc.branches[0]?.name!==name)save(begin(name,plan));
+  showPlan();fit();focusDrawing();
+  hint(plan.walls.length?'Click a wall, a room or furniture to change it. 3D and Walk are at the top.':'Choose Wall on the left, then click two points to draw the first wall.');
+});
+button('home').onclick=button('again').onclick=()=>welcome.show();
 async function load(){
   document.body.inert=true;
   try{store=await openStore();}catch{store=undefined;}
@@ -867,13 +934,14 @@ async function load(){
   saving=!!store&&!store.unreadable;
   if(store?.initial)doc=store.initial;
   stored=doc;
-  el('saved').textContent=saving?'Local project':'Session only';
+  el('saved').textContent=saving?store?.initial?'Saved locally':'Example home':'Not saved';
   if(store?.unreadable)explainUnreadable(store.unreadable.raw);
   else if(!store)notify('storage','Browser storage could not be opened, so a project saved here cannot be shown. The plan shown is an example, and work done now is not being saved. Download a copy before you leave, or reload to try again.',
     [['Download a copy',downloadCopy],['Reload',reload]]);
    base=analyze(doc.plan);
    el('art-defs').innerHTML=furnitureArtDefinitions();el('interior').innerHTML=willowCompanions();
   projects.replaceChildren(...doc.branches.map((b,i)=>new Option(b.name,String(i))));projects.selectedIndex=doc.active;
-  select(doc.plan.walls.some(w=>w.id==='partition')?'partition':'');fit();
+  select('');fit();
+  if(store&&!store.unreadable&&!store.initial&&!welcome.known())welcome.show();
 }
 void load();
