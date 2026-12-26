@@ -81,7 +81,7 @@ We measured the app at 1440 × 900 on a laptop with an i7-1265U and Intel Iris X
 | Turn the view | 17 ms per frame | 33.4 ms |
 | Walk | 17 ms per frame | 33.4 ms |
 
-[PROGRESS.md](PROGRESS.md) records each measurement with its conditions, including the reviews that failed.
+With the processor slowed to about 45 % of its speed, dragging a wall takes up to 60 ms, which is over the limit. [PROGRESS.md](PROGRESS.md) records each measurement with its conditions, including the reviews that failed.
 
 ## Check a change
 
