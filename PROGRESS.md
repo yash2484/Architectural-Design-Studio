@@ -1,5 +1,13 @@
 # Project progress
 
+## 2026-12-26 — UX review of the whole app
+
+PR #11 with the walk, the README and the MIT license is merged (`41e38d8`), after a passed independent review, green checks on `a826752` and Yash's yes.
+
+Yash did not notice the Walk button at first, and asked for a better place and a review of the whole interface. Two agents who did not write the interface looked at the app: one as a first-time user (22 of 40 on Nielsen's heuristics, 31 findings) and one with measurements. The author repeated the most important findings in the running app, and all of them held. They are in [design/UX-REVIEW.md](design/UX-REVIEW.md), sorted into five steps of a new phase, "Easier to use", which now comes before suggested layouts.
+
+**Waiting for Yash:** the place of the walk (recommended: a third view in the header and a button in a selected room), and the order of the five steps. Nothing in the app has changed yet.
+
 ## 2026-12-26 — Walk at eye level, new README and license
 
 **Built on `feat/walk-at-eye-level`.** Step 6 of [Furnished 3D](design/FURNISHED-3D.md#how-the-walk-works-in-step-6). Two delegates built the movement and the look from inside, and the integrator combined them. Three independent reviews failed it, and the fourth passed `3477776` after the fixes. GitHub is green on that revision too. Waiting for Yash.
