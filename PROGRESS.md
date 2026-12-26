@@ -6,7 +6,7 @@ PR #11 with the walk, the README and the MIT license is merged (`41e38d8`), afte
 
 Yash did not notice the Walk button at first, and asked for a better place and a review of the whole interface. Two agents who did not write the interface looked at the app: one as a first-time user (22 of 40 on Nielsen's heuristics, 31 findings) and one with measurements. The author repeated the most important findings in the running app, and all of them held. They are in [design/UX-REVIEW.md](design/UX-REVIEW.md), sorted into five steps of a new phase, "Easier to use", which now comes before suggested layouts.
 
-**Waiting for Yash:** the place of the walk (recommended: a third view in the header and a button in a selected room), and the order of the five steps. Nothing in the app has changed yet.
+**Yash decided:** the walk becomes a third view with a second entrance in a selected room, with a small plan during the walk, a first screen that known users can skip, renaming and deleting plans, and clear messages. A joystick for phones comes later. [PROJECT.md](PROJECT.md#easier-to-use) has the order.
 
 ## 2026-12-26 — Walk at eye level, new README and license
 

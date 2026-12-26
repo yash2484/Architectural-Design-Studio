@@ -28,13 +28,20 @@ A second example home comes with steps 1 and 2: an apartment with five bedrooms,
 
 ### Easier to use
 
-The [UX review](design/UX-REVIEW.md) lists each finding and the change for it. The work has five steps, and Yash sees each one before the next starts.
+The [UX review](design/UX-REVIEW.md) lists each finding and the change for it. On 2026-12-26 Yash chose what comes first.
 
-1. **The walk and the plan's name.** Walk becomes the third view beside Plan and 3D, with a second entrance in a selected room and a small plan during the walk. A menu under the plan's name renames, copies and deletes it.
-2. **The first minutes.** A first screen that explains itself, a rectangular first room, walls that continue from corner to corner, and help in the app.
-3. **Clear answers while editing.** Messages that name the object, the change and the next step.
-4. **Phones and tablets.** Looking comes first, so a swipe never moves a wall. Pinching works in Plan.
-5. **Small points in the walk,** then an independent check of the phase.
+**Now, in one pull request:**
+
+1. **The walk.** Walk becomes the third view beside Plan and 3D, and a selected room gets its own button. A small plan in the corner shows where the visitor stands and looks.
+2. **The plan's name.** A menu beside it renames, copies and deletes the plan.
+3. **A clear first screen.** Someone new sees what the studio does and how to begin. Someone who has used it before can skip it, and does not see it again.
+4. **Clear messages.** They name the object, the change and the next step.
+
+**After that:**
+
+5. **An easier start from a blank plan.** A rectangular first room, and walls that continue from corner to corner.
+6. **Phones and tablets.** Looking comes first, so a swipe never moves a wall. Pinching works in Plan. Yash asked for a joystick to walk with on a phone.
+7. **Small points in the walk,** then an independent check of the phase.
 
 ### The outside
 
