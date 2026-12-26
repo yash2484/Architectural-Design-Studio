@@ -1,0 +1,432 @@
+import {
+  type BufferGeometry, ClampToEdgeWrapping, Color, Data3DTexture, DataTexture, DepthTexture, DoubleSide, FloatType, Group, HalfFloatType, LessEqualCompare,
+  LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial, type MeshStandardMaterial, NearestFilter, OrthographicCamera, Matrix4,
+  RedFormat, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, type Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
+} from "three";
+import { type BuildingModel, HEIGHTS_MM } from "./building.ts";
+import { isWall, PALETTE, type Surface } from "./finishes.ts";
+import { GRAIN, NAMES } from "./furnishings.ts";
+import { type RoomLight, RoomLights, LEVELS } from "./roomlight.ts";
+import { ceilings, enclosures, type RoomMap, roomMap } from "./roommap.ts";
+import { backdropShader, glassShader, surfaceShader } from "./inside-shaders.ts";
+
+/** Lower than over the model from outside, so it reaches a good way into the rooms. */
+export const LOW_SUN = new Vector3(-0.5, 0.86, 0.74).normalize();
+/** Metres in one texel of the sun's shadow, the most texels along a side, and room for its soft edge in metres. */
+const TEXEL_M = 0.024, SHADOW = 2048, SOFT_M = 0.4;
+/** Sun falls into a room, so none of it lands above the highest opening. */
+const HIGHEST = Math.max(HEIGHTS_MM.windowHead, HEIGHTS_MM.doorHead, HEIGHTS_MM.passageHead) / 1000;
+/** Metres between the places that know how much furniture is around them. */
+const CLUTTER = 0.125;
+/** Milliseconds for new light in one frame, after a change while someone is inside. */
+const WORK_MS = 5;
+
+/** Finishes that are only ever cloth. The others are paint or clay as well. */
+const WOVEN = new Set<string>(["linen", "charcoal", "blue"]);
+
+/** A texture that keeps its place on the graphics card while its size stays the same. */
+class Slot {
+  readonly uniform: { value: Texture | null } = { value: null };
+  #size = "";
+  /** Shows these texels. `make` creates the texture around them when none of that size is there. */
+  write(texels: Uint8Array | Uint16Array | Float32Array, size: readonly number[], make: () => Texture) {
+    const key = size.join();
+    if (this.uniform.value && this.#size === key) (this.uniform.value.image as { data: unknown }).data = texels;
+    else {
+      this.dispose();
+      this.uniform.value = make();
+      this.#size = key;
+    }
+    this.uniform.value.needsUpdate = true;
+  }
+  dispose() {
+    this.uniform.value?.dispose();
+    this.uniform.value = null;
+    this.#size = "";
+  }
+}
+
+const flat = (texture: Texture, filter: typeof LinearFilter | typeof NearestFilter) => {
+  texture.magFilter = texture.minFilter = filter;
+  texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.unpackAlignment = 1;
+  return texture;
+};
+
+/** Half precision for numbers from 0 to 60,000. What is smaller than it can tell from 0 becomes 0. */
+export function halves(values: Float32Array): Uint16Array {
+  const all = new Uint32Array(values.buffer, values.byteOffset, values.length), out = new Uint16Array(values.length);
+  for (let i = 0; i < all.length; i++) { const word = all[i] as number; out[i] = word > 0x38800000 ? word - 0x38000000 >> 13 : 0; }
+  return out;
+}
+/** Most rooms keep their light when one of them changes. */
+const kept = new WeakMap<Float32Array, Uint16Array>();
+function halved(values: Float32Array): Uint16Array {
+  const found = kept.get(values) ?? halves(values);
+  kept.set(values, found);
+  return found;
+}
+
+const NOTHING = { points: new Float32Array(), area: new Float32Array() };
+/**
+ * Where the surface of a model is, as one point for each small cell of space it runs through and the area in that cell.
+ * It is the same for every item of a kind and size.
+ */
+const spread = new WeakMap<BufferGeometry, { readonly points: Float32Array; readonly area: Float32Array }>();
+function pointsOn(geometry: BufferGeometry) {
+  let found = spread.get(geometry);
+  const box = geometry.boundingBox, position = geometry.getAttribute("position").array, index = geometry.getIndex()?.array;
+  if (found || !box || !index) return found;
+  const { min, max } = box, nx = Math.floor((max.x - min.x) / CLUTTER) + 1, ny = Math.floor((max.y - min.y) / CLUTTER) + 1, nz = Math.floor((max.z - min.z) / CLUTTER) + 1;
+  /** Area, then the place times the area. */
+  const cells = new Float32Array(nx * ny * nz * 4);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = (index[i] as number) * 3, b = (index[i + 1] as number) * 3, c = (index[i + 2] as number) * 3, ax = position[a] as number, ay = position[a + 1] as number, az = position[a + 2] as number;
+    const ux = (position[b] as number) - ax, uy = (position[b + 1] as number) - ay, uz = (position[b + 2] as number) - az, vx = (position[c] as number) - ax, vy = (position[c + 1] as number) - ay, vz = (position[c + 2] as number) - az;
+    const px = uy * vz - uz * vy, py = uz * vx - ux * vz, pz = ux * vy - uy * vx, area = Math.sqrt(px * px + py * py + pz * pz) / 2;
+    if (area < 1e-6) continue;
+    const n = Math.min(24, Math.ceil(Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz)) / CLUTTER)), share = area / n / n;
+    // The middles of n by n smaller triangles.
+    for (let r = 0; r < n; r++) for (let k = 0; k < 2 * (n - r) - 1; k++) {
+      const third = k % 2 === 0 ? 1 / 3 : 2 / 3, s = ((k >> 1) + third) / n, t = (r + third) / n, x = ax + ux * s + vx * t, y = ay + uy * s + vy * t, z = az + uz * s + vz * t;
+      const at = ((Math.floor((y - min.y) / CLUTTER) * nz + Math.floor((z - min.z) / CLUTTER)) * nx + Math.floor((x - min.x) / CLUTTER)) * 4;
+      cells[at] = (cells[at] as number) + share;
+      cells[at + 1] = (cells[at + 1] as number) + x * share;
+      cells[at + 2] = (cells[at + 2] as number) + y * share;
+      cells[at + 3] = (cells[at + 3] as number) + z * share;
+    }
+  }
+  const points: number[] = [], areas: number[] = [];
+  for (let i = 0; i < cells.length; i += 4) {
+    const area = cells[i] as number;
+    if (!area) continue;
+    points.push((cells[i + 1] as number) / area, (cells[i + 2] as number) / area, (cells[i + 3] as number) / area);
+    areas.push(area);
+  }
+  found = { points: new Float32Array(points), area: new Float32Array(areas) };
+  spread.set(geometry, found);
+  return found;
+}
+
+interface Uniform { value: unknown }
+
+/**
+ * The home for someone standing in it: the same walls, floors and furniture as from outside, with a ceiling over every
+ * room, light that comes in at the windows, and a horizon behind the glass. The light is worked out once for each
+ * change of the plan and looked up from then on, so a frame costs no more than from outside.
+ */
+export class Inside {
+  readonly group = new Group();
+  readonly #twins = new Map<Mesh, Mesh>();
+  readonly #casters = new Map<Mesh, Mesh>();
+  readonly #looks = new Map<string, Material>();
+  readonly #ceiling: Mesh;
+  readonly #backdrop: Mesh;
+  readonly #lights = new RoomLights();
+  readonly #map = new Slot();
+  readonly #walls = new Slot();
+  readonly #table = new Slot();
+  readonly #volume = new Slot();
+  readonly #clutter = new Slot();
+  readonly #uniforms: Record<string, Uniform>;
+  /** What the sun sees, drawn once per change into `#shadow`. */
+  readonly #stage = new Scene();
+  readonly #eye = new OrthographicCamera();
+  readonly #solid = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
+  #shadow: WebGLRenderTarget | undefined;
+  #texels: readonly [number, number] = [1, 1];
+  #stale = true;
+  /** Whether some room still shows the light it had before a change. */
+  #dark = false;
+  #shape = "";
+  #standing = "";
+  /** Follows furniture that may have moved, one frame after everything else. */
+  #moved: (() => void) | undefined;
+  /** The light that is in `#volume`. */
+  #lit: readonly Float32Array[] = [];
+
+  constructor() {
+    this.group.name = "inside";
+    this.#uniforms = {
+      uRooms: this.#map.uniform, uWalls: this.#walls.uniform, uTable: this.#table.uniform, uLight: this.#volume.uniform, uClutter: this.#clutter.uniform,
+      uPlan: { value: new Vector4() }, uAcross: { value: new Vector2() }, uLevels: { value: new Vector3() },
+      uClutterLow: { value: new Vector3() }, uClutterSize: { value: new Vector3(1, 1, 1) },
+      uSunShadow: { value: null }, uSunView: { value: new Matrix4() }, uSun: { value: LOW_SUN }, uSoft: { value: new Vector2() },
+    };
+    this.#ceiling = new Mesh(undefined, this.#surface("ceiling", { CEILING: "" }, { uColor: { value: new Color(0xfffbf3) }, uGloss: { value: 0 } }));
+    this.#ceiling.name = "ceiling";
+    this.#ceiling.renderOrder = 2;
+    this.#backdrop = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({ name: "backdrop", ...backdropShader, uniforms: this.#uniforms, side: DoubleSide, depthWrite: false }));
+    this.#backdrop.name = "backdrop";
+    this.#backdrop.renderOrder = 3;
+    for (const mesh of [this.#ceiling, this.#backdrop]) {
+      mesh.frustumCulled = false;
+      mesh.raycast = () => {};
+      this.group.add(mesh);
+    }
+    this.#stage.overrideMaterial = this.#solid;
+    this.#stage.matrixWorldAutoUpdate = false;
+  }
+
+  #surface(name: string, defines: Record<string, string>, own: Record<string, Uniform>): ShaderMaterial {
+    return new ShaderMaterial({ name, ...surfaceShader, defines, uniforms: { ...this.#uniforms, ...own } });
+  }
+
+  /** How a surface looks from inside. It keeps the colour, pattern and offset it has from outside. */
+  #look(source: Material, grain: Texture): Material {
+    let look = this.#looks.get(source.name);
+    if (look) return look;
+    const { name } = source, { color, map, roughness } = source as MeshStandardMaterial, gloss = Math.max(0, 1 - (roughness ?? 1)) ** 1.5;
+    if (name === "contact") {
+      look = source.clone();
+      look.opacity = 0.7;
+    } else if (name === "glazing" || name === "glass") look = new ShaderMaterial({ name, ...glassShader, uniforms: { ...this.#uniforms, uPane: { value: name === "glass" ? 1 : 0 } }, transparent: true, depthWrite: false });
+    else if (name === "furniture") look = this.#surface(name, { FURNITURE: "", KINDS: String(NAMES.length) }, {
+      uGrain: { value: grain }, uGrainSize: { value: grain.repeat }, uTints: { value: NAMES.map(kind => new Color(PALETTE[kind].color)) },
+      uLooks: { value: NAMES.map(kind => { const { roughness, emissiveIntensity = 0 } = PALETTE[kind] as { roughness: number; emissiveIntensity?: number }; return new Vector4((1 - roughness) ** 1.5, WOVEN.has(kind) ? 0.35 : 0, GRAIN[kind] ?? 0, emissiveIntensity); }) },
+      uGlow: { value: new Color(PALETTE.shade.emissive) },
+    });
+    else look = this.#surface(name, map ? { PATTERN: "", ...(map === grain ? { WOOD: "" } : {}), ...(name.endsWith("boards") ? { BOARDS: "" } : {}) } : {}, {
+      uColor: { value: color }, uGloss: { value: gloss }, ...(map ? { uMap: { value: map }, uRepeat: { value: map.repeat }, uGrain: { value: grain } } : {}),
+    });
+    look.polygonOffset = source.polygonOffset;
+    look.polygonOffsetFactor = source.polygonOffsetFactor;
+    look.polygonOffsetUnits = source.polygonOffsetUnits;
+    this.#looks.set(name, look);
+    return look;
+  }
+
+  /** A mesh on the same vertices, which follows what the model shows. */
+  #twin(of: Mesh, twins: Map<Mesh, Mesh>, parent: Group | Scene): Mesh {
+    let twin = twins.get(of);
+    if (!twin) {
+      twin = new Mesh(of.geometry, this.#ceiling.material);
+      twin.name = of.name;
+      twin.matrixAutoUpdate = false;
+      twin.raycast = () => {};
+      twins.set(of, twin);
+      parent.add(twin);
+    }
+    twin.geometry = of.geometry;
+    twin.visible = of.visible;
+    twin.frustumCulled = of.frustumCulled;
+    return twin;
+  }
+
+  /** Follows the building after any change. `dressed` runs once every mesh has its material, before the light is worked out. */
+  show(model: BuildingModel, dressed?: () => void) {
+    const { shown } = model;
+    if (!shown) return;
+    const { plan, view } = shown, elevation = plan.level.elevation, floor = elevation / 1000, high = HEIGHTS_MM.wall / 1000;
+    for (const mesh of [...model.shell.group.children, ...model.furnishings.meshes] as Mesh[]) {
+      const { name } = mesh;
+      if (name === "ground") continue;
+      const twin = this.#twin(mesh, this.#twins, this.group), wall = isWall(name as Surface);
+      if (mesh.visible) twin.material = this.#look(mesh.material as Material, model.grain);
+      // Walls first, because they hide most of the home.
+      twin.renderOrder = wall ? 0 : 1;
+      if (wall || ["cut", "trim", "joinery", "door", "furniture"].includes(name)) this.#twin(mesh, this.#casters, this.#stage);
+    }
+
+    // Only walls, openings and finishes change the light. Furniture just stands in it.
+    const shape = JSON.stringify([elevation, plan.walls, plan.openings, plan.rooms]), first = !this.#shape, changed = shape !== this.#shape;
+    if (changed) {
+      const ceiling = ceilings(view.faces.map(({ outline }) => outline), elevation + HEIGHTS_MM.wall);
+      this.#ceiling.geometry.dispose();
+      if (ceiling) this.#ceiling.geometry = ceiling;
+      this.#ceiling.visible = ceiling !== undefined;
+      this.#twin(this.#ceiling, this.#casters, this.#stage);
+    }
+    dressed?.();
+    if (changed) {
+      this.#shape = shape;
+      this.#cover(roomMap(view), floor, high);
+      // At first all light is made at once. Later the walls move at once and the light of each room follows within a few frames.
+      this.#lights.plan(enclosures(plan, view), high, LOW_SUN);
+      this.#dark = first ? !this.#lights.work() : true;
+      this.#illuminate(this.#lights.rooms);
+    }
+    if (first) this.#furnish(model, floor, high);
+    else this.#moved = () => this.#furnish(model, floor, high);
+    this.#aim(model);
+    this.#stale = true;
+  }
+
+  #cover(map: RoomMap, floor: number, high: number) {
+    const { x, y, cell, width, height, rooms, walls } = map, size = [width, height];
+    this.#map.write(rooms, size, () => flat(new DataTexture(rooms, width, height, RedFormat, UnsignedByteType), NearestFilter));
+    this.#walls.write(walls, size, () => flat(new DataTexture(walls, width, height, RedFormat, UnsignedByteType), LinearFilter));
+    (this.#uniforms.uPlan as { value: Vector4 }).value.set(x / 1000, y / 1000, 1000 / cell / width, 1000 / cell / height);
+    (this.#uniforms.uLevels as { value: Vector3 }).value.set(floor, high, floor + HIGHEST);
+  }
+
+  /** Lays the light of all rooms out in one texture, with a table that tells where each room is in it. */
+  #illuminate(rooms: readonly RoomLight[]) {
+    // Rooms that only change their size keep their light until `prepare` has made new light.
+    const same = rooms.length === this.#lit.length && rooms.every(({ values }, i) => values === this.#lit[i]);
+    this.#lit = rooms.map(({ values }) => values);
+    const width = Math.max(64, ...rooms.map(({ nx }) => nx)), places: (readonly [number, number])[] = [];
+    let x = 0, y = 0, tall = 0;
+    for (const { nx, nz } of rooms) {
+      if (x + nx > width) { x = 0; y += tall; tall = 0; }
+      places.push([x, y]);
+      x += nx;
+      tall = Math.max(tall, nz);
+    }
+    const height = Math.max(8, Math.ceil((y + tall) / 8) * 8), depth = 3 * LEVELS, all = new Uint16Array(same ? 0 : width * height * depth * 4), count = Math.max(1, rooms.length), table = new Float32Array(count * 4 * 4);
+    rooms.forEach(({ nx, nz, values, low, size, tint, sunny }, i) => {
+      const [u, v] = places[i] as readonly [number, number], light = same ? all : halved(values), row = nx * 4;
+      for (let layer = 0; layer < depth && !same; layer++) for (let k = 0; k < nz; k++) {
+        const from = (layer * nz + k) * row;
+        all.set(light.subarray(from, from + row), ((layer * height + v + k) * width + u) * 4);
+      }
+      table.set([...low, 1 / size[0], 1 / size[1], (u + 0.5) / width, (v + 0.5) / height, (nx - 1) / width, (nz - 1) / height, ...tint, sunny ? 1 : 0], i * 16);
+    });
+    if (!same) this.#volume.write(all, [width, height, depth], () => {
+      const texture = flat(new Data3DTexture(all, width, height, depth), LinearFilter) as Data3DTexture;
+      texture.format = RGBAFormat;
+      texture.type = HalfFloatType;
+      return texture;
+    });
+    this.#table.write(table, [4, count], () => flat(new DataTexture(table, 4, count, RGBAFormat, FloatType), NearestFilter));
+  }
+
+  /** Notes how much of the space around each place is taken up by furniture, which keeps light away from what is near it. */
+  #furnish({ building }: BuildingModel, floor: number, high: number) {
+    if (!building) return;
+    // Whole metres, so that moving a wall seldom changes anything here.
+    const { min, max } = building.bounds, items = building.items.filter(({ rug }) => !rug);
+    const x0 = Math.floor(min.x), z0 = Math.floor(min.z), wide = Math.max(1, Math.ceil(max.x) - x0), deep = Math.max(1, Math.ceil(max.z) - z0);
+    const standing = `${x0} ${z0} ${wide} ${deep} ${floor} ${items.map(({ object: { position: { x, y, z }, rotation }, parts }) => `${x} ${y} ${z} ${rotation.y} ${parts[0]?.mesh.geometry.id} ${parts.some(({ mesh }) => mesh.material.name === "glass")}`).join()}`;
+    if (standing === this.#standing) return;
+    this.#standing = standing;
+    const nx = Math.min(512, Math.ceil(wide / CLUTTER)), nz = Math.min(512, Math.ceil(deep / CLUTTER)), ny = Math.ceil(high / CLUTTER) + 1, sum = new Float32Array(nx * ny * nz);
+    const sx = nx / wide, sz = nz / deep, sy = 1 / CLUTTER, layer = nx * nz;
+    for (const { object: { position, rotation }, parts } of items) {
+      const cos = Math.cos(rotation.y), sin = Math.sin(rotation.y);
+      for (const { mesh } of parts) {
+        if (mesh.material.name === "glass") continue;
+        const { points, area } = pointsOn(mesh.geometry) ?? NOTHING;
+        for (let i = 0, k = 0; i < points.length; i += 3, k++) {
+          const px = points[i] as number, pz = points[i + 2] as number;
+          const u = (px * cos + pz * sin + position.x - x0) * sx - 0.5, v = ((points[i + 1] as number) + position.y - floor) * sy - 0.5, w = (pz * cos - px * sin + position.z - z0) * sz - 0.5;
+          const iu = Math.floor(u), iv = Math.floor(v), iw = Math.floor(w);
+          if (iu < 0 || iw < 0 || iv < 0 || iu >= nx - 1 || iw >= nz - 1 || iv >= ny - 1) continue;
+          const fu = u - iu, fv = v - iv, fw = w - iw, full = (area[k] as number) / (CLUTTER * CLUTTER), at = iv * layer + iw * nx + iu;
+          for (let c = 0; c < 8; c++) {
+            const to = at + (c & 1) + (c & 2 ? layer : 0) + (c & 4 ? nx : 0);
+            sum[to] = (sum[to] as number) + full * (c & 1 ? fu : 1 - fu) * (c & 2 ? fv : 1 - fv) * (c & 4 ? fw : 1 - fw);
+          }
+        }
+      }
+    }
+    const texels = new Uint8Array(sum.length);
+    for (let i = 0; i < sum.length; i++) texels[i] = Math.min(255, (sum[i] as number) * 255);
+    // Always a new texture. In Chromium on Windows the smaller levels of a 3D texture came out wrong when it was written a second time.
+    this.#clutter.dispose();
+    this.#clutter.write(texels, [nx, nz, ny], () => {
+      const texture = flat(new Data3DTexture(texels, nx, nz, ny), LinearFilter) as Data3DTexture;
+      texture.format = RedFormat;
+      texture.type = UnsignedByteType;
+      texture.minFilter = LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      return texture;
+    });
+    (this.#uniforms.uClutterLow as { value: Vector3 }).value.set(x0, floor, z0);
+    (this.#uniforms.uClutterSize as { value: Vector3 }).value.set(1 / wide, 1 / deep, 1 / (ny * CLUTTER));
+  }
+
+  /** Points the sun at the home, no wider than it is. */
+  #aim({ building }: BuildingModel) {
+    const bounds = building?.bounds;
+    if (!bounds || bounds.isEmpty()) return;
+    const eye = this.#eye, middle = bounds.getCenter(new Vector3()), far = bounds.getSize(new Vector3()).length();
+    eye.up.set(0, 0, -1);
+    eye.position.copy(middle).addScaledVector(LOW_SUN, far);
+    eye.lookAt(middle);
+    eye.updateMatrixWorld();
+    const seen = bounds.clone().applyMatrix4(eye.matrixWorldInverse);
+    // Whole steps, so that a moving wall seldom needs another texture.
+    const [across, up] = [seen.max.x - seen.min.x, seen.max.y - seen.min.y].map(size => Math.min(SHADOW, Math.ceil((size + 2 * SOFT_M) / TEXEL_M / 64) * 64)) as [number, number];
+    const wide = Math.max(across * TEXEL_M, seen.max.x - seen.min.x + 2 * SOFT_M) / 2, high = Math.max(up * TEXEL_M, seen.max.y - seen.min.y + 2 * SOFT_M) / 2, x = (seen.min.x + seen.max.x) / 2, y = (seen.min.y + seen.max.y) / 2;
+    [eye.left, eye.right, eye.bottom, eye.top, eye.near, eye.far] = [x - wide, x + wide, y - high, y + high, 0.1, far * 2];
+    eye.updateProjectionMatrix();
+    (this.#uniforms.uSunView as { value: Matrix4 }).value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+    (this.#uniforms.uSoft as { value: Vector2 }).value.set(1 / across, 1 / up);
+    this.#texels = [across, up];
+  }
+
+  /** Gets ready for a frame after a change. Returns whether another frame has to follow, because some light or shade is still missing. */
+  prepare(renderer: WebGLRenderer): boolean {
+    if (this.#stale) this.#cast(renderer);
+    else if (this.#moved) {
+      this.#moved();
+      this.#moved = undefined;
+    } else if (this.#dark) {
+      this.#dark = !this.#lights.work(WORK_MS);
+      this.#illuminate(this.#lights.rooms);
+    }
+    return this.#dark || this.#moved !== undefined;
+  }
+
+  /** Draws the shadow of the sun. */
+  #cast(renderer: WebGLRenderer) {
+    this.#stale = false;
+    const [across, up] = this.#texels;
+    if (this.#shadow?.width !== across || this.#shadow.height !== up) {
+      this.#dropShadow();
+      const depth = new DepthTexture(across, up, UnsignedIntType);
+      depth.compareFunction = LessEqualCompare;
+      depth.minFilter = depth.magFilter = LinearFilter;
+      this.#shadow = new WebGLRenderTarget(across, up, { depthTexture: depth, generateMipmaps: false });
+      (this.#uniforms.uSunShadow as Uniform).value = depth;
+    }
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.#shadow);
+    renderer.render(this.#stage, this.#eye);
+    renderer.setRenderTarget(before);
+  }
+
+  #dropShadow() {
+    this.#shadow?.depthTexture?.dispose();
+    this.#shadow?.dispose();
+    this.#shadow = undefined;
+    (this.#uniforms.uSunShadow as Uniform).value = null;
+  }
+
+  /** Frees everything on the graphics card but the shaders, which take longest to make. It comes back with the next `show`. */
+  leave() {
+    for (const slot of [this.#map, this.#walls, this.#table, this.#volume, this.#clutter]) slot.dispose();
+    this.#dropShadow();
+    this.#ceiling.geometry.dispose();
+    this.#backdrop.geometry.dispose();
+    this.#lights.clear();
+    this.#shape = this.#standing = "";
+    this.#lit = [];
+    this.#moved = undefined;
+    this.#stale = true;
+    this.#dark = false;
+  }
+
+  /** Every upload belonged to a graphics context that is gone. What is in use goes up again with the next `show`. */
+  lost() {
+    this.leave();
+    this.#release();
+  }
+
+  #release() {
+    for (const look of [...this.#looks.values(), this.#ceiling.material as Material, this.#backdrop.material as Material, this.#solid]) look.dispose();
+  }
+
+  dispose() {
+    this.leave();
+    this.#release();
+    this.#looks.clear();
+    this.#twins.clear();
+    this.#casters.clear();
+    this.#stage.clear();
+    this.group.clear();
+    this.group.removeFromParent();
+  }
+}

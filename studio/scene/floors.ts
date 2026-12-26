@@ -10,7 +10,7 @@ export interface Drawing { readonly positions: Float32Array; readonly colors: Fl
 type Corner = readonly [x: number, y: number, shade: number];
 
 /** An orthogonal outline as rectangles, cut at every corner. */
-function rectangles(outline: readonly Point[]): Box[] {
+export function rectangles(outline: readonly Point[]): Box[] {
   const rows = [...new Set(outline.map(p => p.y))].sort((a, b) => a - b), boxes: Box[] = [];
   for (let i = 1; i < rows.length; i++) {
     const top = rows[i - 1] as number, bottom = rows[i] as number, middle = (top + bottom) / 2;

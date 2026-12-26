@@ -32,6 +32,23 @@ Realistic still images stay in a later phase. The [order of the next features](.
 | Wood | Oak, walnut | Painted white, black |
 | Worktops | Pale stone | Oak, dark stone |
 
+## How the walk works in step 6
+
+| Question | Decision |
+| --- | --- |
+| How it starts | A **Walk** button in the 3D view. It starts in the selected room, or beside the selected furniture or opening. Otherwise, and when a wall is selected, it starts just inside a door that leads outside, or else in the largest room |
+| First view | In each room, the place and direction that show the most furniture, windows and distance, a little downwards, with no wall, open door or tall object right in front |
+| How it ends | Escape or the same button. The orbit view comes back exactly as it was |
+| Moving | W A S D or the arrow keys walk, a drag looks around, and a click or tap on the floor walks there through the doors. A list of rooms stands you in any room at once, so a big home is quick to look through and a room without a door can be seen too |
+| Screen | The picture fills the window under the header. Drawing tools and Properties come back when the walk ends |
+| Body | Eyes 1.6 m above the floor and a body 450 mm wide, walking at about 1.4 m per second. Walls, windows, door leaves and furniture stop it, and it slides along them. Rugs do not |
+| Editing | None while walking. The keys that rotate, delete or duplicate do nothing until the walk ends. Undo and redo still work and keep the place |
+| Seen from inside | Walls at full height and a plain ceiling. Daylight comes through the windows, and a room without a window stays readable |
+| Touch | Works on a phone too: a drag looks around and a tap walks. Yash tries versions on an iPhone |
+| Reduced motion | A click on the floor moves at once too, without gliding |
+
+The walk only changes the view. It saves nothing in the plan.
+
 ## Limits that apply to every step
 
 - Orbit frame interval p95 of 33.4 ms or less on this machine's integrated graphics, and plan feedback p95 of 50 ms or less. The current scene measured 16.9 ms.
@@ -50,3 +67,4 @@ Realistic still images stay in a later phase. The [order of the next features](.
 - **Moving objects in 3D.** Yash asked for this on 2026-12-25, together with selecting. Walls, doors and windows can be selected in 3D and are still moved in the plan or by typing a size, because dragging a wall in perspective is hard to aim.
 - **Only selected furniture is dragged.** A first click selects and a drag then moves it. A drag on anything else turns the view, so looking around never moves an object by accident.
 - **A gridded ground.** Yash chose this on 2026-12-25 over the empty background. It says nothing about the building around the home, so it suits an apartment as well as a house.
+- **Light inside is worked out from the plan.** Each room gets a small grid of daylight from its windows, doors and wall colours, made again only when the plan changes. Frames just look it up, so no light source per window is needed and walking stays fast. A room without a window gets a soft light from above, because a correct picture would show it nearly black. Outside the windows are only a pale sky and level ground.

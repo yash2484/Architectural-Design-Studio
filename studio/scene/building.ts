@@ -1,4 +1,4 @@
-import { Box3, type BufferGeometry, Group, type Intersection, type Material, Mesh } from "three";
+import { Box3, type BufferGeometry, Group, type Intersection, type Material, Mesh, type Texture } from "three";
 import { analyze } from "../../packages/plan/engine.ts";
 import { type FloorFinish, floorFinish, wallFinish } from "../../packages/plan/finishes.ts";
 import type { Box, FurnitureKind, Item, Opening, Plan, Point } from "../../packages/plan/model.ts";
@@ -614,6 +614,7 @@ export class BuildingModel {
   /** Draws everything else of the building in the same way. */
   readonly shell = new Shell();
   #plan: Plan | undefined;
+  #view: View | undefined;
   #building: Building | undefined;
   #heights = FULL;
 
@@ -626,6 +627,12 @@ export class BuildingModel {
   get building(): Building | undefined {
     return this.#building;
   }
+
+  /** The plan that is shown and what the engine made of it. */
+  get shown(): { readonly plan: Plan; readonly view: View } | undefined { return this.#plan && this.#view && { plan: this.#plan, view: this.#view }; }
+
+  /** The pattern of all wood. */
+  get grain(): Texture { return this.#surfaces.grain; }
 
   /** Every material the building has used so far, also those it does not show now. */
   get materials(): readonly Material[] { return [...this.#surfaces.made, ...Object.values(this.#finishes), this.furnishings.material]; }
@@ -643,11 +650,13 @@ export class BuildingModel {
     if (previous && this.#plan && sameShape(this.#plan, plan)) {
       const changed = previous.repaint(plan, view);
       this.#plan = plan;
+      this.#view = view;
       if (changed) this.#show();
       return changed;
     }
     if (previous && this.#plan && previous.rearrange(this.#plan, plan)) {
       this.#plan = plan;
+      this.#view = view;
       this.#show();
       return true;
     }
@@ -655,6 +664,7 @@ export class BuildingModel {
     this.root.add(next.group);
     this.#building = next;
     this.#plan = plan;
+    this.#view = view;
     previous?.dispose(next);
     this.#show();
     return true;
@@ -675,7 +685,7 @@ export class BuildingModel {
   dispose() {
     this.#building?.dispose();
     this.#building = undefined;
-    this.#plan = undefined;
+    this.#plan = this.#view = undefined;
     this.furnishings.dispose();
     this.shell.dispose();
     for (const material of this.materials) material.dispose();

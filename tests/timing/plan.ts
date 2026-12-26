@@ -1,9 +1,11 @@
 // Runs after the parallel suite, in its own process, so other test files do not compete for the CPU.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyProposal } from "../../packages/plan/engine.ts";
-import type { Plan, Wall } from "../../packages/plan/model.ts";
+import { banyanPlan } from "../../fixtures/banyan.ts";
+import { analyze, applyProposal } from "../../packages/plan/engine.ts";
+import type { Plan, Point, Wall } from "../../packages/plan/model.ts";
 import { topology } from "../../packages/plan/topology.ts";
+import { roomId, walkable } from "../../packages/plan/walk.ts";
 import { lattice, roomGrid, wall } from "../grids.ts";
 
 /** Milliseconds at p50 and p95 over `runs` runs after warm-up. */
@@ -57,6 +59,16 @@ function shiftedRooms(): () => void {
   return () => applyProposal(source, edits, 0);
 }
 cases.push(["identity checks for 100 shifted named rooms", 50, shiftedRooms(), 50, 10]);
+
+// The apartment has 18 rooms and 103 items. Each route starts where the one before it ended.
+const home = analyze(banyanPlan);
+cases.push(["where one can walk in the apartment", 50, () => walkable(banyanPlan, home), 60, 10]);
+const floor = walkable(banyanPlan, home), spots = home.faces.map((face, i) => floor.spot(roomId(face, i))?.at as Point);
+let visit = 0;
+cases.push(["a route through the apartment", 16, () => {
+  visit++;
+  floor.route(spots[(visit * 7) % spots.length] as Point, spots[(visit * 7 + 7) % spots.length] as Point);
+}, 200, 20]);
 
 for (const [name, limit, run, runs, warmUp] of cases)
   test(`${name} within ${limit} ms at p95`, (t) => {

@@ -1,17 +1,36 @@
 // Selecting and editing in the 3D view with real mouse and keyboard input. Each action has to save the same plan as in Plan.
-const assert=require('node:assert/strict');
+const assert=require('node:assert/strict'),{mkdirSync,writeFileSync}=require('node:fs'),{join}=require('node:path');
 const {viewOf}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{banyanPlan}=require('../fixtures/banyan.ts');
 const {furnitureBounds}=require('../packages/plan/furniture.ts');
+const KEPT=join(__dirname,'../test-results');
 
 /** Counts what the page draws and what it holds on the graphics card. */
 function count(){
-  const P=WebGL2RenderingContext.prototype;window.draws=0;window.live={};
+  const P=WebGL2RenderingContext.prototype;window.draws=0;window.pictures=0;window.live={};
   for(const kind of ['Buffer','Texture','Program','VertexArray']){
     const make=P[`create${kind}`],drop=P[`delete${kind}`];window.live[kind]=0;
     P[`create${kind}`]=function(...args){window.live[kind]++;return make.apply(this,args);};
     P[`delete${kind}`]=function(thing){if(thing)window.live[kind]--;return drop.call(this,thing);};
   }
-  const draw=P.drawElements;P.drawElements=function(...args){window.draws++;return draw.apply(this,args);};
+  let gl;const draw=P.drawElements;P.drawElements=function(...args){window.draws++;gl=this;return draw.apply(this,args);};
+  // Software takes a second or more for a picture, and the page would run up to half a minute ahead of it. Reading a point makes each frame wait for its picture.
+  const ask=window.requestAnimationFrame.bind(window),point=new Uint8Array(4);
+  window.requestAnimationFrame=work=>ask(time=>{const before=window.draws;work(time);if(window.draws>before)window.pictures++;gl?.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,point);});
+  /** Resolves when nothing was drawn for a time in which the browser could show pictures. */
+  window.rest=async wait=>{
+    for(let last=-1;last!==window.draws;){
+      last=window.draws;await new Promise(done=>setTimeout(done,wait));
+      for(let i=0;i<2;i++)await new Promise(done=>requestAnimationFrame(done));
+    }
+  };
+}
+
+/** Both pictures are the same. If not, they are kept in test-results, from where GitHub offers them for download. */
+function alike(one,other,message='the same picture'){
+  if(one.equals(other))return;
+  const name=`${message.replace(/\W+/g,'-')}-${process.pid}`;mkdirSync(KEPT,{recursive:true});
+  writeFileSync(join(KEPT,`${name}-1.png`),one);writeFileSync(join(KEPT,`${name}-2.png`),other);
+  assert.fail(`${message}: compare ${name}-1.png and ${name}-2.png in test-results`);
 }
 
 /** A plan without its revision and the random part of new IDs. */
@@ -20,7 +39,7 @@ const settled=({revision:_,...plan})=>JSON.parse(JSON.stringify(plan).replace(/i
 /** The app in a project of its own. */
 async function open(browser,url,home,options,errors){
   const context=await browser.newContext(options),p=await context.newPage(),at=id=>p.locator(`#${id}`);
-  p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
+  p.setDefaultTimeout(30000);p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.text().includes('INVALID_')||m.text().includes('THREE')&&!m.text().includes('Context'))errors.push(m.text());});
   await p.addInitScript(count);
   const saved=()=>p.getByText(/^(Saved locally|Local project)$/).waitFor();
@@ -56,7 +75,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
   const canvas=p.locator('#scene canvas'),hint=()=>at('hint').innerText();
   const chosen=()=>at('element').inputValue(),cursor=()=>canvas.evaluate(node=>node.style.cursor),opened=()=>at('apply').isEnabled();
   /** The view stopped turning and nothing draws any more. */
-  const still=()=>p.evaluate(async()=>{for(let last=-1;last!==window.draws;){last=window.draws;await new Promise(done=>setTimeout(done,150));}});
+  const still=()=>p.evaluate(()=>window.rest(150));
   const source={willow:willowPlan,banyan:banyanPlan}[home];
   let turned=0,box;
   /** Plan stays on screen until 3D is ready, which takes a moment on a slow machine. A click before that would land in Plan. */
@@ -244,10 +263,12 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       await loss.evaluate(ext=>ext.loseContext());await p.locator('[data-scene-state="lost"]').waitFor({state:'attached'});await p.mouse.up();
       assert.ok(await at('drawing').isVisible());assert.ok(await opened(),'the preview is still there');await click('cancel');
       await loss.evaluate(ext=>ext.restoreContext());await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
-      await to3dView();await bare();assert.ok(marked.equals(await canvas.screenshot()),'the picture came back with its selection');
+      await to3dView();await bare();alike(marked,await canvas.screenshot(),'the picture came back with its selection');
       await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa);
     }
     assert.deepEqual(errors,[]);console.log(width,home,...chapters,'in 3D passed',browser.version());
   }catch(error){console.error(width,home,errors,await at('error').textContent().catch(()=>''),await hint().catch(()=>''));throw error;}
   finally{await Promise.all([three,flat].map(({context})=>context.close()));}
 };
+module.exports.open=open;
+module.exports.alike=alike;
