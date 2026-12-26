@@ -71,10 +71,11 @@ The [plan engine](packages/plan/README.md) stores walls, openings, rooms and fur
 
 ### Speed
 
-We measured the 3D view at 1440 × 900 on a laptop with an i7-1265U and Intel Iris Xe graphics, in Chromium. The values are 95th percentiles for the larger home, Banyan.
+We measured the app at 1440 × 900 on a laptop with an i7-1265U and Intel Iris Xe graphics, in Chromium. The values are 95th percentiles for the larger home, Banyan.
 
 | Action | Measured | Limit |
 | --- | --- | --- |
+| Drag a wall in Plan | 28 to 30 ms | 50 ms |
 | Change a wall in 3D | 36 to 41 ms | 50 ms |
 | Drag a sofa in 3D | 36 ms | 50 ms |
 | Turn the view | 17 ms per frame | 33.4 ms |
