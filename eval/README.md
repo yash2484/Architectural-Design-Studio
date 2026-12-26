@@ -19,7 +19,7 @@ The exit code is 1 when a pass mark is missed. `--json` is optional and writes e
 | 20 contradictions | called `impossible` | none |
 | 20 unsupported or unclear requests | refused with the right field | none |
 
-The run also lists every invalid option with the rule it breaks, and every case that gets another answer the second time. These have no pass mark. `none` for a contradiction is honest, but it counts as a miss.
+The run also fails on any invalid option, on any case that gets another answer the second time and on any error, and lists them with the rule they break. The integrator added these three marks after the second run, which had none of them. The contradictions and unsupported requests have no pass mark. `none` for a contradiction is honest, but it counts as a miss.
 
 - `feasible.ts` has the briefs. Each comes with a witness, which is a furnished plan that meets it. `build.ts` draws the witnesses from short sketches.
 - `contradictions.ts` has a short proof for each request. The four kinds of proof are explained and computed there.

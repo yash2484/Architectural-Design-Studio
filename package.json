@@ -10,6 +10,7 @@
     "bench:plan": "node benchmarks/plan.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test && npm run test:timing",
+    "eval:layouts": "node eval/plans/run.ts",
     "test:timing": "node --test tests/timing/plan.ts",
     "journeys": "node benchmarks/journeys.ts",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"

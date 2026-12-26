@@ -42,3 +42,14 @@ A larger `min` in the brief replaces the area. The main bedroom is at least as l
 - `impossible` needs a proof from the numbers above, and the text states the numbers.
 - `none` only says that the tried arrangements had nothing.
 - Two options differ in which rooms connect or in where the zones lie. A mirror image is no new option.
+
+## How open points are read
+
+The search and the checker were written apart. Where this page left room, they read it like this.
+
+- The 1,200 mm of window can be split over several windows. The search always places one that is wide enough.
+- Doors stand open when somebody walks, so a leaf can be in the way.
+- `near` with `walk` means at most 8 m between the middles of the two rooms.
+- A `want` counts as met from 97 to 120 % of it.
+- A door between a bedroom and the bathroom is against the rules for ways, so that wish is always missed.
+- The front of a washbasin is opposite its back, which is in the east before any turn. A bed, sofa, table, shower or bathtub can be used from any free side.

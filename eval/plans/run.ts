@@ -67,21 +67,22 @@ async function main() {
 
   const all = [...homes, ...proofs, ...refusals], ids = (cases: readonly { readonly id: string }[]) => list(cases.map(({ id }) => id));
   const valid = homes.filter(home => home.valid), two = homes.filter(home => home.two), wrong = homes.filter(home => home.kind === "impossible"), times = homes.map(({ ms }) => ms), p95 = share(times, 0.95);
-  const passed = [valid.length >= MARKS.valid, two.length >= MARKS.two, wrong.length <= MARKS.falseImpossible, p95 <= MARKS.p95] as const, word = (ok: boolean) => ok ? "pass" : "MISSED";
   const options = homes.flatMap(home => home.options.map(option => ({ id: home.id, ...option }))), broken = options.filter(option => option.broken.length);
+  const changed = all.filter(({ same }) => !same), threw = all.filter(({ kind }) => kind === "threw");
+  const passed = [valid.length >= MARKS.valid, two.length >= MARKS.two, wrong.length <= MARKS.falseImpossible, p95 <= MARKS.p95, !broken.length, !changed.length, !threw.length] as const, word = (ok: boolean) => ok ? "pass" : "MISSED";
   console.log(`Feasible briefs (${homes.length})
   with a valid option        ${valid.length}, needs ${MARKS.valid}: ${word(passed[0])}${ids(homes.filter(home => !home.valid))}
   with two distinct options  ${two.length}, needs ${MARKS.two}: ${word(passed[1])}
   called impossible          ${wrong.length}, allows ${MARKS.falseImpossible}: ${word(passed[2])}${wrong.map(({ id }) => ` ${id}`).join("")}
   time                       p50 ${share(times, 0.5).toFixed(0)} ms, p95 ${p95.toFixed(0)} ms, allows ${MARKS.p95}: ${word(passed[3])}
-  invalid options            ${broken.length} of ${options.length}, no pass mark${broken.map(({ id, family, broken: rules }) => `\n    ${id} (${family}): ${rules.join("; ")}`).join("")}
+  invalid options            ${broken.length} of ${options.length}, allows 0: ${word(passed[4])}${broken.map(({ id, family, broken: rules }) => `\n    ${id} (${family}): ${rules.join("; ")}`).join("")}
 Contradictions (${proofs.length})
   called impossible          ${proofs.filter(({ right }) => right).length}, no pass mark${list(proofs.filter(({ right }) => !right).map(({ id, kind }) => `${id} ${kind}`))}
 Unsupported requests (${refusals.length})
   refused for the right field ${refusals.filter(({ right }) => right).length}, no pass mark${list(refusals.filter(({ right }) => !right).map(({ id, kind, named }) => `${id} ${kind}${named.length ? ` (${named.join("+")})` : ""}`))}
 All cases (${all.length})
-  other answer the second time ${all.filter(({ same }) => !same).length}, no pass mark${all.filter(({ same }) => !same).map(({ id }) => ` ${id}`).join("")}
-  failed with an error         ${all.filter(({ kind }) => kind === "threw").length}, no pass mark${all.filter(({ kind }) => kind === "threw").map(({ id }) => ` ${id}`).join("")}`);
+  other answer the second time ${changed.length}, allows 0: ${word(passed[5])}${changed.map(({ id }) => ` ${id}`).join("")}
+  failed with an error         ${threw.length}, allows 0: ${word(passed[6])}${threw.map(({ id }) => ` ${id}`).join("")}`);
   if (json) writeFileSync(json, `${JSON.stringify({ marks: MARKS, passed: passed.every(Boolean), homes, contradictions: proofs, unsupported: refusals }, undefined, 2)}\n`);
   return passed.every(Boolean);
 }

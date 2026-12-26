@@ -1,5 +1,27 @@
 # Project progress
 
+## 2026-12-26 — Suggested layouts, and the rest of easier to use
+
+**Built on `feat/suggested-layouts`.** Yash asked for both in one pull request with one review. The integrator wrote the rules in [packages/layout/README.md](packages/layout/README.md), the interface and the work for phones. One delegate built the search and another the test set with its checker, each in a worktree of its own and without seeing the other's work.
+
+**Suggested layouts.** Four short questions ask for the size, the rooms, the front door with the neighbours, and wishes. The search runs in a worker and shows up to three furnished plans with their areas, drawbacks and missed wishes. Each one opens as a plan of its own. If a home cannot fit, the numbers say why. If the search finds nothing, it says that this is no proof, and offers the smallest change that it found to work.
+
+**A blank plan** offers a first room by its size. Walls go on from corner to corner and are kept in one step.
+
+**Phones and tablets.** A swipe moves the plan, two fingers zoom, and only what a tap has selected can be dragged. Names keep a readable size. On a phone the properties are in a sheet at the bottom, and the page no longer scrolls. The journeys that scrolled the page or used the properties on a phone now open the sheet first.
+
+**The walk.** Visitors go around corners instead of stopping at them. A ring marks the floor under the mouse with the name of the next room, and touch screens have a stick. **Help** has the basics and the keys.
+
+**Held-out test, `npm run eval:layouts`.** On 60 feasible briefs that the author of the search never saw, 57 got a valid layout (54 needed) and 55 got two distinct ones (42 needed). None was wrongly called impossible, all 159 layouts were valid, and the 95th percentile of the time was 0.43 to 0.63 s in three runs (2 s allowed). It called 15 of 20 contradictions impossible and answered the other five with "nothing found", which is honest but weaker. All 20 unsupported requests were refused for the right field.
+
+**The first run of that test missed two marks,** with 38 and 22. All 89 refused layouts broke one rule, "nobody gets to the washbasin". The checker had the front of the washbasin on the wrong side, against the drawings that existed before. Its own examples had the same mistake. The author of the test set confirmed and corrected it. No brief, pass mark or tolerance changed. The numbers of the first run cannot be compared with the later ones.
+
+**Checked on the combined code.** Lint and types are clean, 487 unit tests and 6 speed tests pass, and all 16 browser journeys pass, three of them new. In Banyan, a wall drag took 31 to 32 ms at the 95th percentile (25 to 30 ms on `main`), a sofa drag 22 to 24 ms (22 ms) and the walk 17 ms per frame. Measured in visible Chromium at 1440 × 900 on Yash's laptop on battery, 90 moves twice each.
+
+**Known limits.** Large homes look sparse. Kitchens and bathrooms can have no window, and the layout says so. The table is drawn with six places and gets four chairs on small plots. The briefs were made up by an agent and are no sample of real households.
+
+**Not checked:** real phones, Safari, Firefox and screen readers, and nobody outside the project has tried it.
+
 ## 2026-12-26 — Easier to use, first pull request
 
 **Built on `feat/ux-pass`.** The four things Yash chose from the UX review. The integrator built the header, the plan menu and the first screen. One delegate built the small plan and one the messages, each in a worktree of its own.
@@ -29,6 +51,8 @@ Three smaller findings are fixed as well. The question before a walk stayed alth
 The smaller findings are fixed too. The status line says "Kept" and no longer claims that a change is saved before it is. A plan that comes back under another name is announced with that name. A 3D view that does not load no longer leaves "Opening the walk…" behind. A walk that began in Plan ends in Plan when the visitor switches to a plan without rooms. Long plan names stay inside their buttons, and they no longer widen the walk on a phone.
 
 **Speed when the laptop is slowed down.** The second reviewer measured with the processor at about 45 % of its speed. There, dragging a wall in Plan took 59 to 60 ms, over the limit of 50 ms, against 95 ms before this branch. The sofa took 36 ms in Plan and 35 ms in 3D, and turning the view and walking stayed at 16.9 ms per frame.
+
+**Third independent review, of `2b2bba0`: PASS.** Dragging a wall took 26 to 27 ms there, against 40 to 42 ms on `main`, without a visible window. Yash approved the merge, and PR #12 is in `main` as `e2c2e4a`. One accepted limit: the strip of floor inside a doorway does not count for the 0.25 m² rule.
 
 **Not checked:** real phones, Safari, Firefox and screen readers, and nobody outside the project has tried it. The remaining points of the phase are marked in [design/UX-REVIEW.md](design/UX-REVIEW.md).
 
