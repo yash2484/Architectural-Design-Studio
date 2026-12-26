@@ -203,6 +203,7 @@ module.exports=async(browser,url,only='')=>{
       const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
       await a.p.route(scenePath,route=>route.abort());
       await a.at('model').click();await a.notice(/3D view could not be loaded/).waitFor();
+      await a.at('walk').click();await a.p.waitForFunction(()=>document.getElementById('hint').textContent==='The 3D view could not be loaded.');
       await a.at('element').selectOption('north-1');assert.ok(await a.action('Reload to try again').isVisible());
       assert.ok(await a.at('drawing').isVisible());
       await a.p.unroute(scenePath);await Promise.all([a.p.waitForEvent('load'),a.action('Reload to try again').click()]);

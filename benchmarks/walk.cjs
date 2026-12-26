@@ -163,6 +163,8 @@ async function steady(browser,url,errors){
     await start();await click('new');await p.keyboard.press('w');await at('confirm').click();await saved();assert.ok(await at('walk-bar').isHidden());assert.ok(await at('drawing').isVisible());
     await show();await click('walk');assert.match(await hint(),/^Draw walls around a room first/,'an empty plan has nowhere to walk');assert.ok(await at('walk-bar').isHidden());
     await at('project').selectOption('0');await still();await click('fit');await select('');await start();alike(entry,await picture());await click('plan');assert.ok(await at('drawing').isVisible());assert.ok(await p.locator('aside').isVisible());
+    // A walk that began in Plan ends there too when the list opens a plan without rooms.
+    await start();await at('project').selectOption(String(await at('project').locator('option').count()-1));await saved();assert.ok(await at('walk-bar').isHidden());assert.equal(await view(),'plan');assert.ok(await at('drawing').isVisible());await at('project').selectOption('0');await saved();
 
     // A lost graphics context ends the walk, and the next one works.
     await show();await start();const loss=await canvas.evaluateHandle(node=>node.getContext('webgl2').getExtension('WEBGL_lose_context'));
@@ -257,6 +259,8 @@ async function touch(browser,url,errors){
   const app=await enter(browser,url,{viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'},errors),{p,at,canvas,still,picture,ring,plan}=app;
   try{
     // Further down the page than the header is a room's own button. The page is there again after the walk.
+    // A long name of the plan does not make the walk wider than the phone.
+    await planMenu(p,'rename');await at('name').fill('The house of my grandparents near the lake, second version');await at('confirm').tap();await app.saved();
     const before=await plan();await app.select('hall');await p.evaluate(()=>scrollTo(0,70));const orbit=await picture();
     await at('walk-here').tap();assert.ok(!await ring(),'no ring after a tap');await p.locator('.by-touch').waitFor();await still();await layout(p,true);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const box=await canvas.boundingBox(),x=box.x+box.width*.3,y=box.y+box.height*.7,cdp=await app.context.newCDPSession(p);

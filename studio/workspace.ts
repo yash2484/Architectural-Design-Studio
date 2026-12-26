@@ -226,7 +226,8 @@ function warn(all:readonly Warning[]){
 }
 /** Another alternative keeps the camera when its outline is about the same, so that the two can be compared. */
 function showScene(){
-  if(walking){if(base.faces.length)listRooms();else endWalk();}
+  // A home without rooms ends the walk, in the view that it was started from.
+  if(walking){if(base.faces.length)listRooms();else{leaveWalk();if(!model)return;}}
   const {walls}=current(),outline=walls.length?extent(walls):undefined;
   scene?.update(current(),pending?.view??base);
   if(sceneBranch!==doc.active?!framed||!outline||!sameOutline(framed,outline):!framed&&outline){scene?.fit();framed=outline;}
@@ -290,6 +291,7 @@ async function openModel():Promise<boolean>{
     // Chromium remembers a failed module download until the page reloads, so importing again cannot work.
     notify('model','The 3D view could not be loaded. You can keep working in Plan, or reload the page to try again. Saved work is kept when you reload.',
       [['Reload to try again',reload],['Close',()=>notify('model')]]);
+    hint('The 3D view could not be loaded.');
     return false;
   }
   notify('model');
@@ -642,7 +644,7 @@ function commit(){
   if(!pending||invalidFurniture)return;
   const item=previewItem(),added=item&&!doc.plan.items.some(({id})=>id===item.id);
   const what=summary({plan:doc.plan,view:base},pending,selected);
-  const text=removing?.done??`${added?`${kindTitle(item)} added`:`${saving?'Saved':'Kept'}: ${what}`} · Undo takes it back`;
+  const text=removing?.done??`${added?`${kindTitle(item)} added`:`Kept: ${what}`} · Undo takes it back`;
   save(record(doc,pending.plan));focusDrawing();
   hint(`${text}${added&&furniture.open?' · Choose the next object, or press F to search':''}`);note(text);
 }
@@ -683,7 +685,8 @@ function showDeleted(){
       const {name,steps}=gone.branch,edits=steps.length-1,same=all.filter(other=>other===name).length>1;
       return [one?'Bring it back':`Bring back ${name}${same?` (${edits||'no'} change${edits===1?'':'s'})`:''}`,()=>{
         if(unfinished()){remind();return;}
-        deleted.splice(deleted.indexOf(gone),1);openPlan(putBack(doc,gone.branch,gone.at));showDeleted();hint(`${name} is back.`);
+        deleted.splice(deleted.indexOf(gone),1);openPlan(putBack(doc,gone.branch,gone.at));showDeleted();
+        const now=doc.branches[doc.active]?.name;hint(now===name?`${name} is back.`:`${name} is back as ${now}.`);
       }];
     }),
     ['Close',()=>{notify('deleted');hint('Deleted plans stay in the menu beside the plan’s name until you close or reload this page.');}],

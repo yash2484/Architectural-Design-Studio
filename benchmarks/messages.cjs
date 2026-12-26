@@ -51,7 +51,7 @@ async function desktop(browser,url,errors){
     await p.waitForTimeout(800);await p.mouse.click(...await point(9000,700));assert.equal(await moving(),1);await shot('waiting');
     await p.emulateMedia({reducedMotion:'reduce'});await p.waitForTimeout(800);await p.mouse.click(...await point(9000,700));assert.equal(await moving(),0);
     await p.emulateMedia({reducedMotion:'no-preference'});
-    await apply();assert.equal(await hint(),'Saved: Bedroom 1 +0.68 m², Bedroom 2 −0.68 m² · Undo takes it back');assert.ok(!await at('change').isVisible());
+    await apply();assert.equal(await hint(),'Kept: Bedroom 1 +0.68 m², Bedroom 2 −0.68 m² · Undo takes it back');assert.ok(!await at('change').isVisible());
     await click('undo');await saved();
 
     // A change without a change of area names the object.
@@ -178,7 +178,7 @@ async function phone(browser,url,errors){
     for(const id of ['change','apply','cancel'])assert.ok(await seen(id),`${id} is on the screen after the tap`);await shot('phone-waiting');
     await at('walk').tap();const answers=await p.locator('#notices button').evaluateAll(all=>all.map(one=>one.getBoundingClientRect().height));
     assert.ok(answers.length===2&&answers.every(height=>height>=44),`large enough to tap: ${answers}`);
-    await at('apply').tap();await saved();assert.equal(await at('change').innerText(),'Saved: Bedroom 1 +0.68 m², Bedroom 2 −0.68 m² · Undo takes it back');
+    await at('apply').tap();await saved();assert.equal(await at('change').innerText(),'Kept: Bedroom 1 +0.68 m², Bedroom 2 −0.68 m² · Undo takes it back');
     await select('item-8');assert.equal(await at('change').innerText(),'');
     await p.locator('[data-remove]').tap();assert.equal(await at('apply').innerText(),'Delete sofa');await shot('phone-delete');
     await p.evaluate(()=>scrollTo(0,0));await p.touchscreen.tap(...await point(9600,2400));

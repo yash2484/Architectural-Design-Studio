@@ -296,7 +296,7 @@ async function plans(browser){
     await notice.getByRole('button',{name:'Bring back Idea (2 changes)'}).click();await saved();assert.equal(await at('areas').innerText(),edited);
     // An open change is not lost over it.
     await select('partition');await at('delta').fill('100');await notice.getByRole('button',{name:'Bring back Idea'}).click();assert.match(await at('change').innerText(),/not saved yet/);assert.equal(await at('delta').inputValue(),'100');await at('cancel').click();
-    await notice.getByRole('button',{name:'Bring back Idea'}).click();await saved();assert.equal(await at('areas').innerText(),plain);assert.deepEqual((await names()).filter(name=>name.startsWith('Idea')).sort(),['Idea','Idea (2)']);
+    await notice.getByRole('button',{name:'Bring back Idea'}).click();await saved();assert.equal(await at('hint').textContent(),'Idea is back as Idea (2).');assert.equal(await at('areas').innerText(),plain);assert.deepEqual((await names()).filter(name=>name.startsWith('Idea')).sort(),['Idea','Idea (2)']);
     await notice.getByRole('button',{name:'Bring it back'}).click();await saved();assert.ok(await notice.isHidden());
     await at('plan-options').click();assert.ok(await at('deleted').isHidden(),'nothing is left to bring back');await p.keyboard.press('Escape');
     for(const label of ['Idea','Idea (2)','Other']){await at('project').selectOption({label});await planMenu(p,'remove');await saved();}assert.deepEqual(await names(),start);await at('project').selectOption('1');await saved();
@@ -306,6 +306,9 @@ async function plans(browser){
     await again();assert.deepEqual(await names(),['Our house'],'deleted is deleted after a reload');
     // The menu stays inside a narrow window.
     await p.setViewportSize({width:360,height:740});await at('plan-options').click();const box=await at('plan-menu').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=360,JSON.stringify(box));
+    // A long name stays inside its button.
+    await p.keyboard.press('Escape');await make('The house of my grandparents near the lake, second version');await make('Other');
+    for(const button of await notice.getByRole('button').all())assert.ok(await button.evaluate(node=>node.scrollWidth<=node.clientWidth&&node.scrollHeight<=node.clientHeight),await button.innerText());
     assert.deepEqual(errors,[]);console.log('plans passed',browser.version());
   }finally{await context.close();}
 }
