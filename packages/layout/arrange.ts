@@ -194,7 +194,7 @@ const FAMILIES: readonly Family[] = [
       }
     }
   }],
-  ["hall with a room at its end", function* (plot) {
+  ["hall to an end room", function* (plot) {
     const { leaf } = plot;
     for (const [top = [], low = [], end = []] of dealt(plot, 3, ([a = 0, b = 0, c = 0]) => a > 0 && b > 0 && c === 1, ["living"])) {
       if (end[0] === "living") continue;
@@ -221,7 +221,7 @@ const FAMILIES: readonly Family[] = [
       if (second) yield row(col(row(first, second), living), col(one, across, ...(third ? [third] : [])));
     }
   }],
-  ["living room in the middle", function* (plot) {
+  ["central living room", function* (plot) {
     const { leaf } = plot, rowOf = (rooms: readonly RoomKey[]) => rooms.length ? [row(...rooms.map(leaf))] : [];
     for (const [left = [], above = [], below = [], end = []] of dealt(plot, 4, ([a = 0, b = 0, c = 0, d = 0]) => a > 0 && a < 4 && d > 0 && d < 4 && b + c < 3))
       yield row(col(...left.map(leaf)), col(...rowOf(above), leaf("living"), ...rowOf(below)), col(...end.map(leaf)));
@@ -236,7 +236,7 @@ const FAMILIES: readonly Family[] = [
       yield row(side, home);
     }
   }],
-  ["L-shaped living area", function* (plot) {
+  ["living room in an L", function* (plot) {
     const { leaf, main, arm } = plot;
     for (const [top = [], end = []] of dealt(plot, 2, ([a = 0, b = 0]) => a > 0 && b < 3)) {
       const above = top.map(leaf), beside = end.map(leaf), tail = end.length ? [col(...beside)] : [];

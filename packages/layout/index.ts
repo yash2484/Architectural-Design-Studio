@@ -4,6 +4,7 @@ import { buildHome, type Home, type Known } from "./home.ts";
 import { proveImpossible } from "./proof.ts";
 import { readRequest } from "./request.ts";
 import { check, inM2, inMm, isBedroom, theRoom } from "./rules.ts";
+import { namesOf, places } from "./names.ts";
 import { describe } from "./words.ts";
 
 export type { Answer, Brief, Option } from "./brief.ts";
@@ -30,15 +31,6 @@ function mixed(found: readonly Sketch[]): Sketch[] {
 }
 
 const MIRRORS = [[false, false], [true, false], [false, true], [true, true]] as const;
-/** The rooms of a home by their place in it, from 0 to 1. */
-function places({ sketch }: Home) {
-  const xs = sketch.cells.map(({ box }) => box[0] + box[2]), ys = sketch.cells.map(({ box }) => box[1] + box[3]), wide = Math.max(...xs) - 150, high = Math.max(...ys) - 150, sums = new Map<RoomKey, [number, number, number]>();
-  for (const { room, box: [x, y, w, h] } of sketch.cells) {
-    const sum = sums.get(room) ?? [0, 0, 0], size = w * h;
-    sums.set(room, [sum[0] + (x - 150 + w / 2) / wide * size, sum[1] + (y - 150 + h / 2) / high * size, sum[2] + size]);
-  }
-  return [...sums].filter(([room]) => room !== "hall").map(([room, [x, y, size]]) => ({ room, x: x / size, y: y / size }));
-}
 /** How far the rooms of two homes lie apart on average, for the mirror image that is most alike. All bedrooms count as the same. */
 function zoning(a: Home, b: Home) {
   const one = places(a), two = places(b);
@@ -78,23 +70,38 @@ function search(brief: Brief, seed: number, budget: number, quick: boolean): { r
     // The search keeps to the rules, and the check of the whole plan has the last word.
     if (!check(brief, best.plan).length) chosen.push(best);
   }
-  return { options: chosen.map(home => describe(brief, home)), tried };
+  const options = chosen.map(home => describe(brief, home)), names = namesOf(chosen, options.map(({ areas }) => areas.living));
+  return { options: options.map((option, i) => ({ ...option, family: names[i] as string })), tried };
 }
 
-/** The same brief with one thing less, and what that is. */
-function* easierBriefs(brief: Brief): Generator<{ readonly brief: Brief; readonly change: string }> {
+/** How much larger a home may get before it is another home, and how closely the smallest such change is looked for. */
+const MORE = { most: 2000, step: 250 } as const;
+
+/** The same brief with one change that brings a layout: first one that leaves the plot as it is, then the smallest addition to it. */
+function easierThan(brief: Brief, works: (brief: Brief) => boolean): { readonly brief: Brief; readonly change: string } | undefined {
   const { areas = {} } = brief;
   for (const [room, area] of Object.entries(areas) as [RoomKey, { min?: number; want?: number }][]) {
     if (area?.min === undefined) continue;
-    const { min, ...rest } = area;
-    yield { brief: { ...brief, areas: { ...areas, [room]: rest } }, change: `Without the minimum of ${inM2(min)} for ${theRoom(room)} there is a layout.` };
+    const { min, ...rest } = area, other = { ...brief, areas: { ...areas, [room]: rest } };
+    if (works(other)) return { brief: other, change: `Without the minimum of ${inM2(min)} for ${theRoom(room)} there is a layout.` };
   }
-  for (const side of ["width", "depth"] as const) if (brief[side] + 500 <= 30_000)
-    yield { brief: { ...brief, [side]: brief[side] + 500 }, change: `With 500 mm more ${side}, which makes ${inMm(brief[side] + 500)}, there is a layout.` };
   if (brief.kitchen === "separate") {
-    const { kitchen: _, ...others } = areas, near = brief.near?.filter(({ rooms }) => !rooms.includes("kitchen"));
-    yield { brief: { ...brief, kitchen: "open", ...(brief.areas ? { areas: others } : {}), ...(near ? { near } : {}) }, change: "With the kitchen open to the living room instead of a separate one there is a layout." };
+    const { kitchen: _, ...others } = areas, near = brief.near?.filter(({ rooms }) => !rooms.includes("kitchen")), open: Brief = { ...brief, kitchen: "open", ...(brief.areas ? { areas: others } : {}), ...(near ? { near } : {}) };
+    if (works(open)) return { brief: open, change: "With the kitchen open to the living room instead of a separate one there is a layout." };
   }
+  const larger = (["width", "depth"] as const).flatMap(side => {
+    const most = Math.min(MORE.most, 30_000 - brief[side]), at = (more: number): Brief => ({ ...brief, [side]: brief[side] + more });
+    if (most < MORE.step || !works(at(most))) return [];
+    // Halving the range finds a small addition in few searches.
+    let less = 0, more = most;
+    while (more - less > MORE.step) {
+      const middle = less + Math.ceil((more - less) / 2 / MORE.step) * MORE.step;
+      if (middle >= more) break;
+      if (works(at(middle))) more = middle; else less = middle;
+    }
+    return [{ brief: at(more), change: `With ${inMm(more)} more ${side}, which makes ${inMm(brief[side] + more)}, there is a layout.`, floor: at(more).width * at(more).depth }];
+  }).sort((a, b) => a.floor - b.floor)[0];
+  return larger && { brief: larger.brief, change: larger.change };
 }
 
 /** Furnished homes for a household's request, or why there are none. The rules are in README.md. */
@@ -105,7 +112,6 @@ export function suggest(request: unknown, { seed = 1, budget = BUDGET }: Setting
   if (because) return { kind: "impossible", because };
   const { options, tried } = search(brief, seed, budget, false);
   if (options.length) return { kind: "options", options, tried };
-  for (const easier of easierBriefs(brief))
-    if (!proveImpossible(easier.brief) && search(easier.brief, seed, budget, true).options.length) return { kind: "none", tried, easier };
-  return { kind: "none", tried };
+  const easier = easierThan(brief, other => !proveImpossible(other) && search(other, seed, budget, true).options.length > 0);
+  return { kind: "none", tried, ...(easier ? { easier } : {}) };
 }

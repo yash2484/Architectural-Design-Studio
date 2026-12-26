@@ -89,9 +89,12 @@ test("options are ideas of their own, and none is a mirror image of another", ()
   /** How far the room that moves most is from its place in the most similar mirror image, as a part of the home. */
   const shift = (a: Option, b: Option, { width, depth }: Brief) => Math.min(...[false, true].flatMap(across => [false, true].map(down =>
     Math.max(...a.plan.rooms.map(({ id, anchor }) => { const other = b.plan.rooms.find(room => room.id === id)?.anchor; return other ? Math.hypot((anchor.x - (across ? width - other.x : other.x)) / width, (anchor.y - (down ? depth - other.y : other.y)) / depth) : 1; })))));
-  for (const brief of [BASE, SPREAD[9] as Brief, SPREAD[3] as Brief]) {
+  for (const brief of [BASE, home(11000, 8000, 2, "open", "south"), SPREAD[9] as Brief, SPREAD[3] as Brief]) {
     const options = optionsOf(brief);
     assert.ok(options.length > 1);
+    const names = options.map(({ family }) => family);
+    assert.equal(new Set(names).size, names.length, names.join());
+    assert.ok(names.every(name => name.length <= 45 && /^[a-z]/.test(name)), names.join());
     assert.match(ways(options[0] as Option), /bath–(hall|living)/);
     options.forEach((one, i) => { for (const two of options.slice(i + 1)) assert.ok(ways(one) !== ways(two) || shift(one, two, brief) > 0.2, `${one.family} and ${two.family}`); });
   }
@@ -116,13 +119,19 @@ test("wishes are met where that is possible, and otherwise named", () => {
 });
 
 test("without a layout, the answer names one change that does bring one", () => {
-  const brief = home(8950, 8900, 3, "separate", "west"), answer = suggest(brief);
-  assert.ok(answer.kind === "none" && answer.easier, JSON.stringify(answer).slice(0, 200));
-  const { brief: other, change } = answer.easier;
-  assert.match(change, /500 mm|minimum|open/);
-  const changed = Object.keys(other).filter(key => JSON.stringify(other[key as keyof Brief]) !== JSON.stringify(brief[key as keyof Brief]));
-  assert.equal(changed.length, 1);
-  assert.equal(suggest(other).kind, "options");
+  for (const [brief, says, changed] of [
+    [home(8950, 8900, 3, "separate", "west"), /kitchen open/, "kitchen"],
+    // Half a metre more is not enough here, whichever way.
+    [home(9000, 8000, 3, "separate", "south"), /^With 750 mm more width, which makes 9,750 mm/, "width"],
+  ] as const) {
+    const answer = suggest(brief);
+    assert.ok(answer.kind === "none" && answer.easier, JSON.stringify(answer).slice(0, 200));
+    const { brief: other, change } = answer.easier;
+    assert.match(change, says);
+    assert.deepEqual(Object.keys(other).filter(key => JSON.stringify(other[key as keyof Brief]) !== JSON.stringify(brief[key as keyof Brief])), [changed]);
+    assert.equal(suggest(other).kind, "options");
+  }
+  for (const more of [{ width: 9500 }, { depth: 8500 }, { kitchen: "open" as const }]) assert.equal(suggest({ ...home(9000, 8000, 3, "separate", "south"), ...more }).kind, "none");
 });
 
 test("the check finds every rule that a plan breaks", () => {
