@@ -50,7 +50,7 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 .picture :is(img,svg){display:block;width:100%;height:100%;object-fit:cover}
 .picture svg{background-image:radial-gradient(#d0d4d2 .72px,transparent .9px);background-size:12px 12px;fill:none;stroke:#282d30;stroke-width:2.4}
 .picture .corner{fill:white;stroke:var(--blue);stroke-width:1.2}
-.home{display:flex;flex-direction:column;align-items:stretch;gap:0;height:auto;padding:0;overflow:hidden;border:1px solid #b9c0ca;border-radius:10px;background:white;text-align:left;font-weight:400;transition:border-color .14s ease-out,box-shadow .14s ease-out}
+.home{display:flex;flex-direction:column;align-items:stretch;justify-content:start;gap:0;height:auto;padding:0;overflow:hidden;border:1px solid #b9c0ca;border-radius:10px;background:white;text-align:left;font-weight:400;transition:border-color .14s ease-out,box-shadow .14s ease-out}
 .home:hover{background:white;border-color:var(--blue);box-shadow:0 6px 18px #18243a24}
 .home>span:last-child{padding:12px 14px 14px;font-size:13px;color:var(--muted)}
 .home b{display:block;margin-bottom:1px;font-size:16px;font-weight:650;color:#23282f}
@@ -117,7 +117,8 @@ dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:360px;
 #welcome h1{display:block;outline:none;margin:auto 0 10px;padding-top:32px;font-size:40px;line-height:1.12;font-weight:650;letter-spacing:-.025em;text-wrap:balance}
 #welcome .lead{margin:0;max-width:60ch;font-size:17px;line-height:1.5;color:#434b55;text-wrap:pretty}
 #welcome h2{margin:34px 0 12px;font-size:15px}
-#homes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+#homes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+@media(max-width:1000px){#homes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #kept-here{margin:28px 0 auto;padding-bottom:8px}
 
 /* Furniture panel. It takes the place of Properties, and the selected element stays docked below the list. */
@@ -238,11 +239,11 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 #walk-map .marker{overflow:visible;transform-origin:0 0;will-change:transform;pointer-events:none}
 #walk-map .marker path{transform:scale(var(--cone,1));fill:var(--blue);fill-opacity:.26}
 #walk-map .marker circle{transform:scale(var(--dot,1));fill:var(--blue);stroke:white;stroke-width:2}
-#walk-map .floors{fill:#f4efe6}
+:is(#walk-map,.option) .floors{fill:#f4efe6}
 #walk-map .floors .here{fill:#d2e2ff}
-#walk-map .walls{fill:#282d30}
-#walk-map .windows{fill:white;stroke:#8b949c;stroke-width:.6;vector-effect:non-scaling-stroke}
-#walk-map .leaves{fill:none;stroke:#6b757e;stroke-width:1;vector-effect:non-scaling-stroke}
+:is(#walk-map,.option) .walls{fill:#282d30}
+:is(#walk-map,.option) .windows{fill:white;stroke:#8b949c;stroke-width:.6;vector-effect:non-scaling-stroke}
+:is(#walk-map,.option) .leaves{fill:none;stroke:#6b757e;stroke-width:1;vector-effect:non-scaling-stroke}
 @media(max-width:740px),(max-height:500px){
   #walk-map{--wide:114px;--high:104px;--dot:.75;--cone:.6;top:calc(var(--bar,0px) + 16px);left:8px;bottom:auto;width:130px}
   #walk-map .how{display:none}

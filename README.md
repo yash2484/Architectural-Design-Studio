@@ -19,11 +19,12 @@ Open <http://localhost:5173/workspace.html>. Vite prints another port if 5173 is
 
 Then take a short tour:
 
-1. **Open a home.** The first screen offers Willow House, with two bedrooms and 82 m², Banyan Apartment, with five bedrooms and 244 m², and a blank plan.
-2. **Change a wall.** In Plan, drag a wall or type its length. Check the new floor areas, then press Enter to keep the change or Escape to drop it.
-3. **Switch to 3D.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
-4. **Pick finishes.** Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop.
-5. **Walk through it.** Choose **Walk** at the top. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave. The small plan in the corner shows where you are, and a click on it takes you there.
+1. **Open a home.** The first screen offers Willow House, with two bedrooms and 82 m², Banyan Apartment, with five bedrooms and 244 m², a blank plan and suggested layouts.
+2. **Ask for layouts.** Choose **New plan**, then **Suggest layouts for my rooms**. Enter a size and answer three more questions to get up to three furnished plans.
+3. **Change a wall.** In Plan, drag a wall or type its length. Check the new floor areas, then press Enter to keep the change or Escape to drop it.
+4. **Switch to 3D.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
+5. **Pick finishes.** Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop.
+6. **Walk through it.** Choose **Walk** at the top. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave. The small plan in the corner shows where you are, and a click on it takes you there.
 
 The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 
@@ -35,20 +36,20 @@ The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 
 | Area | What you can do |
 | --- | --- |
-| Plan | Draw and move walls, add doors, windows and passages, name rooms, and set clear room sizes in millimetres |
+| Suggested layouts | Enter the size of a home with two or three bedrooms, and compare up to three furnished plans with their areas and drawbacks |
+| Plan | Start with a room by its size, draw and move walls, add doors, windows and passages, name rooms, and set clear room sizes in millimetres |
 | Furniture | Place 34 kinds of object, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
 | 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
 | Walk | Explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home, and a small plan to find your way |
 | Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |
 | Projects | Keep several plans, rename, copy and delete them, undo and redo after a reload, and save or import a JSON backup |
+| Phones and tablets | Swipe and pinch the plan, tap to select, and walk with a stick on the screen |
 | CAD | Export the older bedroom study as DXF, and view the lines of another DXF file as a reference |
 
 ## What comes next
 
-1. An easier start from a blank plan, and editing that suits phones and tablets
-2. Suggested layouts from a size and a list of rooms
-3. Changes asked for in words, which you see before you accept them
-4. Two versions side by side, a printable sheet and a DXF export of your own plan
+1. Changes asked for in words, which you see before you accept them
+2. Two versions side by side, a printable sheet and a DXF export of your own plan
 
 [PROJECT.md](PROJECT.md#order-of-the-next-features) has the full order, including realistic pictures, a new outside view and homes with two levels.
 

@@ -4,6 +4,7 @@ How to use the workspace at `/workspace.html`. The [README](../README.md) explai
 
 - [Start](#start)
 - [Preview and apply](#preview-and-apply)
+- [Suggested layouts](#suggested-layouts)
 - [Plan](#plan)
 - [Furniture](#furniture)
 - [Finishes](#finishes)
@@ -15,9 +16,20 @@ How to use the workspace at `/workspace.html`. The [README](../README.md) explai
 
 ## Start
 
-The first screen offers two furnished homes and a blank plan. It comes once. **Skip** opens Willow House. **Help** at the top, or in the menu beside the plan's name, has the basics and the keys. To see the first screen again, press the house in the upper left corner, or choose **Start screen** in the menu beside the plan's name.
+The first screen offers suggested layouts, two furnished homes and a blank plan. It comes once. **Skip** opens Willow House. **Help** at the top, or in the menu beside the plan's name, has the basics and the keys. To see the first screen again, press the house in the upper left corner, or choose **Start screen** in the menu beside the plan's name.
 
 The switch at the top changes between **Plan**, **3D** and **Walk**. All three show the same home.
+
+## Suggested layouts
+
+Choose **Suggested layouts** on the first screen, **Suggest layouts for my rooms** under New plan, or **Suggest whole layouts** in a blank plan. Four short questions ask for the outside size, the rooms, the side with the front door and your wishes. North is the top of the plan.
+
+The answer shows up to three furnished plans with their floor areas, what sets each one apart and which wishes it misses. **Open this layout** adds it as a plan of its own, which you can edit like any other. The other suggestions stay under New plan until you close or reload the page. **Other layouts** tries again with the same answers.
+
+- **This cannot fit** comes with the numbers that prove it.
+- **No layout found** only says that the arrangements that were tried had nothing. If one change helps, you can take it over.
+
+The search knows rectangular homes on one level, with two or three bedrooms, one bathroom and a living room with a dining place. The smallest rooms it accepts are listed in [its rules](../packages/layout/README.md). They are planning values and no building rule. The layouts are concepts only, so verify dimensions and consult a qualified professional.
 
 ## Preview and apply
 
@@ -37,7 +49,7 @@ Sizes are in millimetres. Click a blue measurement on the plan to edit its value
 
 **Rooms.** Use Room to name an enclosed space. Select a rectangular room to edit its name, width or depth, and choose which side stays fixed. These sizes are measured inside, from wall to wall. For other shapes, edit the walls. **Remove name** takes the name off a room and leaves its walls. Do this before you merge two named rooms.
 
-**Moving around.** Scroll to zoom at the pointer. Hold Space and drag, or choose Pan, to move the view. **Fit** shows the whole home.
+**Moving around.** Scroll to zoom at the pointer. Hold Space and drag, or choose Pan, to move the view. **Fit** shows the whole home. On a touch screen a swipe moves the plan and two fingers zoom. Tap something to select it, then drag it. On a phone, Properties are in the sheet at the bottom.
 
 ## Furniture
 

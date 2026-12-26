@@ -26,6 +26,7 @@ import {mountWelcome,pictureOf} from './projects/welcome.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
 import type {SceneApp,WalkApp} from './scene/index.ts';
 import {firstRoom} from './projects/begin.ts';
+import {mountSuggest} from './projects/suggest.ts';
 import {mountJoystick} from './joystick.ts';
 import {mountWalkMap} from './walk-map.ts';
 
@@ -1181,8 +1182,24 @@ input('upload').onchange=async()=>{
 };
 /** The home that is shown while nothing is saved. Any work replaces it by another project. */
 let example:Project|undefined;
+/** A suggested layout is a plan of its own, except in a plan that is still empty. There it is one step to undo. */
+const suggest=mountSuggest(el<HTMLDialogElement>('suggest'),({plan})=>{
+  const names=doc.branches.map(branch=>branch.name),name=freeName('Suggested home',names);
+  if(doc===example)save(begin(name,plan));
+  else if(doc.plan.walls.length||doc.plan.items.length)save(fork(doc,name,plan));
+  else{
+    const next=record(doc,{...plan,revision:doc.plan.revision+1});
+    // A name that somebody typed stays.
+    save(/^Blank plan(?: \d+)?$/.test(names[doc.active]??'')?rename(next,name):next);
+  }
+  showPlan();fit();focusDrawing();
+  hint('A layout to begin with. Change what you like. The other suggestions are still under New plan.');
+});
+button('begin-suggest').onclick=()=>suggest.show();
+button('ask').onclick=()=>{dialog.close();suggest.show();};
 /** A home from the first screen. Only an example that nobody has touched gives way to it. */
 const welcome=mountWelcome(el<HTMLDialogElement>('welcome'),id=>{
+  if(id==='suggest'){suggest.show();return;}
   const {name,plan}=startFrom(id),untouched=doc===example;
   if(!untouched)save(fork(doc,freeName(name,doc.branches.map(branch=>branch.name)),plan));
   else if(doc.branches[0]?.name!==name)save(begin(name,plan));

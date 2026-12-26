@@ -1,5 +1,5 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, plans, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
+// An optional second argument runs one part: view, starts, plans, begin, suggest, phone, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
 // It can also name a group of parts, as GitHub does: in-plan, in-3d or in-walk. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -246,7 +246,7 @@ async function plans(browser){
       await at('welcome-title').waitFor();assert.equal(await p.evaluate(()=>document.activeElement.id),'welcome-title','no home looks chosen');
       if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/welcome-${options.viewport.width}.png`});
       const buttons=await p.locator('#welcome button').evaluateAll(all=>all.map(one=>{const {left,right,width,height}=one.getBoundingClientRect();return {left,right,width,height};}));
-      assert.equal(buttons.length,4);for(const {left,right,width,height} of buttons)assert.ok(left>=0&&right<=options.viewport.width&&width>=44&&height>=(options.hasTouch?44:24));
+      assert.equal(buttons.length,5,'Skip and four ways to start');for(const {left,right,width,height} of buttons)assert.ok(left>=0&&right<=options.viewport.width&&width>=44&&height>=(options.hasTouch?44:24));
       assert.ok(await p.locator('#welcome img').evaluateAll(all=>all.length===2&&all.every(one=>one.complete&&one.naturalWidth>0)),'the pictures are there');
       assert.ok(await at('welcome').evaluate(node=>node.scrollWidth<=node.clientWidth));
       await at('skip').click();assert.ok(!await greeted());assert.deepEqual(await names(),['Willow House']);
@@ -256,7 +256,7 @@ async function plans(browser){
   const someone=await visit(browser.stranger);
   try{
     const {p,at,names,saved,greeted,again}=someone;
-    await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.dataset.start),'willow');
+    for(const start of ['suggest','willow']){await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.dataset.start),start);}
     await p.keyboard.press('Tab');await p.keyboard.press('Enter');await saved();
     assert.deepEqual(await names(),['Banyan Apartment'],'the example that nobody touched gives way');assert.match(await at('hint').textContent(),/3D and Walk are at the top/);
     await p.evaluate(()=>localStorage.clear());await again();assert.ok(!await greeted(),'a saved plan is greeting enough');assert.deepEqual(await names(),['Banyan Apartment']);
@@ -354,6 +354,7 @@ const parts={
   view:recovery,plans,begin,recovery:browser=>require('./recovery.cjs')(browser,url),
   messages:browser=>require('./messages.cjs')(browser,url),
   phone:browser=>require('./phone.cjs')(browser,url),
+  suggest:browser=>require('./suggest.cjs')(browser,url),
   starts:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await starts(browser,w,h);},
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
@@ -362,7 +363,7 @@ const parts={
 };
 /** GitHub gives each group a machine of its own. */
 const groups={
-  'in-plan':['view','recovery','starts','plans','begin','phone','messages','1280','1440','finishes'],
+  'in-plan':['view','recovery','starts','plans','begin','suggest','phone','messages','1280','1440','finishes'],
   'in-3d':['willow3d','banyan3d','switches3d'],
   'in-walk':['walk','walkedit'],
 };
