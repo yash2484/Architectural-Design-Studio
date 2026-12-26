@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css">
   <script type="module" src="/workspace.ts"></script>
 </head><body>
+<a class="skip" href="#drawing">Skip to the picture</a>
 <!-- The drawing and the furniture panel share these patterns, so they stay outside the drawing, which 3D hides. -->
 <svg class="sr-only" aria-hidden="true"><defs id="art-defs"></defs></svg>
 <header>
@@ -29,9 +30,10 @@
     <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button></div>
     <section id="walk-bar" aria-label="Walk" hidden>
       <label class="walk-label" for="walk-room">Room</label><select id="walk-room" title="Choose a room to stand in it"></select><button type="button" id="walk-end">Leave walk</button>
-      <p class="walk-keys"><span class="by-mouse">Drag to look around · Click the floor or use W A S D to walk · Q and E turn · Esc leaves</span><span class="by-touch">Drag to look around · Tap the floor to walk</span></p><p id="walk-note" role="status"></p>
+      <p class="walk-keys"><span class="by-mouse">Drag to look around · Click the floor or use W A S D to walk · Q and E turn · Esc leaves</span><span class="by-touch">Drag to look around · Tap the floor or use the stick to walk</span></p><p id="walk-note" role="status"></p>
     </section>
     <section id="walk-map" aria-label="Small plan"></section>
+    <div id="walk-stick" aria-hidden="true"></div><p id="walk-aim" aria-hidden="true"></p>
   </section>
   <div id="notices" role="alert" aria-atomic="false"></div>
   <aside>

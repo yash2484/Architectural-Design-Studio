@@ -302,3 +302,14 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 .in-the-way{fill:none;stroke:#a22e18;stroke-width:44;stroke-linejoin:round}
 .in-the-way .pill{fill:#fff;stroke:#a22e18;stroke-width:28}
 #drawing .in-the-way text{fill:#a22e18;stroke:none;font-size:190px}
+
+/* The stick lies where a thumb is, and only a touch screen needs one. */
+#walk-stick,#walk-aim{display:none}
+.walking #walk-aim:not(:empty){display:block;position:fixed;left:0;top:0;margin:0;padding:3px 8px;background:#1b2430e6;color:white;border-radius:5px;font-size:12px;pointer-events:none;white-space:nowrap}
+@media(pointer:coarse){
+  /* On a tablet the small plan makes room for the stick. */
+  #walk-map{top:calc(var(--bar,0px) + 20px);bottom:auto}
+  .walking #walk-stick{display:grid;place-items:center;position:absolute;left:max(18px,env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;background:#ffffffa6;border:1px solid #7f8791;touch-action:none;user-select:none;-webkit-user-select:none}
+  #walk-stick span{width:46px;height:46px;border-radius:50%;background:white;border:1px solid #7f8791;box-shadow:0 2px 5px #18243a33}
+}
+.skip{position:fixed;left:8px;top:-60px;z-index:9;padding:8px 14px;background:white;border:2px solid var(--blue);border-radius:6px}.skip:focus{top:8px}

@@ -4,8 +4,10 @@ import {
   Group,
   MOUSE,
   Mesh,
+  MeshBasicMaterial,
   NeutralToneMapping,
   PerspectiveCamera,
+  RingGeometry,
   Scene,
   Sphere,
   TOUCH,
@@ -56,6 +58,8 @@ export interface SceneHandle {
   goTo(room: string): boolean;
   /** Stands at a point of the plan at once during a walk, or at the nearest free spot. Returns false for a point outside the home. */
   standAt(p: Point): boolean;
+  /** Walks as far as a stick is pushed forward and to the right, at most 1 each. Zeros stop. */
+  push(forward: number, right: number): void;
   /** Ends a walk. The view of the whole home comes back as it was. */
   leave(): void;
 }
@@ -274,8 +278,19 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   const mark = (ids: Marked) => { if (marks.choose(model.building, ids)) requestRender(); };
   const hands = mountHands(canvas, camera, controls, model, app, hovered => mark({ hovered }), () => camera.position.distanceTo(sphere.center) + sphere.radius * 3);
 
+  /** The spot on the floor where a click during a walk leads. */
+  const spot = new Mesh(new RingGeometry(0.13, 0.17, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+  spot.visible = false;
+  scene.add(spot);
+
   const walk = new Walk(canvas, camera, model, {
     draw: renderNow, request: requestRender, still: () => still.matches, reach: () => camera.position.distanceTo(sphere.center) + sphere.radius * 3,
+    mark(at) {
+      if (!at && !spot.visible) return;
+      if (at) spot.position.set(at.x / 1000, shown.plan.level.elevation / 1000 + 0.012, at.y / 1000);
+      spot.visible = !!at;
+      requestRender();
+    },
   });
   /** What the 3D view shows now, for finding out where one can walk. */
   let shown: { readonly plan: Plan; readonly view: View | undefined } = { plan, view: undefined };
@@ -384,7 +399,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       object.geometry.dispose();
     });
     // A finish that was shown before has uploads too.
-    for (const material of [...model.materials, ...marks.materials]) material.dispose();
+    for (const material of [...model.materials, ...marks.materials, spot.material]) material.dispose();
     ground.mesh.material.dispose();
     sun.shadow.dispose();
     sun.shadow.map = sun.shadow.mapPass = null;
@@ -460,6 +475,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     },
     goTo: room => walk.on && walk.go(room),
     standAt: p => walk.on && walk.drop(p),
+    push: (forward, right) => walk.push(forward, right),
     leave() {
       if (disposed || !walk.on) return;
       walk.stop();
@@ -489,6 +505,8 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       controls.dispose();
       model.dispose();
       marks.dispose();
+      spot.geometry.dispose();
+      spot.material.dispose();
       ground.dispose();
       interior?.dispose();
       sun.shadow.dispose();

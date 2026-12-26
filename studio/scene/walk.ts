@@ -3,7 +3,7 @@ import type { Point } from "../../packages/plan/model.ts";
 import { BODY_MM, type Route, type Stand, type Walkable } from "../../packages/plan/walk.ts";
 import { onPlane } from "./aim.ts";
 import type { BuildingModel } from "./building.ts";
-import { fieldOfView, Gait, inParts, Stroll, turnTo } from "./gait.ts";
+import { detour, fieldOfView, Gait, inParts, Stroll, turnTo } from "./gait.ts";
 
 /** What the app hears during a walk. */
 export interface WalkApp {
@@ -13,6 +13,8 @@ export interface WalkApp {
   way(end: Route["end"]): void;
   /** Where someone stands in the plan, and which way they look, in radians clockwise from its X axis. This comes with every step, so it has to be quick. */
   stands(at: Point, yaw: number): void;
+  /** The pointer is over the floor of this room, at this place in the window, or no longer over any. */
+  aims(room: string | undefined, x: number, y: number): void;
 }
 
 /** What the walk needs of the picture. */
@@ -25,6 +27,8 @@ export interface Picture {
   reach(): number;
   /** Whether less motion is asked for. */
   still(): boolean;
+  /** Marks a spot of the floor, or none. */
+  mark(at: Point | undefined): void;
 }
 
 /** Ways on the floor as [forward, right], by the place of the key, so that other keyboard layouts work too. */
@@ -81,6 +85,11 @@ export class Walk {
   #frame = 0;
   #last = 0;
   #changed = false;
+  /** A stick under a thumb: how far it is pushed forward and to the right, at most 1. */
+  #stick = { forward: 0, right: 0 };
+  /** Where the mouse was last seen, until the spot under it is marked. */
+  #hover: PointerEvent | undefined;
+  #aiming = 0;
 
   constructor(canvas: HTMLCanvasElement, camera: PerspectiveCamera, model: BuildingModel, picture: Picture) {
     this.#canvas = canvas;
@@ -126,6 +135,8 @@ export class Walk {
   /** Stands still until the next key or click. */
   halt() {
     this.#held.clear();
+    this.#stick = { forward: 0, right: 0 };
+    this.#unaim();
     this.#gait.velocity = { x: 0, y: 0 };
     this.#turning = 0;
     this.#stroll = this.#press = undefined;
@@ -166,6 +177,15 @@ export class Walk {
       this.#show();
     }
     return true;
+  }
+
+  /** Walks as far as a stick is pushed. It can go in any direction, and gently. */
+  push(forward: number, right: number) {
+    if (!this.#floor) return;
+    if (forward || right) this.#takeOver();
+    if (this.#frame) this.#advance();
+    this.#stick = { forward, right };
+    if (forward || right) this.#wake();
   }
 
   #stand({ at, towards, height }: Stand) {
@@ -264,9 +284,10 @@ export class Walk {
     if (!turn && Math.abs(this.#turning) < 0.02) this.#turning = 0;
     this.#yaw += this.#turning * seconds;
     // Two keys at once are no faster than one.
-    const cos = Math.cos(this.#yaw), sin = Math.sin(this.#yaw), size = Math.hypot(forward, right) || 1;
-    this.#at = this.#gait.advance(seconds, this.#at, { x: (forward * cos - right * sin) / size, y: (forward * sin + right * cos) / size }, floor.step);
-    return !!forward || !!right || !!turn || !!this.#turning || this.#gait.moving;
+    const cos = Math.cos(this.#yaw), sin = Math.sin(this.#yaw), ahead = forward + this.#stick.forward, aside = right + this.#stick.right, size = Math.max(1, Math.hypot(ahead, aside));
+    const wish = { x: (ahead * cos - aside * sin) / size, y: (ahead * sin + aside * cos) / size };
+    this.#at = this.#gait.advance(seconds, this.#at, detour(this.#at, wish, floor.step), floor.step);
+    return !!ahead || !!aside || !!turn || !!this.#turning || this.#gait.moving;
   }
 
   #listen(on: boolean) {
@@ -276,7 +297,7 @@ export class Walk {
     win[change]("blur", this.#away);
     canvas.ownerDocument[change]("visibilitychange", this.#away);
     canvas.ownerDocument[change]("focusin", this.#focus as EventListener);
-    for (const [name, run] of [["pointerdown", this.#pressed], ["pointermove", this.#moved], ["pointerup", this.#released], ["pointercancel", this.#lost], ["lostpointercapture", this.#lost], ["keydown", this.#keyed], ["focus", this.#keyed], ["blur", this.#keyed]] as const) canvas[change](name, run as EventListener);
+    for (const [name, run] of [["pointerdown", this.#pressed], ["pointermove", this.#moved], ["pointerup", this.#released], ["pointercancel", this.#lost], ["lostpointercapture", this.#lost], ["pointerleave", this.#unaim], ["keydown", this.#keyed], ["focus", this.#keyed], ["blur", this.#keyed]] as const) canvas[change](name, run as EventListener);
   }
 
   readonly #down = (event: KeyboardEvent) => {
@@ -289,6 +310,7 @@ export class Walk {
     this.#takeOver();
     if (this.#frame) this.#advance();
     this.#held.add(code);
+    this.#unaim();
     this.#wake();
   };
   /** The time a key was held counts to the moment it comes up, also when the picture is slower than that. */
@@ -299,9 +321,10 @@ export class Walk {
     this.#held.delete(code);
   };
   #letGo() {
-    if (!this.#held.size) return;
+    if (!this.#held.size && !this.#stick.forward && !this.#stick.right) return;
     this.#advance();
     this.#held.clear();
+    this.#stick = { forward: 0, right: 0 };
   }
   readonly #away = () => { this.#letGo(); this.#lost(); };
   /** An open list or a text field keeps the key that comes up in it to itself. */
@@ -312,6 +335,7 @@ export class Walk {
 
   readonly #pressed = (event: PointerEvent) => {
     this.#canvas.classList.remove("keyed");
+    this.#unaim();
     // The first finger on the screen has no other one beside it, also when one came up unnoticed.
     if (event.isPrimary) this.#touching.clear();
     this.#touching.add(event.pointerId);
@@ -327,6 +351,7 @@ export class Walk {
   };
   readonly #moved = (event: PointerEvent) => {
     const press = this.#press, { clientX: x, clientY: y } = event;
+    if (!press && event.pointerType === "mouse") this.#aim(event);
     if (event.pointerId !== press?.pointer || press.joined) return;
     if (!press.moved && Math.hypot(x - press.startX, y - press.startY) <= press.slop) return;
     press.moved = true;
@@ -354,6 +379,27 @@ export class Walk {
     }
     this.#press = undefined;
     this.#canvas.style.cursor = "grab";
+  };
+
+  /** Shows where a click would lead, once per picture. While someone walks, nothing is aimed at. */
+  #aim(event: PointerEvent) {
+    this.#hover = event;
+    this.#aiming ||= this.#win.requestAnimationFrame(() => {
+      this.#aiming = 0;
+      const floor = this.#floor, hover = this.#hover;
+      if (!floor || !hover) return;
+      const target = this.#frame ? undefined : this.#target(hover.clientX, hover.clientY), at = target && floor.near(target), room = at && floor.room(at);
+      this.#picture.mark(room ? at : undefined);
+      this.#app?.aims(room || undefined, hover.clientX, hover.clientY);
+    });
+  }
+  readonly #unaim = () => {
+    if (this.#aiming) this.#win.cancelAnimationFrame(this.#aiming);
+    this.#aiming = 0;
+    if (!this.#hover) return;
+    this.#hover = undefined;
+    this.#picture.mark(undefined);
+    this.#app?.aims(undefined, 0, 0);
   };
 
   #click({ clientX, clientY }: PointerEvent) {

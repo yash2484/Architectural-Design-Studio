@@ -25,6 +25,7 @@ import {openStore,SaveConflict} from './projects/storage.ts';
 import {mountWelcome,pictureOf} from './projects/welcome.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
 import type {SceneApp,WalkApp} from './scene/index.ts';
+import {mountJoystick} from './joystick.ts';
 import {mountWalkMap} from './walk-map.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
@@ -335,7 +336,9 @@ function listRooms(){
   walkRoom.value=here;
   walkMap.draw(doc.plan,base,new Map([['','Outside'],...names]),!walking);
 }
-const walkMap=mountWalkMap(el('walk-map'),el('walk-bar'),to=>{if(scene?.standAt(to)){told=here;tell('');hint(whereabouts());}});
+/** A click on the small plan leaves the keys with the picture, as a choice in the list of rooms does. */
+const walkMap=mountWalkMap(el('walk-map'),el('walk-bar'),to=>{if(scene?.standAt(to)){told=here;tell('');hint(whereabouts());}focusDrawing();});
+const stick=mountJoystick(el('walk-stick'),(forward,right)=>scene?.push(forward,right));
 const walker:WalkApp={
   room(id){
     here=walkRoom.value=id;walkMap.room(id);
@@ -346,11 +349,18 @@ const walker:WalkApp={
   },
   way(end){if(end==='cut off')tell('No way leads there on foot, so this is the nearest spot. The room list goes straight to any room.');},
   stands:walkMap.stands,
+  aims(room,x,y){
+    // The own room needs no name. The next one has it beside the pointer, so nobody has to guess what is behind a door.
+    const label=el('walk-aim'),name=room&&room!==here?roomName(room):'';
+    label.textContent=name;
+    if(name)label.style.transform=`translate(${Math.min(x+14,innerWidth-label.offsetWidth-8)}px,${y+16}px)`;
+  },
 };
 function showWalk(on:boolean){
   if(on)scrolled=scrollY;
   walking=on;
   document.body.classList.toggle('walking',on);
+  if(!on)stick.end();
   el('walk-bar').hidden=!on;el('walk-bar').classList.remove('known');
   markView();
   if(!on)scrollTo(0,scrolled);
@@ -650,7 +660,8 @@ function commit(){
 }
 button('apply').onclick=commit;
 /** The button that was pressed is gone or disabled afterwards, so the drawing takes the focus and its keys. */
-function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus();}
+function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus({preventScroll:walking});}
+(document.querySelector('.skip') as HTMLElement).onclick=e=>{e.preventDefault();focusDrawing();};
 button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;reselect();focusDrawing();};
 for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
   save(travel(doc,delta));

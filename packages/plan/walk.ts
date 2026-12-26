@@ -1,6 +1,6 @@
 import { doorGeometry } from "./door.ts";
 import type { analyze } from "./engine.ts";
-import { DOOR_HEAD_MM, furnitureBounds, furnitureHeights, liesFlat } from "./furniture.ts";
+import { DOOR_HEAD_MM, furnitureBounds, furnitureHeights, liesFlat, overlap } from "./furniture.ts";
 import { axis, contains } from "./geometry.ts";
 import type { Box, Plan, Point } from "./model.ts";
 
@@ -472,10 +472,11 @@ export function walkable(plan: Plan, view: View): Walkable {
     const suits = face >= 0 ? within(face) : (p: Point) => sides.length ? sides.includes(faceAt(p)) : faceAt(p) >= 0;
     const good = (p: Point) => (area ? areaAt(p) === area : roomy(p)) && suits(p);
     const stand = (at: Point): Stand => apart(at, centre) < REACH ? { at, towards: ahead(at) } : { at, towards: centre, ...(height === undefined ? {} : { height }) };
-    for (const off of [1100, 700]) {
-      const found = [{ x: centre.x, y: y - off }, { x: centre.x, y: y + h + off }, { x: x - off, y: centre.y }, { x: x + w + off, y: centre.y }].find(good);
-      if (found) return stand(found);
-    }
+    // Something tall beside it can hide it, such as a fridge from its side.
+    const others = tall.filter(other => !overlap(other, box)).map(other => grown(other, 0)), clear = (p: Point) => !others.some(other => (crossing(p, { x: centre.x - p.x, y: centre.y - p.y }, other)?.enter ?? 1) < 1);
+    const around = [1100, 700].map(off => [{ x: centre.x, y: y - off }, { x: centre.x, y: y + h + off }, { x: x - off, y: centre.y }, { x: x + w + off, y: centre.y }].filter(good));
+    const found = around.flat().find(clear) ?? around.flat()[0];
+    if (found) return stand(found);
     const at = nearest(centre, area, good) ?? nearest(centre, area, suits);
     return at && stand(at);
   };

@@ -11,7 +11,7 @@ const STILL = 6;
 /** Longer times are taken in parts of this length, so a slow machine walks the same way as a fast one. */
 const PART_S = 1 / 120;
 
-const length = ({ x, y }: Point) => Math.hypot(x, y);
+const length = ({ x, y }: Point) => Math.hypot(x, y), apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Runs `step` for a time in short parts. It ends early when `step` returns false. */
 export function inParts(seconds: number, step: (seconds: number) => boolean) {
@@ -33,6 +33,21 @@ export class Gait {
     this.velocity = !length(wish) && length(next) < STILL ? { x: 0, y: 0 } : next;
     return at;
   }
+}
+
+/** How far to the side someone steps on their own to get past a corner, and how much way they want to see behind it, in millimetres. */
+const ASIDE = [60, 120, 180, 240, 300], PAST = 350;
+
+/** The way to go for someone who wants to go `wish`. Straight at the end of a table it leads around it, if a small step to the side is enough. */
+export function detour(from: Point, wish: Point, step: (from: Point, move: Point) => Point): Point {
+  const size = length(wish), way = { x: wish.x / size, y: wish.y / size }, ahead = (at: Point, by: number) => apart(step(at, { x: way.x * by, y: way.y * by }), at);
+  // Whoever still gets on, or slides along something, needs no help.
+  if (!size || ahead(from, 20) > 2) return wish;
+  for (const off of ASIDE) for (const side of [1, -1]) {
+    const across = { x: -way.y * side, y: way.x * side }, beside = step(from, { x: across.x * off, y: across.y * off });
+    if (apart(beside, from) > off - 1 && ahead(beside, PAST) > PAST - 1) return { x: across.x * size, y: across.y * size };
+  }
+  return wish;
 }
 
 /** Walking along a route. */
