@@ -1,5 +1,40 @@
 # Project progress
 
+## 2026-12-27 — Surfaces and plants in 3D and the walk
+
+**Built on `feat/3d-surfaces`, local only.** Yash approved a plan for textures, plants, glow, light beams and color grading, and asked for the surfaces and plants first. The rest waits until Yash has seen them. Nothing is pushed, and no independent reviewer has checked it. That check comes once, after the last step of the phase.
+
+**Surfaces.** Fabric has a weave, rugs a pile, wood a grain that catches light, and tiles have joints. Stone, plaster and metal vary in shine. Everything is drawn in code. In the walk, polished things reflect the windows of their room. The chosen colors are the same as before.
+
+**Plants.** Leaves are cut out of a texture, with gaps in their shadow too. One delegate built them in a worktree of its own, and the integrator merged them.
+
+**Escape** in a field gives the keys back to the drawing. This was a small finding of the last review.
+
+**Found on the way:**
+
+- The last pattern was drawn without a new picture after it, so a tiled floor stayed flat until the next movement. The journey of the walk found it. The unit test had expected the wrong answer and is corrected.
+- Shaders of the 3D view were made one after another. They now start together, as in the walk.
+
+**Checked:** lint, types, 509 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop.
+
+**Speed** in the apartment at 1440 by 900 on the same laptop with mains power, in Chromium with its Intel graphics. Times are p95 per picture with the work of the graphics card, except for opening. Opening is the middle one of three in a new browser.
+
+| | Before | After | Limit |
+| --- | --- | --- | --- |
+| Orbiting in 3D | 12 to 15 ms | 10 to 12 ms | 33.4 ms |
+| Looking around in the walk | 15 to 16 ms | 12 to 17 ms | 33.4 ms |
+| Dragging the sofa in 3D | 31 to 35 ms | 35 to 37 ms | 50 ms |
+| Opening 3D | 0.95 s | 0.79 s | |
+| Opening the walk | 0.30 s | 0.52 s | |
+
+Each number comes from one or two runs, so small differences mean little. On battery at 14 to 28 percent, pictures took 21 to 25 ms.
+
+**Weak points:** the walk opens later than before. The rim of a pot shows its corners from a metre away, because rounder pots went over the limit for triangles. From above, with the whole home in sight, the new surfaces are hardly visible.
+
+**Not checked:** a real phone, other browsers, and a computer with a weaker graphics card.
+
+**Next:** Yash looks at the result and says what comes next. Planned are daylight in the walk and an evening mode, steps 9 and 10 of [Furnished 3D](design/FURNISHED-3D.md#steps).
+
 ## 2026-12-26 — Suggested layouts, and the rest of easier to use
 
 **Built on `feat/suggested-layouts`.** Yash asked for both in one pull request with one review. The integrator wrote the rules in [packages/layout/README.md](packages/layout/README.md), the interface and the work for phones. One delegate built the search and another the test set with its checker, each in a worktree of its own and without seeing the other's work.
