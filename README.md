@@ -20,7 +20,7 @@ Open <http://localhost:5173/workspace.html>. Vite prints another port if 5173 is
 Then take a short tour:
 
 1. **Open a home.** The first screen offers Willow House, with two bedrooms and 82 m², Banyan Apartment, with five bedrooms and 244 m², a blank plan and suggested layouts.
-2. **Ask for layouts.** Choose **New plan**, then **Suggest layouts for my rooms**. Enter a size and answer three more questions to get up to three furnished plans.
+2. **Ask for layouts.** Choose **New plan**, then **Suggest layouts for my rooms**. Enter a size and answer three more questions to get up to three furnished plans. **More layouts** looks for others, and **Open this layout** saves the one you like as a plan you can edit.
 3. **Change a wall.** In Plan, drag a wall or type its length. Check the new floor areas, then press Enter to keep the change or Escape to drop it.
 4. **Switch to 3D.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
 5. **Pick finishes.** Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop.
@@ -31,6 +31,20 @@ The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 | Plan | Walk |
 | --- | --- |
 | ![Willow House as a dimensioned floor plan](design/pictures/willow-plan.webp) | ![The Banyan dining room at eye level](design/pictures/banyan-walk.webp) |
+
+### Suggested layouts
+
+![Three suggested layouts for a home of 11 by 8 metres, each with its plan, areas and drawbacks](design/pictures/suggested-layouts.webp)
+
+The studio compares arrangements of rooms, furnishes them and shows only plans that pass its checks for room sizes, windows, doors and walking space. Each card gives the areas and names what you give up. This is a search by fixed [rules](packages/layout/README.md), without an AI model, and it runs in your browser.
+
+It handles rectangular homes with one level, two or three bedrooms and one bathroom. Large homes come out sparsely furnished. The rules hold planning values, not a building code.
+
+### On a phone
+
+![Willow House on a phone: a wall being moved in the plan, the 3D view and the walk](design/pictures/phone.webp)
+
+The studio is made for a desktop first. On a small screen you can still view, edit and walk through a plan by touch.
 
 ## What works today
 
@@ -47,6 +61,8 @@ The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 | CAD | Export the older bedroom study as DXF, and view the lines of another DXF file as a reference |
 
 ## What comes next
+
+You can draw, furnish, edit, walk through and save a home today. The next features are:
 
 1. Changes asked for in words, which you see before you accept them
 2. Two versions side by side, a printable sheet and a DXF export of your own plan
@@ -84,12 +100,26 @@ We measured the app at 1440 × 900 on a laptop with an i7-1265U and Intel Iris X
 
 With the processor slowed to about 45 % of its speed, dragging a wall takes up to 60 ms, which is over the limit. [PROGRESS.md](PROGRESS.md) records each measurement with its conditions, including the reviews that failed.
 
+### How good the suggested layouts are
+
+We test the search on 100 requests that were written without seeing it, and check each plan with separate code.
+
+| Requests | Result | Pass mark |
+| --- | --- | --- |
+| 60 that have a solution | 57 got a valid plan | 54 |
+| The same 60 | 55 got two clearly different plans | 42 |
+| 20 that contradict themselves | 15 were called impossible, 5 only got the answer that nothing was found | none |
+| 20 that ask for something unsupported | 20 were refused with the right reason | none |
+
+None of the 159 plans broke a rule, and no request with a solution was called impossible. An answer took up to 0.63 seconds on the laptop above (95th percentile). The [evaluation notes](eval/README.md) explain the checks and the one correction made to the checker after the first run.
+
 ## Check a change
 
 ```sh
 npm run check       # lint, types, tests, speed limits and build
 npx playwright install chromium   # once
 npm run journeys    # drives the built app in Chromium
+npm run eval:layouts   # tests the suggested layouts
 ```
 
 Run `npm run build` before the journeys if you skip the first command. GitHub runs the same checks on each pull request. `npm run journeys -- in-walk` runs one group: `in-plan`, `in-3d` or `in-walk`. Close other heavy programs if a speed limit fails.
@@ -101,10 +131,12 @@ Run `npm run build` before the journeys if you skip the first command. GitHub ru
 | [studio/](studio/) | The app: plan, 3D view, furniture, finishes and storage |
 | [packages/plan/](packages/plan/) | The plan engine |
 | [packages/document/](packages/document/) | Project format and history |
+| [packages/layout/](packages/layout/) | The search for suggested layouts and its rules |
+| [eval/](eval/) | 100 test requests for suggested layouts, with their own checker |
 | [fixtures/](fixtures/) | Willow House, Banyan Apartment and test cases |
 | [tests/](tests/) and [benchmarks/](benchmarks/) | Unit tests, browser journeys and measurements |
 | [design/](design/) | Decisions, visual studies and experiments |
-| [server/](server/), [packages/layout/](packages/layout/), [eval/](eval/), [assets/](assets/) | Reserved for planned features, no working code yet |
+| [server/](server/), [assets/](assets/) | Reserved for planned features, no working code yet |
 
 Read [PROJECT.md](PROJECT.md) for scope, [PRODUCT.md](PRODUCT.md) for goals, [CONTEXT.md](CONTEXT.md) for terms and the [decision brief](design/DECISION-BRIEF.md) for the reasoning behind the design.
 
