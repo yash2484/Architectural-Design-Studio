@@ -1,8 +1,47 @@
 # Project progress
 
+## 2026-12-27 — Evening in the walk
+
+**Built on `feat/3d-surfaces`, local only.** Yash approved it together with the seven lights below. This is the last step of the phase. One independent check for surfaces, plants, daylight, evening and lights follows after Yash's feedback.
+
+**What is new.** The walk has an Evening button. It turns all lamps on and shows dusk outside. Lamps light their own room and shine through openings, furniture throws soft shade, shades glow, and windows mirror the lamps. A room without a lamp gets a soft light. The choice lasts until the page is closed and saves nothing in the plan.
+
+**The walk opens faster.** Its shaders are now made while someone looks at 3D, and those of the evening during the walk.
+
+**Checked:** lint, types, 559 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. The walk journeys, one of them new for the evening, ran again after the last change to the light. Day pictures of four rooms were equal to those before the evening, pixel for pixel, until the example homes got their lights.
+
+**Speed** in the apartment at 1440 by 900 on mains power, as p95 per picture. The limit is 33.4 ms. The laptop's own speed changed by a factor of up to three between runs, so day and evening were measured in turn.
+
+| Room | Day | Evening |
+| --- | --- | --- |
+| Living room | 22 to 25 ms | 22 to 23 ms |
+| Kitchen | 19 to 22 ms | 24 to 25 ms |
+| Master bedroom | 23 to 26 ms | 23 to 26 ms |
+
+| What | Before | Now |
+| --- | --- | --- |
+| Opening the walk from 3D in a new browser | 0.62 to 0.64 s | 0.28 to 0.30 s |
+| Switching to the evening | | 0.2 to 0.5 s, up to 2 s within the first second of a walk |
+| Dragging the sofa in 3D, p95 of four runs each | 37 to 58 ms | 32 to 53 ms |
+
+**Found on the way:**
+
+- The first version of the evening came to 27 to 33 ms in the kitchen. Lamps that hardly light a place now do less work there.
+- Willow's living room has five lamps between pale walls and was overexposed. Brightness now follows what the walls really throw back.
+
+**Weak points:**
+
+- Dragging a sofa in 3D goes over the 50 ms limit when the laptop slows down, before and after this step.
+- The six globes of a chandelier shine and mirror as one lamp.
+- At most eight lamps light a room.
+
+**Not checked:** a real phone, other browsers, and a weaker graphics card.
+
+**Next:** Yash looks at the evening and says what to change, also about the sunbeams by day. Then the independent check and the merge.
+
 ## 2026-12-27 — Seven lights as objects
 
-**Built on `t3/seven-lights-as-objects-in-the-catalogue`, local only.** It starts from `238f816` and waits to be merged with the evening light. No independent review yet.
+**Built by a helper and merged into `feat/3d-surfaces`, local only.** No independent review yet.
 
 **What is new.** The catalog has a group Lighting with a ceiling light, pendant lamp, bar pendants, chandelier, wall light, mirror light and table lamp, and the floor lamp moved there. Both example homes use them, so Willow has 52 objects and every room of both homes has a light. The [decisions](design/FURNISHED-3D.md#lights-as-objects) say how they behave.
 
@@ -14,7 +53,7 @@
 - The vanity has no mirror, so a mirror light hangs over a bare wall.
 - A chandelier has 928 triangles, a little over the 900 it was meant to have.
 
-**Not checked:** the speed limits, because another speed measurement ran on the laptop at the time. Also a real phone and other browsers.
+**Not checked:** a real phone and other browsers. The entry above has the speed.
 
 ## 2026-12-27 — Daylight in the walk
 

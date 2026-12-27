@@ -5,13 +5,15 @@ import { bulbsIn } from "./lamps.ts";
 import { BULB, type Enclosure, type Gap, LAMPS, type Lit, PANES, type RoomLight } from "./roomlight.ts";
 
 /** How many lamps have a glow in the air around them, the nearest ones first. */
-export const GLOWS = 8;
+export const GLOWS = 6;
 /** Where the lamps of a room begin in its row of the table, with four texels each. */
 export const LAMPS_AT = 4 + 2 * PANES;
 /** Texels in a row of the table in the evening. */
 export const LAMP_ROW = LAMPS_AT + 4 * LAMPS;
 /** Light that a lamp has to send through an opening before the next room draws it, next to one of power 1 at a metre. */
-const FAINT = 0.015;
+const FAINT = 0.03;
+/** The most lamps of other rooms that shine into one. */
+const BORROWED = 3;
 
 /** An item where it stands in the home. */
 export interface Standing {
@@ -40,7 +42,7 @@ export function lampsSeen(rooms: readonly Enclosure[], lights: readonly RoomLigh
       const [beside, away] = gap.along ? [lamp.x, lamp.z] : [lamp.z, lamp.x], side = Math.max(gap.lo - beside, 0, beside - gap.hi), far = (away - gap.at) * -gap.into;
       return { lamp, gap, strong: far > 0 ? lamp.power * far / (far * far + side * side + 0.3) ** 1.5 : 0 };
     })).filter(({ strong }) => strong > FAINT).sort((a, b) => b.strong - a.strong);
-    return [...own, ...borrowed].slice(0, LAMPS);
+    return [...own, ...borrowed.slice(0, BORROWED)].slice(0, LAMPS);
   });
 }
 
@@ -71,9 +73,9 @@ uniform int uGlowCount;
 
 /** How much of a lamp gets past the furniture. It counts what stands around a few places on the way. */
 float past(vec3 place, vec3 way, float far) {
-  vec3 from = (place + way * 0.24 - uClutterLow).xzy * uClutterSize, each = way.xzy * uClutterSize * max(0.0, far - 0.7) * 0.25;
-  float taken = textureLod(uClutter, from, 0.6).r + textureLod(uClutter, from + each, 0.8).r + textureLod(uClutter, from + each * 2.0, 1.0).r + textureLod(uClutter, from + each * 3.0, 1.0).r;
-  return exp(-2.6 * max(0.0, taken - 0.03));
+  vec3 from = (place + way * 0.24 - uClutterLow).xzy * uClutterSize, each = way.xzy * uClutterSize * max(0.0, far - 0.7) * 0.36;
+  float taken = textureLod(uClutter, from, 0.6).r + textureLod(uClutter, from + each, 1.0).r + textureLod(uClutter, from + each * 2.0, 1.2).r;
+  return exp(-3.2 * max(0.0, taken - 0.03));
 }
 /** Whether a room with corners that point inwards has a wall between a place and a lamp. */
 float around(int room, vec3 place, vec3 way, float far) {
@@ -107,13 +109,14 @@ Lamps lampsAt(int room, vec3 place, vec3 level, vec3 facing, float gloss) {
     // A lamp is as wide as its shade, so a surface sees a part of it for a little longer.
     float soft = lamp.w / sqrt(wide), turned = clamp((dot(facing, way) + soft * 0.5) / (1.0 + soft * 0.5), 0.0, 1.0) * smoothstep(-soft - 0.02, soft + 0.02, dot(level, way) + soft * 0.5);
     float up = way.y * way.y, strong = (way.y > 0.0 ? mix(power.y, power.x, up) : mix(power.y, power.z, up)) / wide;
-    if (strong * turned < 0.002) continue;
+    if (strong * turned < 0.004) continue;
     float arrives = 1.0;
     if (power.w > 0.5) {
       arrives = through(texelFetch(uTable, ivec2(${LAMPS_AT + 2} + 4 * i, room - 1), 0), texelFetch(uTable, ivec2(${LAMPS_AT + 3} + 4 * i, room - 1), 0).xy, place, lamp.xyz, lamp.w);
       if (arrives < 0.004) continue;
     }
-    arrives *= past(place + level * 0.1, way, far);
+    // Shade in light that hardly shows would not be seen either.
+    if (strong * turned > 0.02) arrives *= past(place + level * 0.1, way, far);
     if (power.w < 0.5 && about.y > 0.5) arrives *= around(room, place, way, far);
     all.light += strong * turned * arrives;
     if (gloss > 0.01) {

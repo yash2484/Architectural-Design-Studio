@@ -21,10 +21,16 @@ export function ceilingLight(m: Sculptor, w: number, d: number) {
   turned(m, "graphite", 0, 0, [[w * 0.9, d * 0.9, TOP - 48, 0, -1], [w, d, TOP - 48, 0, -1], [w, d, TOP - 48, 1, 0], [w, d, TOP, 1, 0]], 7, "start");
 }
 
+/** Slices of a round shade above its rim, at these angles of its curve. More of them keep its outline round from near by. */
+const dome = (w: number, d: number, low: number, high: number, angles: readonly number[]) => angles.map((angle): Slice => {
+  const across = Math.cos(angle * Math.PI / 180), up = Math.sin(angle * Math.PI / 180);
+  return [w * across, d * across, low + high * up, across, up];
+});
+
 /** One wide shade on a cord, closed below by a diffuser that lies a little inside its rim. */
 export function pendant(m: Sculptor, w: number, d: number) {
   const low = 1600 + GAP, high = low + 250;
-  turned(m, "shade", 0, 0, [[w * 0.94, d * 0.94, low + 16, 0, -1], [w * 0.98, d * 0.98, low, -1, -0.4], [w, d, low, 1, -0.2], [w * 0.97, d * 0.97, low + 60, 1, 0.3], [w * 0.8, d * 0.8, low + 150, 1, 0.8], [w * 0.5, d * 0.5, low + 215, 0.7, 1], [w * 0.24, d * 0.24, high - 12, 0.4, 1]], 7, "end");
+  turned(m, "shade", 0, 0, [[w * 0.94, d * 0.94, low + 16, 0, -1], [w * 0.98, d * 0.98, low, -1, -0.4], [w, d, low, 1, -0.2], ...dome(w, d, low, 248, [14, 28, 42, 56, 68, 76])], 7, "end");
   turned(m, "graphite", 0, 0, [[w * 0.27, d * 0.27, high - 14, 1, 0], [w * 0.24, d * 0.24, high + 8, 1, 0.4], [w * 0.08, d * 0.08, high + 40, 1, 0.5]], 4, "start");
   cord(m, 0, 0, high + 30, TOP - 20, 9);
   canopy(m, min(120, min(w, d) * 0.3));
@@ -35,7 +41,7 @@ export function barPendants(m: Sculptor, w: number, d: number) {
   const low = 1750 + GAP, along = pendantsAlong(w + 2 * GAP), size = min(d, w / along.length * 0.8), rail = min(44, d * 0.4);
   m.block("graphite", { y: TOP - 30, w, h: 30, d: rail }, { corner: 6, under: 4 });
   for (const x of along) {
-    turned(m, "shade", x, 0, [[size * 0.96, d * 0.96, low, 0.1, -1], [size, d, low + 14, 1, 0], [size * 0.93, d * 0.93, low + 62, 1, 0.3], [size * 0.72, d * 0.72, low + 116, 1, 0.8], [size * 0.32, d * 0.32, low + 158, 0.7, 1]], 4, "end");
+    turned(m, "shade", x, 0, [[size * 0.96, d * 0.96, low, 0.1, -1], [size, d, low + 14, 1, 0], ...dome(size, d, low + 14, 152, [22, 42, 58, 71])], 4, "end");
     turned(m, "graphite", x, 0, [[size * 0.42, d * 0.42, low + 154, 1, 0], [size * 0.34, d * 0.34, low + 205, 1, 0.2]], 2, "start");
     cord(m, x, 0, low + 200, TOP - 28, 8);
   }

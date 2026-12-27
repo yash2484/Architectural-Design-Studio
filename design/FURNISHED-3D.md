@@ -88,7 +88,7 @@ The walk only changes the view. It saves nothing in the plan.
 - **The evening has shaders of its own.** Neither time of day pays for the other. Both are made in quiet moments, the walk's while someone looks at 3D and the other time of day during the walk.
 - **Every pixel asks the lamps of its room.** `studio/scene/glow.ts` draws up to eight lamps for each room, including those that shine in through an opening. Furniture throws soft shadows, which come from the same coarse volume that darkens corners. Light that goes from wall to wall is worked out once per change in `roomlight.ts`.
 - **The eye gets used to a dim room, but only partly.** One bedside lamp gives a readable room that is still darker than a kitchen.
-- **The glow needs no extra pass.** A formula gives the lit air between the eye and a surface for the eight nearest lamps.
+- **The glow needs no extra pass.** A formula gives the lit air between the eye and a surface for the six nearest lamps.
 - **Lamps have no switches yet.** They are all on in the evening. Yash wants switches later, together with switchboards and sockets. The evening is a way to look and is not saved in the plan.
 - **The 3D view gets no glow or sunbeams.** From above they would look like fog over the plan.
 - **Leaves are cut out of a texture.** `studio/scene/leaves.ts` draws a split, a young and a pointed leaf in code, once a home has a plant. `studio/scene/models/foliage.ts` bends flat cards of them into plants. All leaves are one draw call, and their shadow has the same gaps.
