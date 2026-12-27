@@ -1,6 +1,6 @@
 // Selecting and editing in the 3D view with real mouse and keyboard input. Each action has to save the same plan as in Plan.
 const assert=require('node:assert/strict'),{mkdirSync,writeFileSync}=require('node:fs'),{join}=require('node:path');
-const {opened,planMenu}=require('./visitor.cjs');
+const {opened,planMenu}=require('./visitor.cjs'),{difference,same}=require('./pictures.cjs');
 const {viewOf}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{banyanPlan}=require('../fixtures/banyan.ts');
 const {furnitureBounds}=require('../packages/plan/furniture.ts');
 const KEPT=join(__dirname,'../test-results');
@@ -28,10 +28,11 @@ function count(){
 
 /** Both pictures are the same. If not, they are kept in test-results, from where GitHub offers them for download. */
 function alike(one,other,message='the same picture'){
-  if(one.equals(other))return;
+  if(same(one,other))return;
   const name=`${message.replace(/\W+/g,'-')}-${process.pid}`;mkdirSync(KEPT,{recursive:true});
   writeFileSync(join(KEPT,`${name}-1.png`),one);writeFileSync(join(KEPT,`${name}-2.png`),other);
-  assert.fail(`${message}: compare ${name}-1.png and ${name}-2.png in test-results`);
+  const {count,most}=difference(one,other);
+  assert.fail(`${message}: ${count} pixels differ by up to ${most}. Compare ${name}-1.png and ${name}-2.png in test-results`);
 }
 
 /** A plan without its revision and the random part of new IDs. */

@@ -191,6 +191,15 @@ describe("standing in the home", () => {
     fresh.dispose(); inside.dispose(); model.dispose();
   });
 
+  test("what one can see through is drawn in an order that does not depend on the furniture", () => {
+    const inside = new Inside();
+    inside.show(load(banyanPlan));
+    const clear = parts(inside).filter(({ visible, material }) => visible && material.transparent).sort((a, b) => a.renderOrder - b.renderOrder);
+    assert.deepEqual(clear.map(({ name }) => name), ["contact", "rug-shade", "glazing", "furniture-glass"]);
+    assert.equal(new Set(clear.map(({ renderOrder }) => renderOrder)).size, clear.length);
+    inside.dispose();
+  });
+
   test("furniture that moves changes no light, only what stands in it", () => {
     const model = load(willowPlan), inside = new Inside(), { renderer } = card(), item = willowPlan.items[0];
     assert.ok(item);

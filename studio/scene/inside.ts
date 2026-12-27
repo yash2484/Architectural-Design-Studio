@@ -3,6 +3,7 @@ import {
   LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial, type MeshStandardMaterial, NearestFilter, OrthographicCamera, Matrix4,
   RedFormat, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, type Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from "three";
+import { BEAMS, type Beam, beamsOf, nearest } from "./beams.ts";
 import { type BuildingModel, HEIGHTS_MM } from "./building.ts";
 import { isPaint, isWall, PALETTE, type Surface } from "./finishes.ts";
 import { feelUniform, GRAIN, NAMES } from "./furnishings.ts";
@@ -13,13 +14,15 @@ import { ceilings, enclosures, type RoomMap, roomMap } from "./roommap.ts";
 import { backdropShader, glassShader, leafShader, surfaceShader } from "./inside-shaders.ts";
 
 /** Lower than over the model from outside, so it reaches a good way into the rooms. */
-export const LOW_SUN = new Vector3(-0.5, 0.86, 0.74).normalize();
+export const LOW_SUN = new Vector3(-0.5, 0.68, 0.74).normalize();
 /** Metres in one texel of the sun's shadow, the most texels along a side, and room for its soft edge in metres. */
 const TEXEL_M = 0.024, SHADOW = 2048, SOFT_M = 0.4;
 /** Sun falls into a room, so none of it lands above the highest opening. */
 const HIGHEST = Math.max(HEIGHTS_MM.windowHead, HEIGHTS_MM.doorHead, HEIGHTS_MM.passageHead) / 1000;
 /** Metres between the places that know how much furniture is around them. */
 const CLUTTER = 0.125;
+/** Shade on the floor, then glass, from the far one to the near one. */
+const SEEN_THROUGH = ["contact", "rug-shade", "glazing", "furniture-glass"];
 /** Milliseconds for new light in one frame, after a change while someone is inside. */
 const WORK_MS = 5;
 
@@ -147,6 +150,8 @@ export class Inside {
   #moved: (() => void) | undefined;
   /** The windows of each room, as the shaders read them. */
   #panes: readonly (readonly number[])[] = [];
+  /** The sunlit air of all rooms. */
+  #beams: readonly Beam[] = [];
   /** The light that is in `#volume`. */
   #lit: readonly Float32Array[] = [];
 
@@ -157,6 +162,7 @@ export class Inside {
       uPlan: { value: new Vector4() }, uAcross: { value: new Vector2() }, uLevels: { value: new Vector3() },
       uClutterLow: { value: new Vector3() }, uClutterSize: { value: new Vector3(1, 1, 1) },
       uSunShadow: { value: null }, uSunView: { value: new Matrix4() }, uSun: { value: LOW_SUN }, uSoft: { value: new Vector2() },
+      uBeams: { value: Array.from({ length: 3 * BEAMS }, () => new Vector4()) }, uBeamCount: { value: 0 },
     };
     this.#ceiling = new Mesh(undefined, this.#surface("ceiling", { CEILING: "", MATTE: "" }, { uColor: { value: new Color(0xfffbf3) }, uRough: { value: 1 } }));
     this.#ceiling.name = "ceiling";
@@ -235,8 +241,8 @@ export class Inside {
       if (name === "ground") continue;
       const twin = this.#twin(mesh, this.#twins, this.group), wall = isWall(name as Surface);
       if (mesh.visible) twin.material = this.#look(mesh.material as Material, model.grain, model.relief);
-      // Walls first, because they hide most of the home.
-      twin.renderOrder = wall ? 0 : 1;
+      // Walls first, because they hide most of the home. What one can see through has an order of its own, which would change with the furniture otherwise.
+      twin.renderOrder = wall ? 0 : 1 + Math.max(0, SEEN_THROUGH.indexOf(name));
       if (wall || ["cut", "trim", "joinery", "door", "furniture", "leaves"].includes(name)) this.#twin(mesh, this.#casters, this.#stage).material = name === "leaves" && mesh.visible ? this.#cut(mesh.material as Material) : this.#solid;
     }
 
@@ -257,6 +263,7 @@ export class Inside {
       const rooms = enclosures(plan, view), size = ({ lo, hi, sill, head }: Gap) => (hi - lo) * (head - sill);
       this.#panes = rooms.map(({ gaps }) => gaps.filter(({ beyond }) => beyond === undefined).sort((a, b) => size(b) - size(a)).slice(0, PANES)
         .flatMap(({ along, at, lo, hi, sill, head }) => [along ? 1 : 0, at, lo, hi, floor + sill, floor + head, 0, 0]));
+      this.#beams = beamsOf(rooms, floor, LOW_SUN);
       this.#lights.plan(rooms, high, LOW_SUN);
       this.#dark = first ? !this.#lights.work() : true;
       this.#illuminate(this.#lights.rooms);
@@ -372,8 +379,9 @@ export class Inside {
     this.#texels = [across, up];
   }
 
-  /** Gets ready for a frame after a change. Returns whether another frame has to follow, because some light or shade is still missing. */
-  prepare(renderer: WebGLRenderer): boolean {
+  /** Gets ready for a frame after a change. Returns whether another frame has to follow, because some light or shade is still missing. `eye` is where the visitor stands. */
+  prepare(renderer: WebGLRenderer, eye = new Vector3()): boolean {
+    (this.#uniforms.uBeamCount as { value: number }).value = nearest(this.#beams, eye, (this.#uniforms.uBeams as { value: Vector4[] }).value);
     if (this.#stale) this.#cast(renderer);
     else if (this.#moved) {
       this.#moved();

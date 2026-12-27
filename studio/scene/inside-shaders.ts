@@ -1,3 +1,4 @@
+import { beamShader } from "./beams.ts";
 import { feelVertex, NAMES } from "./furnishings.ts";
 import { leafFragment, leafVertex } from "./leaves.ts";
 import { reliefShader } from "./relief.ts";
@@ -15,7 +16,7 @@ uniform vec3 uLevels, uClutterLow, uClutterSize, uSun;
 uniform highp sampler2DShadow uSunShadow;
 uniform mat4 uSunView;
 
-const vec3 DAY = vec3(1.0, 0.99, 0.965), SUNLIGHT = vec3(1.0, 0.93, 0.82);
+const vec3 DAY = vec3(1.0, 0.99, 0.965), SUNLIGHT = vec3(1.0, 0.92, 0.79) * 1.9;
 
 /** One more than the number of the room in front of a surface, or 0 outside. */
 int roomAt(vec3 place, vec3 facing) {
@@ -82,11 +83,22 @@ float windowsIn(int room, vec3 place, vec3 way, float rough) {
 
 /** Hides the steps between the few tones of a pale wall. */
 float noise() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5; }
+${beamShader}
+
+/** The mood of the picture: a little more depth, warm light and cool shade. Greys and whites hardly move, so finishes keep the colours of their swatches. */
+vec3 graded(vec3 color) {
+  float bright = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  color = mix(color, color * color * (3.0 - 2.0 * color), 0.22);
+  color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.06);
+  return color * mix(vec3(0.97, 0.995, 1.035), vec3(1.004, 1.0, 0.992), smoothstep(0.05, 0.7, bright));
+}
 `;
-const finish = /* glsl */`
+/** Everything a pixel goes through once its own light is known. `to` is the place it shows. */
+const finish = (to: string) => /* glsl */`
+  gl_FragColor.rgb += SUNLIGHT * sunInAir(cameraPosition, ${to});
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  gl_FragColor.rgb += noise() / 255.0;`;
+  gl_FragColor.rgb = graded(gl_FragColor.rgb) + noise() / 255.0;`;
 
 /** Walls, floors, ceilings, doors and furniture. All positions are where they stand in the home. */
 export const surfaceShader = {
@@ -215,14 +227,14 @@ void main() {
       if (sunny) {
         // The sun itself, as a spot that is smaller on a smoother surface.
         float spot = max(0.0, dot(way, uSun));
-        if (spot > 0.5) shine += SUNLIGHT * gloss * 1.6 * pow(spot, mix(12.0, 220.0, gloss)) * sunlight(vPlace, level);
+        if (spot > 0.5) shine += SUNLIGHT * gloss * 0.9 * pow(spot, mix(12.0, 220.0, gloss)) * sunlight(vPlace, level);
       }
     }
     #endif
   }
-  if (sunny && direct > 0.0) light += SUNLIGHT * 1.1 * direct * sunlight(vPlace, level);
+  if (sunny && direct > 0.0) light += SUNLIGHT * direct * sunlight(vPlace, level);
   gl_FragColor = vec4(color * light * (1.0 - 0.65 * metal) + shine + glow, 1.0);
-  ${finish}
+  ${finish("vPlace")}
 }`,
 };
 
@@ -246,7 +258,7 @@ void main() {
   if (room > 0) { Air air = airAt(room, vPlace); light = coloured(air, towards(air, reflect(view, facing))); }
   float edge = pow(1.0 - abs(dot(view, facing)), 4.0);
   gl_FragColor = vec4(light * vec3(0.86, 0.92, 0.91), mix(0.07, 0.1, uPane) + 0.55 * edge);
-  ${finish}
+  ${finish("vPlace")}
 }`,
 };
 
@@ -272,8 +284,9 @@ void main() {
     color = mix(vec3(0.76, 0.74, 0.65), vec3(0.62, 0.59, 0.48), exp(-far / 22.0));
     color = mix(haze, color, smoothstep(0.0, 0.02, -way.y));
   }
-  gl_FragColor = vec4(color, 1.0);
-  ${finish}
+  // Brighter than any room, as the eye finds it from inside.
+  gl_FragColor = vec4(color * 1.15, 1.0);
+  ${finish("cameraPosition + way * 60.0")}
 }`,
 };
 
@@ -319,10 +332,10 @@ void main() {
     }
   }
   if (sunny) {
-    vec3 sun = SUNLIGHT * 1.1 * abs(direct) * sunlight(vPlace, facing * sign(direct));
+    vec3 sun = SUNLIGHT * abs(direct) * sunlight(vPlace, facing * sign(direct));
     if (direct > 0.0) light += sun; else behind += sun;
   }
   gl_FragColor = vec4(color * light + through * behind * 0.6 + shine, cover);
-  ${finish}
+  ${finish("vPlace")}
 }`,
 };

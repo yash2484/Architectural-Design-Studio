@@ -248,7 +248,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     if (!walk.on) orbit();
     camera.far = camera.position.distanceTo(sphere.center) + groundReach(sphere.radius);
     camera.updateProjectionMatrix();
-    if (within && interior?.prepare(renderer)) requestRender();
+    if (within && interior?.prepare(renderer, camera.position)) requestRender();
     if (!started && !within) start();
     renderer.render(scene, camera);
     if (model.refine()) requestRender();
