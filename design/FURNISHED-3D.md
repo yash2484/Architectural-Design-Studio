@@ -23,7 +23,7 @@ Realistic still images stay in a later phase. The [order of the next features](.
 | 7. Independent verification | A reviewer who wrote none of it checks each step on the real page | PASS recorded in PROGRESS.md |
 | 8. Surfaces and plants | Fabric, wood, plaster, tile, stone and metal have a relief and a shine of their own, drawn in code. Polished things reflect the windows of their room. Plants have leaves cut out of a texture | Yash compares pictures from before and after. The limits below still hold |
 | 9. Daylight in the walk | Color grading, and soft sunbeams only where sun comes in | An effect that does not fit the limits is simplified or left out. Built, and waits for Yash |
-| 10. Evening in the walk | A Day and Evening switch. Lamps light their rooms, a soft ceiling light helps where there is none, and lights glow | Built when Yash asks for it. Steps 8 to 10 share one independent check and one merge |
+| 10. Evening in the walk | An Evening switch in the walk. All lamps are on, light their rooms and glow, and a soft light helps where there is none. Seven new lights: ceiling light, mirror light, bar pendants, pendant lamp, chandelier, wall light and table lamp. Both example homes get lights | Approved by Yash on 2026-12-27. Steps 8 to 10 share one independent check and one merge |
 
 ## Finishes planned for step 3
 
@@ -71,6 +71,11 @@ The walk only changes the view. It saves nothing in the plan.
 - **Each surface works out the sunbeams in front of it.** `studio/scene/beams.ts` knows the sunny air under every window as a slanted box. A pixel adds up its way through the two longest boxes, with eight looks at the sun's shadow. This needs no extra drawing pass, and rooms without sun pay almost nothing.
 - **Color grading happens in the same shaders.** It adds some contrast, warm light and cool shade. Greys and whites hardly change, so finishes still match their swatches.
 - **The sun in the walk stands lower than before,** at 37 instead of 44 degrees, so it reaches about half a metre further into a room.
+- **The evening has shaders of its own.** Neither time of day pays for the other. Both are made in quiet moments, the walk's while someone looks at 3D and the other time of day during the walk.
+- **Every pixel asks the lamps of its room.** `studio/scene/glow.ts` draws up to eight lamps for each room, including those that shine in through an opening. Furniture throws soft shadows, which come from the same coarse volume that darkens corners. Light that goes from wall to wall is worked out once per change in `roomlight.ts`.
+- **The eye gets used to a dim room, but only partly.** One bedside lamp gives a readable room that is still darker than a kitchen.
+- **The glow needs no extra pass.** A formula gives the lit air between the eye and a surface for the eight nearest lamps.
+- **Lamps have no switches yet.** They are all on in the evening. Yash wants switches later, together with switchboards and sockets. The evening is a way to look and is not saved in the plan.
 - **The 3D view gets no glow or sunbeams.** From above they would look like fog over the plan.
 - **Leaves are cut out of a texture.** `studio/scene/leaves.ts` draws a split, a young and a pointed leaf in code, once a home has a plant. `studio/scene/models/foliage.ts` bends flat cards of them into plants. All leaves are one draw call, and their shadow has the same gaps.
 - **Materials are shared by name.** `studio/scene/finishes.ts` lists every material once. Rooms, openings and furniture refer to names, so a colour changes in one place.
