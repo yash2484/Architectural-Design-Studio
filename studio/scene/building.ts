@@ -635,7 +635,7 @@ export class BuildingModel {
   get grain(): Texture { return this.#surfaces.grain; }
 
   /** Every material the building has used so far, also those it does not show now. */
-  get materials(): readonly Material[] { return [...this.#surfaces.made, ...Object.values(this.#finishes), this.furnishings.material]; }
+  get materials(): readonly Material[] { return [...this.#surfaces.made, ...Object.values(this.#finishes), ...this.furnishings.materials]; }
 
   #show() {
     this.shell.show(this.#building?.shell ?? new Map());

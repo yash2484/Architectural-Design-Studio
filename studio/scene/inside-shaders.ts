@@ -1,3 +1,5 @@
+import { NAMES } from "./furnishings.ts";
+import { leafFragment, leafVertex } from "./leaves.ts";
 import { LEVELS } from "./roomlight.ts";
 
 /** What everything in a room needs to know about light. The numbers it reads were worked out when the plan changed. */
@@ -203,6 +205,56 @@ void main() {
     color = mix(haze, color, smoothstep(0.0, 0.02, -way.y));
   }
   gl_FragColor = vec4(color, 1.0);
+  ${finish}
+}`,
+};
+
+/** Leaves, cut out of their texture. Light that falls on the other side shines through a little. */
+export const leafShader = {
+  vertexShader: /* glsl */`
+varying vec3 vPlace, vFacing;
+varying vec2 vAt;
+${leafVertex(NAMES.indexOf("warning"))}
+void main() {
+  vPlace = position;
+  vFacing = normal;
+  vAt = uv;
+  leafOf(uv);
+  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+}`,
+  fragmentShader: /* glsl */`
+varying vec3 vPlace, vFacing;
+varying vec2 vAt;
+uniform sampler2D uLeaves;
+${leafFragment}
+${lighting}
+void main() {
+  vec4 leaf = texture(uLeaves, vAt);
+  float cover = leafCover(leaf.a);
+  vec3 facing = leafFacing(normalize(vFacing), vPlace, vAt, leaf.gb * 2.0 - 1.004, gl_FrontFacing);
+  // What the leaf leaves out needs no light.
+  if (cover <= 0.0) discard;
+  vec3 color = leafColour(leaf.r, gl_FrontFacing), through = leafThrough(leaf.r), light, behind, shine = vec3(0.0);
+  int room = roomAt(vPlace, vec3(0.0));
+  float direct = dot(facing, uSun);
+  bool sunny = true;
+  if (room == 0) light = behind = DAY * 0.8;
+  else {
+    Air air = airAt(room, vPlace);
+    float open = openness(vPlace, facing) * vLit.x;
+    light = coloured(air, towards(air, facing)) * open;
+    behind = coloured(air, towards(air, -facing)) * open;
+    sunny = air.sunny && vPlace.y < uLevels.z;
+    if (gl_FrontFacing) {
+      vec3 view = normalize(vPlace - cameraPosition), way = reflect(view, facing);
+      shine = coloured(air, towards(air, way)) * open * (0.03 + 0.3 * pow(1.0 - max(0.0, -dot(view, facing)), 4.0));
+    }
+  }
+  if (sunny) {
+    vec3 sun = SUNLIGHT * 1.1 * abs(direct) * sunlight(vPlace, facing * sign(direct));
+    if (direct > 0.0) light += sun; else behind += sun;
+  }
+  gl_FragColor = vec4(color * light + through * behind * 0.6 + shine, cover);
   ${finish}
 }`,
 };

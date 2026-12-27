@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Sphere } from "three";
 import type { Finish } from "../finishes.ts";
 
-/** Its UVs are metres of plank, along the grain and across it. */
+/** Its UVs are metres of plank, along the grain and across it. Those of leaves are places in their texture, as `leaves.ts` tells. */
 export interface Part { readonly finish: Finish; readonly geometry: BufferGeometry }
 
 /** Millimetres. X and Z locate the centre, Y the underside. A block that faces the front starts at Z instead. */
@@ -10,6 +10,9 @@ export interface Block { readonly x?: number; readonly y: number; readonly z?: n
 interface Outline { readonly x: number; readonly z: number; readonly w: number; readonly d: number; readonly rx: number; readonly rz: number }
 /** One closed slice of a loft. `out` and `up` mix the outline normal with the vertical. */
 export interface Ring extends Outline { readonly y: number; readonly out: number; readonly up: number }
+
+/** A corner of a thin sheet and its place in the texture. */
+export interface Corner { readonly x: number; readonly y: number; readonly z: number; readonly u: number; readonly v: number }
 
 export interface Soften {
   /** Corner radius seen from above. */
@@ -194,34 +197,32 @@ export class Sculptor {
     this.loft(finish, [ring(from, foot, 1, 0, -1), ring(from, foot, 1, 1, 0), ring(to, top, 0, 1, 0), ring(to, top, 0, 0, 1)], { round });
   }
 
-  /** A thin leaf along `spine`, from stem to tip, seen from both sides. `sx` and `sz` reach from the spine to its right edge. */
-  leaf(finish: Finish, spine: readonly { readonly x: number; readonly y: number; readonly z: number; readonly sx: number; readonly sz: number }[]) {
-    const fold = 0.25, rows = spine.map((p, i) => {
-      const a = spine[Math.max(0, i - 1)] ?? p, b = spine[Math.min(spine.length - 1, i + 1)] ?? p;
-      // The tip has no width, so it borrows the direction of the row before it.
-      const { sx, sz } = p.sx || p.sz ? p : a, [tx, ty, tz] = [b.x - a.x, b.y - a.y, b.z - a.z];
-      const [nx, ny, nz] = [-ty * sz, tx * sz - tz * sx, ty * sx], n = Math.sqrt(nx * nx + ny * ny + nz * nz);
-      const s = Math.sqrt(sx * sx + sz * sz), width = Math.sqrt(p.sx * p.sx + p.sz * p.sz), up = [nx / n, ny / n, nz / n] as const;
-      return [-1, 0, 1].map(k => {
-        const [ex, ey, ez] = [up[0] - k * fold * sx / s, up[1], up[2] - k * fold * sz / s], e = Math.sqrt(ex * ex + ey * ey + ez * ez);
-        return { x: p.x + k * p.sx, y: p.y + Math.abs(k) * Math.min(width, 200) * fold, z: p.z + k * p.sz, n: [ex / e, ey / e, ez / e] as const };
-      });
-    });
-    const buffer = this.#buffer(finish), { positions, normals, indices } = buffer, begin = positions.length, { swap, across, flip } = this.#facing();
-    for (const side of [1, -1]) {
-      const start = positions.length / 3;
-      for (const row of rows) for (const { x, y, z, n: [nx, ny, nz] } of row) {
-        if (swap) { positions.push(z * across, y, x * flip); normals.push(side * nz * across, side * ny, side * nx * flip); }
-        else { positions.push(x * across, y, z * flip); normals.push(side * nx * across, side * ny, side * nz * flip); }
-      }
-      for (let i = 1; i < rows.length; i++) for (const k of [0, 1]) {
-        const a = start + (i - 1) * 3 + k, b = a + 1, c = a + 3, e = a + 4;
-        const put = (p: number, q: number, r: number) => { if (side > 0) indices.push(p, q, r); else indices.push(p, r, q); };
-        put(a, b, c);
-        if (i < rows.length - 1) put(b, e, c);
-      }
+  /**
+   * A thin sheet through rows of corners, seen from both sides. Its upper face is where the corners of a row run to the
+   * right of someone who looks along the rows. Light sees it bend smoothly, and its UVs are the ones the corners bring.
+   */
+  sheet(finish: Finish, rows: readonly (readonly Corner[])[]) {
+    const { positions, normals, uvs, indices } = this.#buffer(finish), start = positions.length / 3, { swap, across, flip } = this.#facing(), wide = rows[0]?.length ?? 0;
+    for (const { x, y, z, u, v } of rows.flat()) {
+      if (swap) positions.push(z * across, y, x * flip); else positions.push(x * across, y, z * flip);
+      normals.push(0, 0, 0);
+      uvs.push(u, v);
     }
-    this.#plank(buffer, begin);
+    const triangle = (a: number, b: number, c: number) => {
+      const at = (i: number, axis: number) => positions[i * 3 + axis] as number, [ux, uy, uz, vx, vy, vz] = [0, 1, 2].map(axis => at(b, axis) - at(a, axis)).concat([0, 1, 2].map(axis => at(c, axis) - at(a, axis))) as [number, number, number, number, number, number];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, area = Math.sqrt(nx * nx + ny * ny + nz * nz), facing = [nx / area, ny / area, nz / area];
+      indices.push(a, b, c);
+      for (const i of [a, b, c]) facing.forEach((value, axis) => { normals[i * 3 + axis] = (normals[i * 3 + axis] as number) + value; });
+    };
+    for (let i = 1; i < rows.length; i++) for (let k = 1; k < wide; k++) {
+      const a = start + (i - 1) * wide + k - 1, c = a + wide;
+      triangle(a, a + 1, c);
+      triangle(a + 1, c + 1, c);
+    }
+    for (let i = start * 3; i < normals.length; i += 3) {
+      const [x, y, z] = [normals[i] as number, normals[i + 1] as number, normals[i + 2] as number], length = Math.sqrt(x * x + y * y + z * z);
+      normals[i] = x / length; normals[i + 1] = y / length; normals[i + 2] = z / length;
+    }
   }
 
   /** Metres. `width` and `depth` squeeze a model that was drawn larger than its footprint. */

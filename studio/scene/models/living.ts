@@ -1,4 +1,5 @@
-import { count, disc, dish, ENDS, foliage, fronts, GAP, lamp, legs, pot, shade, spread } from "./common.ts";
+import { count, disc, dish, earthIn, ENDS, fronts, GAP, lamp, legs, pot, shade, spread } from "./common.ts";
+import { monstera, tuft } from "./foliage.ts";
 import type { Sculptor } from "./shapes.ts";
 
 const { min, max } = Math;
@@ -93,8 +94,8 @@ export function console(m: Sculptor, w: number, d: number) {
   m.block("walnut", { y: 180, w: w - 90, h: 18, d: d - 90 }, { corner: 6 });
   dish(m, -w * 0.3, 0, 779, r, r * 0.6);
   for (const i of [0, 1]) m.block("sage", { x: w * 0.02 + i * 6, y: 779 + i * 28, w: min(240, w * 0.24) - i * 24, h: 27, d: min(170, d * 0.52) - i * 14 }, { corner: 4 });
-  pot(m, w * 0.32, 0, 779, wide * 0.44, wide * 0.44, wide * 0.4);
-  foliage(m, w * 0.32, 779 + wide * 0.34, 0, wide, wide, wide * 0.75, false);
+  pot(m, w * 0.32, 0, 779, wide * 0.44, wide * 0.44, wide * 0.4, true);
+  tuft(m, { ...earthIn(779, wide * 0.44, wide * 0.4), x: w * 0.32, z: 0, w: wide, d: wide, top: 779 + wide * 1.26 }, 11, false);
 }
 
 export function bench(m: Sculptor, w: number, d: number) {
@@ -141,8 +142,9 @@ export function floorLamp(m: Sculptor, w: number, d: number) {
   shade(m, 0, 0, high - drop, drop, w, d);
 }
 
+/** A Monstera, or a bushy plant with pointed leaves where that has no room. */
 export function plant(m: Sculptor, w: number, d: number) {
-  const small = min(w, d), high = max(300, min(1200, small * 1.75)), size = min(420, small * 0.5), tall = min(360, small * 0.5);
+  const small = min(w, d), size = min(420, small * 0.5), tall = min(360, small * 0.5), bed = { ...earthIn(GAP, size, tall), x: 0, z: 0, w, d, top: min(1380, small * 1.95) };
   pot(m, 0, 0, GAP, size, size, tall);
-  foliage(m, 0, tall * 0.86, 0, w, d, high - tall * 0.86, true);
+  if (small < 500) tuft(m, bed, 26, true); else monstera(m, bed);
 }
