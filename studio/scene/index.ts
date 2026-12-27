@@ -276,6 +276,8 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   let quiet = 0;
   const ahead = (hour: boolean) => {
     win.clearTimeout(quiet);
+    // Without this extension a browser makes shaders while the page stands still, so there they wait until they are needed. GitHub's test machines are like that.
+    if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
     quiet = win.setTimeout(() => {
       if (disposed || lost) return;
       interior ??= new Inside();
