@@ -30,7 +30,7 @@ module.exports=async(browser,url)=>{
       await finger('touchStart',[mid[0]-40,mid[1]]);await finger('touchStart',[mid[0]-40,mid[1]],[mid[0]+40,mid[1]]);for(const by of [60,80])await finger('touchMove',[mid[0]-by,mid[1]],[mid[0]+by,mid[1]]);
       await drawn();assert.equal(await at('scale').textContent(),'200%');const now=await point(...under);assert.ok(Math.hypot(now[0]-mid[0],now[1]-mid[1])<2,'the same spot stays between the fingers');
       // One finger leaves first, and the other one moves a little before it follows. The view stays as it is.
-      const pinched=await view();await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{x:mid[0]+80,y:mid[1],id:1}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:mid[0]+84,y:mid[1]+3,id:1}]});await drawn();assert.equal(await view(),pinched,'one finger does not zoom');
+      const pinched=await view();await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{x:mid[0]+80,y:mid[1],id:1}]});await finger('touchMove',[mid[0]-84,mid[1]+3]);await drawn();assert.equal(await view(),pinched,'one finger does not zoom');
       await finger('touchEnd');await drawn();assert.equal(await view(),pinched);assert.equal(await chosen(),'','a pinch selects nothing');await at('fit').tap();assert.equal(await at('scale').textContent(),'100%');
 
       // A tap selects. Then a drag moves it, as a change that can be dropped or kept.
@@ -44,6 +44,11 @@ module.exports=async(browser,url)=>{
       // The answer is in sight below the fields too, whatever is chosen and however low the window is.
       const inSight=async what=>{const size=p.viewportSize();for(const id of phone?['change','apply','cancel']:['apply','cancel']){const {y,height}=await at(id).boundingBox();assert.ok(y>=0&&y+height<=size.height,`${id} of ${what} ends at ${y+height} of ${size.height}`);}};
       await inSight('a wall');if(phone)for(const size of [{width:360,height:740},{width:844,height:390},viewport]){await p.setViewportSize(size);await open(true);await at('delta').fill('120');await at('answer').scrollIntoViewIfNeeded();await p.locator('aside').evaluate(node=>node.scrollTo(0,0));if(size.width<740)await inSight(`a wall at ${size.width}`);else{const {y,height}=await at('apply').boundingBox();assert.ok(y+height<=size.height,`${y+height} of ${size.height}`);}}
+      // The field stays in sight above the answer while someone types, and Escape leaves the focus in the panel.
+      if(phone)for(const size of [{width:390,height:520},{width:844,height:390},viewport]){
+        await open(true);await at('delta').focus();await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());assert.ok(await p.evaluate(()=>!!document.activeElement.closest('aside')),'the focus stays');await p.setViewportSize(size);await open(true);await p.locator('aside').evaluate(node=>node.scrollTo(0,0));await at('delta').tap();await p.keyboard.press('Control+a');await p.keyboard.type('100');await drawn();
+        const field=await at('delta').boundingBox(),bar=await at('answer').boundingBox();assert.ok(field.y>=0&&field.y+field.height<=bar.y,`the field ends at ${field.y+field.height}, the answer begins at ${bar.y} in ${size.width} × ${size.height}`);
+      }
       await open(false);if(phone)assert.match(await at('change').innerText(),/m²/);await at('apply').tap();await saved();if(phone){const kept=at('change');assert.ok(await kept.isVisible());assert.match(await kept.innerText(),/^Kept: .*Undo takes it back$/);assert.ok(await at('commit').isHidden());}await at('undo').tap();await saved();
       // What the fields need is large enough for a finger.
       await tap(3850,1800);await open(true);

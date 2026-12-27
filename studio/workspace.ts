@@ -201,7 +201,7 @@ function paint(){
   input('art').closest('label')?.toggleAttribute('hidden',!reference);
   svg.classList.toggle('draft',input('draft').checked);showBegin();
   button('apply').disabled=!pending||invalidFurniture;
-  document.body.classList.toggle('changing',unfinished()||!!el('error').textContent);
+  document.body.classList.toggle('changing',unfinished()||!!el('error').textContent);keepField();
   if(!pending)removing=undefined;
   button('apply').textContent=removing?.button??'Apply change';button('cancel').textContent=removing?'Keep it':'Cancel';
   // The heading follows a preview, so that a turned bed does not keep its old size there.
@@ -836,6 +836,16 @@ function create(edit:Edit,id:string){
   }
   paint();describe();
 }
+/** Where there is little room, the answer to a change stays over the lower edge of the panel. The field someone types in moves out from under it. */
+function keepField(){
+  const field=document.activeElement;
+  if(!field||!el('fields').contains(field))return;
+  requestAnimationFrame(()=>{
+    if(document.activeElement!==field)return;
+    const hidden=field.getBoundingClientRect().bottom+8-el('answer').getBoundingClientRect().top;
+    if(hidden>0)field.closest('aside')?.scrollBy(0,hidden);
+  });
+}
 /** The fingers on the plan, and how two of them began. */
 const fingers=new Map<number,Point>();
 let pinch:{readonly far:number;readonly zoom:number;readonly under:Point}|undefined;
@@ -1025,7 +1035,7 @@ svg.onpointerleave=()=>{wallPointer=undefined;};
 // The browser's menu would end a drag that is still held.
 svg.oncontextmenu=e=>{if(drag)e.preventDefault();};
 svg.onlostpointercapture=svg.onpointercancel=e=>{
-  fingers.delete(e.pointerId);if(!fingers.size)pinch=undefined;
+  if(fingers.delete(e.pointerId))pinch=undefined;
   if(drag?.pointer===e.pointerId)cancel();
 };
 const PLAN_STEPS:Readonly<Record<string,readonly [number,number]>>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
@@ -1059,6 +1069,8 @@ document.addEventListener('keydown',e=>{
     else if(furniture.open&&!pending&&!invalidFurniture&&!el('error').textContent)closeFurniture();
     else if((model||tool==='Select')&&!unfinished()&&!el('error').textContent)select('');
     else cancel();
+    // The field that was in use may be gone. The list of elements above it stays.
+    if(e.target instanceof HTMLElement&&e.target!==document.body&&document.activeElement===document.body)element.focus({preventScroll:true});
     return;
   }
   const onView=e.target===svg||model&&e.target===sceneBox.querySelector('canvas');

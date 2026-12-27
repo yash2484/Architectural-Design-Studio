@@ -15,7 +15,7 @@ export interface Settings {
   readonly seed?: number;
   /** How many arrangements to try at most. It counts arrangements and not time, so that answers stay the same on any computer. */
   readonly budget?: number;
-  /** 0 for the best options, 1 for up to three further ones, and so on. No page repeats an option of an earlier one, and `none` means that there are no more. */
+  /** 0 for the best options, 1 for up to three further ones, and so on. No page repeats an option of an earlier one, and `none` means that the arrangements tried for this page brought nothing new. A later page may still find something, because each page tries a limited number. */
   readonly page?: number;
 }
 const BUDGET = 24_000;

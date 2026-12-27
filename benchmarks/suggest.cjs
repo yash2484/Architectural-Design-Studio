@@ -49,7 +49,7 @@ module.exports=async(browser,url)=>{
       // In the end the search says that it has no more.
       const first=await drawings();let all=first;
       for(let i=0;i<12&&await form.locator('.more').isVisible();i++){await further();all=await drawings();}
-      assert.ok(await form.locator('.more').isHidden());assert.match(await form.locator('.busy').textContent(),/no other layouts/);assert.deepEqual(all.slice(0,first.length),first);assert.equal(new Set(all).size,all.length,'none comes twice');assert.match(await title(),all.length===1?/^One layout/:new RegExp(`^${all.length} layouts`));
+      assert.ok(await form.locator('.more').isHidden());assert.match(await form.locator('.busy').textContent(),/no further layouts/);assert.deepEqual(all.slice(0,first.length),first);assert.equal(new Set(all).size,all.length,'none comes twice');assert.match(await title(),all.length===1?/^One layout/:new RegExp(`^${all.length} layouts`));
       await cards.first().getByRole('button')[press]();await saved();assert.deepEqual(await names(),['Suggested home','Suggested home 2','Blank plan'],'the plan keeps its name');
       await at('undo')[press]();await saved();assert.ok(await at('begin').isVisible(),'one step back is the empty plan');await at('redo')[press]();await saved();
 

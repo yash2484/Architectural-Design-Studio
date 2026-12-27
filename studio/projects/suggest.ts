@@ -104,7 +104,7 @@ export function mountSuggest(dialog:HTMLDialogElement,open:(option:Option)=>void
   /** Further layouts come below the ones that are there, so that none of them is lost. */
   function add(found:Answer){
     if(answer?.kind!=='options')return;
-    if(found.kind!=='options'){further=false;more.hidden=true;part('busy').textContent='The search has no other layouts for these answers. Change an answer to see different ones.';title.focus({preventScroll:true});return;}
+    if(found.kind!=='options'){further=false;more.hidden=true;part('busy').textContent='The search found no further layouts for these answers. There may be others. Change an answer to see different ones.';title.focus({preventScroll:true});return;}
     const {length}=answer.options;answer={...answer,options:[...answer.options,...found.options]};
     dialog.querySelector('.options')?.insertAdjacentHTML('beforeend',found.options.map((option,i)=>card(option,length+i)).join(''));count(answer.options.length);
     const first=dialog.querySelector<HTMLElement>(`[data-option="${length}"]`);first?.focus({preventScroll:true});first?.closest('li')?.scrollIntoView({block:'nearest'});
