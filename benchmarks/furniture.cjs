@@ -50,6 +50,23 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await p.locator('#catalog button[data-kind="office-chair"]').click();await p.mouse.click(...await point(6000,4000));await apply();
     assert.ok(await at('itemWidth').isVisible());assert.ok(await at('furniture-panel').isVisible());
 
+    // A mirror goes onto the wall by itself: where the example has one, after a click on the washbasin.
+    const stands=id=>p.locator(`#drawing [data-id="${id}"]`).getAttribute('transform'),hung=await stands('item-52');
+    await select('item-52');await at('drawing').focus();await press('Delete');await apply();
+    const mirror=async(x,y)=>{await p.locator('#catalog button[data-kind="mirror"]').click();assert.match(await at('hint').innerText(),/^Click a wall for Mirror/);await p.mouse.click(...await point(x,y));return p.locator('#drawing .furniture.selected').getAttribute('data-id');};
+    let glass=await mirror(10900,2130);
+    assert.equal(await stands(glass),hung,'it hangs on the wall over the washbasin');assert.equal(await at('warnings').innerText(),'');
+    // Arrows slide it along, and never off the wall. A drag takes it to another wall, turned to the room.
+    await press('Shift+ArrowUp');const slid=await stands(glass);assert.notEqual(slid,hung);
+    await press('ArrowLeft');assert.equal(await stands(glass),slid);assert.match(await at('hint').innerText(),/^It hangs on this wall/);
+    await press('Shift+ArrowDown');assert.equal(await stands(glass),hung);
+    await p.mouse.move(...await point(11230,2000));await p.mouse.down();await p.mouse.move(...await point(10000,1500),{steps:4});await p.mouse.move(...await point(8500,2900),{steps:4});
+    assert.match(await stands(glass),/rotate\(270\)/);assert.equal(await p.locator(`#drawing [data-id="${glass}"].colliding`).count(),0);await p.mouse.up();
+    await p.mouse.move(...await point(10000,1000));await press('Escape');
+    // Without snapping it goes where the pointer is.
+    await at('snap').evaluate(box=>box.click());glass=await mirror(9800,2000);assert.match(await stands(glass),/^translate\(9[78]\d\d(\.5)? (19|20)\d\d(\.5)?\)/);await press('Escape');await at('snap').evaluate(box=>box.click());
+    await click('undo');await saved();assert.equal(await stands('item-52'),hung);await at('drawing').focus();
+
     // With the keyboard alone, from the object just placed to the next one, and back to an unchanged plan.
     await press('f');assert.equal(await focused(),'furniture-search');
     await p.keyboard.type('lamp floor');assert.match(await status.innerText(),/Enter picks Floor lamp/);

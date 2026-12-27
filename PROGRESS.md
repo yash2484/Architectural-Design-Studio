@@ -1,5 +1,21 @@
 # Project progress
 
+**Now:** The realism phase is built on `feat/3d-surfaces`, local only: surfaces, plants, daylight, evening, lights, and a mirror that goes onto the wall by itself.
+**Next:** One independent review of the whole phase and its pull request, then the outside.
+**Waiting on you:** A yes or changes to the concept pictures of the outside, and whether the review may start before it.
+
+## 2026-12-27 — What hangs goes onto the wall by itself
+
+**Built on `feat/3d-surfaces`, local only.** Yash had to place a mirror with a gap, and it then overlapped the wall. No independent review yet. It joins the one check for the whole phase.
+
+**What is new.** Mirrors, mirror lights, wall lights and wall cabinets attach to the nearest wall of the room and turn to face it, in Plan and in 3D. A click may be on the wall or near it. A mirror or a light finds the middle of what stands below. A drag slides it along or takes it to another wall, arrows slide it along, R hangs it on the next wall, and a new size keeps its back on the wall. It never covers a door or a window. Alt during a drag, or the snap setting turned off, puts it anywhere. A selected mirror is also easier to grab.
+
+**Checked:** lint, types, 581 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. One test tries spots all over every room of both homes. New journey steps place, slide and drag a mirror in Plan and in 3D.
+
+**Weak point:** furniture that stands on the floor against a wall, such as a wardrobe or toilet, still follows only the 50 mm grid.
+
+**Not checked:** a real phone and other browsers.
+
 ## 2026-12-27 — A mirror as an object
 
 **Built on `feat/3d-surfaces`, local only.** Yash asked for it after seeing the evening. No independent review yet. It joins the one check for the whole phase.

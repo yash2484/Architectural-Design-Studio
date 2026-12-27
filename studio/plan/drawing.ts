@@ -31,12 +31,12 @@ export function clearSize(face:View['faces'][number]){
 
 /** What a ceiling light is caught by, at most. Beside that a click reaches the table under a chandelier. */
 const CAUGHT_MM=540;
-/** What anything is caught by, at least. A mirror is thinner than that. */
-const LEAST_MM=90;
+/** What anything is caught by, at least. A mirror is thinner than that. Once it is selected it is easier to hold. */
+const LEAST_MM=90,HELD_MM=240;
 /** What of an item a click meets: its footprint, or the middle of a wide light at the ceiling. */
-function reach(item:Item):Box{
+function reach(item:Item,selected:boolean):Box{
   const [,,w,h]=item.footprint,share=hangsFromCeiling(item)?Math.min(1,CAUGHT_MM/Math.min(w,h)):1;
-  const wide=Math.max(LEAST_MM,w*share),deep=Math.max(LEAST_MM,h*share);
+  const least=selected?HELD_MM:LEAST_MM,wide=Math.max(least,w*share),deep=Math.max(least,h*share);
   return [-wide/2,-deep/2,wide,deep];
 }
 interface Measure {field:string;length:number;vertical:boolean;along:number;sides:number[]}
@@ -213,7 +213,7 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
     const display=furnitureBounds(item),[dx,dy,displayW,displayH]=display;
     const collision=colliding.has(item);
     const round=kind==='coffee-table'||kind==='side-table'||kind==='round-rug'||kind==='bar-stool'||kind==='floor-lamp'||kind==='table-lamp'||kind==='ceiling-light'||kind==='pendant'||kind==='chandelier';
-    const [hitX,hitY,hitW,hitH]=reach(item);
+    const [hitX,hitY,hitW,hitH]=reach(item,selectedItem);
     const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
     if(selectedItem&&!item.locked){
        measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});

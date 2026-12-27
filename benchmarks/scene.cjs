@@ -180,6 +180,16 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       const [a,b]=[seen,drawn].map(({items})=>items.at(-1));
       assert.ok(Math.hypot(a.footprint[0]-b.footprint[0],a.footprint[1]-b.footprint[1])<60,`${a.footprint} and ${b.footprint}`);
       assert.deepEqual({...seen,items:[...seen.items.slice(0,-1),{...a,footprint:b.footprint}]},drawn);
+      if(home==='willow'){
+        // A click on a wall hangs a mirror flat on it, and a drag takes it to the next one.
+        await click('Furnish');await p.locator('#catalog button[data-kind="mirror"]').click();assert.match(await hint(),/^Click a wall for Mirror/);
+        await p.mouse.click(...to3d(3350,0,1500));assert.equal(await at('error').innerText(),'');
+        const fresh=await chosen(),where=async()=>{await press('Enter');await saved();return (await plan()).items.at(-1);},first=await where();
+        assert.deepEqual([first.kind,first.rotation,first.footprint[1]],['mirror',0,0]);assert.equal(await chosen(),fresh);
+        const x=first.footprint[0]+350;await drag(to3d(x,40,1500),to3d(40,2600,1500));await p.mouse.up();
+        const next=await where();assert.equal(next.rotation,270);assert.equal(next.footprint[0]+330,0);
+        await push('undo');await push('undo');await click('furniture-close');assert.deepEqual(await plan(),untouched);
+      }
       // By keyboard both choose the same spot.
       await both('placing by keyboard',async app=>{await app.click('Furnish');await app.p.keyboard.type('plant');await app.press('Enter','ArrowRight','Enter','Enter');await app.click('furniture-close');});
       assert.ok(await canvas.isVisible());
