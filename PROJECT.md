@@ -53,7 +53,7 @@ Yash rejected the first outside test on 2026-12-25. The roof looked unnatural, t
 
 Start with the kind of building, because it decides what there is to show. An apartment needs a front door on a corridor, neighbours behind some walls, a floor height, perhaps a balcony, and a view through the windows. A house needs a roof, a facade, an entrance and a garden. A holiday rental can be either one, so it describes the use and not the building. The plan stores none of this yet. Yash approves pictures of an apartment and a house before anything is built into the studio.
 
-On 2026-12-27 Yash described what it should be. An apartment looks out on a city or housing complex from its floor. A house stands alone with a plain backyard. Both should look real, with textures, cut-out leaves, color grading and soft light, and without the earlier jungle.
+On 2026-12-27 Yash described what it should be. An apartment looks out on a city or housing complex from its floor. A house stands alone with a plain backyard. Both should look real, with textures, cut-out leaves, color grading and soft light, and without the earlier jungle. He found the first pictures too basic. The [second vision](design/OUTSIDE.md) waits for his yes.
 
 ## CAD import and export
 

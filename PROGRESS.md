@@ -1,8 +1,16 @@
 # Project progress
 
-**Now:** The realism phase is built on `feat/3d-surfaces`, local only: surfaces, plants, daylight, evening, lights, and a mirror that goes onto the wall by itself.
-**Next:** One independent review of the whole phase and its pull request, then the outside.
-**Waiting on you:** A yes or changes to the concept pictures of the outside, and whether the review may start before it.
+**Now:** The realism phase is built on `feat/3d-surfaces`, local only. Yash confirmed that mirrors work. The second vision of the outside is ready as pictures.
+**Next:** One independent review of the whole phase and its pull request, then the outside, starting with the house.
+**Waiting on you:** A yes or changes to the second vision of the outside, and whether the review may start before it.
+
+## 2026-12-27 — The outside, second vision
+
+**Pictures only. Nothing is built into the studio.** Yash found the first ones too basic. The new ones show a gated house in a real street and an apartment building of the size of the apartment that opens at the home. [The vision](design/OUTSIDE.md) has the pictures, the techniques, the limits and the order.
+
+**Decided by Yash:** the building has the size of the apartment for now, with no other plans in it. Furniture on the floor stays free to place and does not snap to walls.
+
+**Not solved yet:** the pictures are slower to draw and to prepare than the studio allows.
 
 ## 2026-12-27 — What hangs goes onto the wall by itself
 
