@@ -1,6 +1,6 @@
 // Walking through the home at eye level with real keys, mouse and touch. Which way each key goes, and how far, is in tests/walk-keys.test.ts, where the clock is under control. A walk never changes the plan, and the view of the whole home comes back as it was.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu,sheet}=require('./visitor.cjs');
+const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu,sheet}=require('./visitor.cjs'),{difference}=require('./pictures.cjs');
 const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts'),{banyanPlan}=require('../fixtures/banyan.ts'),{frameOf,markerAt}=require('../studio/walk-map.ts');
 const floor=walkable(willowPlan,analyze(willowPlan)),EAST=0,NORTH=-Math.PI/2;
 /** A walk through Willow starts at the front door, looks along the hall and a little down. */
@@ -50,7 +50,7 @@ async function layout(p,touch){
   const {width,height}=p.viewportSize(),header=boxes[0],footer=boxes.find(({name})=>name==='footer')?.height??0;
   assert.deepEqual([scene.x,scene.y,scene.width,scene.y+scene.height],[0,header.height,width,height-footer],'the picture fills the window');
   assert.ok(bar.x>=0&&bar.x+bar.width<=width&&bar.y>=scene.y&&bar.y+bar.height<scene.y+scene.height/6,'the bar stays at the top of the picture');
-  const parts=await p.locator('#walk-room, #walk-end, #walk-map button').evaluateAll(all=>all.map(one=>{const {width,height}=one.getBoundingClientRect();return {id:one.id||one.className,width,height,cut:one.scrollWidth>one.clientWidth+1};}));
+  const parts=await p.locator('#walk-room, #walk-evening, #walk-end, #walk-map button').evaluateAll(all=>all.map(one=>{const {width,height}=one.getBoundingClientRect();return {id:one.id||one.className,width,height,cut:one.scrollWidth>one.clientWidth+1};}));
   for(const {id,width,height,cut} of parts){assert.ok(!cut,`${id} shows its whole text`);if(touch)assert.ok(width>=44&&height>=44,`${id} is ${width} by ${height}`);}
 }
 
@@ -291,7 +291,27 @@ async function touch(browser,url,errors){
   }catch(error){console.error('walk, touch');throw error;}finally{await app.context.close();}
 }
 
-const chapters={moving,steady,map,touch};
+/** The evening is a way to look at the home. It changes the picture and nothing else, and the day comes back as it was. */
+async function evening(browser,url,errors){
+  const app=await enter(browser,url,{viewport:{width:1280,height:720},reducedMotion:'reduce'},errors),{p,at,still,hint,picture,start,go,draws,press,plan,click,ring}=app;
+  const lit=()=>at('walk-evening').getAttribute('aria-pressed');
+  try{
+    const before=await plan(),orbit=await picture();
+    await start();await go('bedroom-1');const day=await picture();assert.equal(await lit(),'false');
+    await click('walk-evening');assert.equal(await lit(),'true');assert.equal(await hint(),'It is evening and all lamps are on.');assert.ok(!await ring(),'a click leaves the keys with the picture');
+    const dusk=await picture(),{count,most}=difference(day,dusk);assert.ok(count>5e5&&most>60,'the evening looks different');
+    const rest=await draws();await p.waitForTimeout(400);assert.equal(await draws(),rest,'nothing draws while standing still');
+    // Another room and back, and out of the walk and in again, it is still evening.
+    await go('living');await go('bedroom-1');alike(dusk,await picture());
+    await press('Escape');await still();alike(orbit,await picture());
+    await start();assert.equal(await lit(),'true');await go('bedroom-1');alike(dusk,await picture());
+    // With the keyboard the focus stays on the switch.
+    await at('walk-evening').focus();await press('Space');assert.equal(await p.evaluate(()=>document.activeElement.id),'walk-evening');assert.equal(await lit(),'false');assert.equal(await hint(),'It is day.');
+    alike(day,await picture());assert.deepEqual(await plan(),before);
+  }catch(error){console.error('walk, evening',await hint().catch(()=>''));throw error;}finally{await app.context.close();}
+}
+
+const chapters={moving,steady,map,touch,evening};
 module.exports=async(browser,url,only)=>{
   const errors=[];
   for(const name of only)await chapters[name](browser,url,errors);

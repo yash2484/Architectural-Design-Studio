@@ -393,6 +393,7 @@ async function startWalk(){
   fromPlan=plan;
   if(furniture.open||placing){furniture.hide();setTool('Select');}
   error('');here='';el('walk-note').textContent='';listRooms();showWalk(true);
+  scene.evening(evening);
   const began=scene.walk(selected,walker);
   if(!began){
     showWalk(false);if(plan)showPlan();
@@ -424,6 +425,16 @@ function askBeforeWalk(){
 }
 button('walk').onclick=()=>void startWalk();
 button('walk-end').onclick=leaveWalk;
+/** Evening or day. It is a way to look at the home and no part of the plan, so it lasts until the page is closed. */
+let evening=false;
+button('walk-evening').onclick=event=>{
+  evening=!evening;
+  button('walk-evening').setAttribute('aria-pressed',String(evening));
+  scene?.evening(evening);
+  tell('');hint(evening?'It is evening and all lamps are on.':'It is day.');
+  // After a click the letters walk again.
+  if(event.detail)focusDrawing();
+};
 /** Who has looked around or walked knows how. In a small window that makes the bar smaller. */
 sceneBox.addEventListener('pointerup',()=>el('walk-bar').classList.toggle('known',walking));
 walkRoom.onchange=()=>{

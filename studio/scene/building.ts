@@ -536,7 +536,7 @@ export class Building {
   }
 
   /** Every item, in the order of the plan. */
-  get items(): readonly Shown[] { return [...this.#placed.values()]; }
+  get items(): readonly (Shown & { readonly item: Item })[] { return [...this.#placed.values()]; }
 
   /** The space an item takes up, or nothing without such an item. `hidden` tells that it went with a lowered wall. */
   stand(id: string): Stand | undefined {
