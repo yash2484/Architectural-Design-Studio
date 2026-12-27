@@ -143,7 +143,9 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
     floors.push(...floorParts(i,room,points(outline),room!==undefined&&room.id===selected));
     const labelHalf=Math.max(480,name.length*60);
     occupied.push([anchor.x-labelHalf,anchor.y-300,labelHalf*2,diff?740:540]);
-    if(contains(outline,anchor))labels.push(`<g transform="translate(${anchor.x} ${anchor.y-100})"><text>${name}</text><text class="size" y="225">${floorArea}</text>${diff?`<text class="${cls}" y="435">${change(diff)}</text>`:''}</g>`);
+    // In a small picture names grow to stay readable, but not beyond the room.
+    const fits=((Math.max(...outline.map(p=>p.x))-Math.min(...outline.map(p=>p.x)))/Math.max(1,name.length*112)).toFixed(2);
+    if(contains(outline,anchor))labels.push(`<g transform="translate(${anchor.x} ${anchor.y-100})"><g class="label" style="--fits:${fits}"><text>${name}</text><text class="size" y="225">${floorArea}</text>${diff?`<text class="${cls}" y="435">${change(diff)}</text>`:''}</g></g>`);
   }
   const lines:string[]=[],rugs:string[]=[];
   for(const wall of plan.walls){
@@ -216,7 +218,8 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
       ${earlier?'':symbol}
       <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${round?w/2:40}" ry="${round?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);
   }
-  if(width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm between wall centres</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
+  // An empty plan has nothing to measure.
+  if(plan.walls.length&&width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm between wall centres</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
   const badges=measures.map(m=>placeMeasure(m,occupied)).filter(Boolean);
   return {floors,lines:[...rugs,...lines,`<g class="labels">${labels.join('')}</g>`,...badges]};
 }

@@ -37,7 +37,7 @@ P1 stops or misleads an ordinary person, P2 slows them down, P3 is small. The ma
 
 ### 2. The first minutes
 
-**Built:** the app starts with nothing selected, a first screen offers both homes and a blank plan, and New plan shows pictures. **Still open:** the first room of a blank plan, walls that continue, and help in the app.
+**Built:** the app starts with nothing selected, a first screen offers both homes and a blank plan, and New plan shows pictures. **Built on `feat/suggested-layouts`:** a first room by its size, walls that continue and are kept in one step, and help with the keys.
 
 | | Finding | Change |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ P1 stops or misleads an ordinary person, P2 slows them down, P3 is small. The ma
 
 ### 4. Phones and tablets
 
-**Built:** 44 px for the header, the zoom box and the plan menu on touch screens. **Still open:** everything else, and a joystick for the walk, which Yash asked for.
+**Built on `feat/ux-pass`:** 44 px for the header, the zoom box and the plan menu on touch screens. **Built on `feat/suggested-layouts`:** the rest, and the joystick for the walk that Yash asked for. There is no Edit button. A swipe always moves the plan, and only what a tap has selected can be dragged, so looking stays safe without a mode to switch.
 
 | | Finding | Change |
 | --- | --- | --- |
@@ -82,6 +82,8 @@ P1 stops or misleads an ordinary person, P2 slows them down, P3 is small. The ma
 | P2 | On a tablet the view buttons are 29 px high, the header 34 px, and on all touch screens the fields 36 px and Delete or Lock 30 px | 44 px on every touch screen |
 
 ### 5. Small points in the walk
+
+**Built on `feat/suggested-layouts`:** the first three. A visitor goes around the corner of furniture, a ring marks the floor under the mouse with the name of the next room, and a link leads the keyboard past the tools to the picture. Of the last walk review, a hidden view behind tall furniture is fixed. The others stay as recorded.
 
 - Holding forward at the start in Willow stops at the hall table. Slide along furniture, or start with a clear way ahead.
 - Show a marker on the floor under the pointer and the name of the next room at a door.
@@ -103,7 +105,7 @@ Yash named three component libraries. All three are for React, and this app has 
 | Selectable card | Astryx Selectable Card | Homes to start from |
 | Empty state | shadcn/ui Empty | Blank plan |
 | Bottom sheet | Astryx Bottom Sheet | Properties on a phone |
-| One question at a time | shadcn/ui Questionnaire | Suggested layouts, the feature after this phase |
+| One question at a time | shadcn/ui Questionnaire | Suggested layouts |
 | Accept or reject each change | Kokonut UI AI Diff Review | Changes asked for in words |
 
 Animated backgrounds, glow and decorative cards from these libraries stay out, because the home is the picture.

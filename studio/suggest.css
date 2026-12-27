@@ -1,0 +1,42 @@
+/* Suggested layouts: a few questions, then the answers side by side. */
+#suggest label{margin:0;font-size:13px}
+#ask{width:100%;height:38px;margin-top:8px;border:1px solid var(--line)}
+#suggest{width:min(520px,calc(100% - 24px));max-height:calc(100dvh - 32px);padding:22px 26px;overflow:auto}
+#suggest.answered{width:min(1080px,calc(100% - 24px))}
+#suggest .top{display:flex;justify-content:space-between;align-items:center}
+#suggest .close{height:34px;margin-right:-10px;padding:0 10px}
+#suggest h1{margin:6px 0 4px;font-size:22px;line-height:1.25;outline:none}
+#suggest .about{margin:0 0 14px;line-height:1.5}
+.drawn>svg{width:calc(100% - 20px);height:190px}
+#suggest .outline{height:150px;margin-bottom:16px;border-radius:8px;background:#f8f8f6}
+#suggest .outline>svg{display:block;width:100%;height:100%}
+#suggest .outline .shell{fill:white;stroke:#282d30;stroke-width:4}#suggest .outline .door{stroke:var(--blue);stroke-width:7}#suggest .outline .beside{fill:#c9ced5}
+#suggest .outline text{font-size:13px;font-weight:600;text-anchor:middle;fill:#434b55}#suggest .outline .north path{fill:none;stroke:#6b757e;stroke-width:1.6}#suggest .outline .north text{font-size:10px;fill:#6b757e}
+#suggest fieldset{min-width:0;margin:0 0 16px;padding:0;border:0}#suggest legend{padding:0 0 8px;font-size:13px;font-weight:600}
+#suggest .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#suggest fieldset>label{display:block;margin-top:12px}
+#suggest :is([inputmode],select){border:1px solid #b9c0ca;background-color:white;width:100%;height:40px;margin-top:5px}
+.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#suggest .pick{display:flex;align-items:center;gap:9px;min-height:44px;padding:6px 11px;border:1px solid var(--line);border-radius:7px;line-height:1.3;cursor:pointer}
+#suggest .pick:hover{background:#f5f6f8}
+#suggest .pick:has(:checked){border-color:var(--blue);background:var(--ice)}
+#suggest .pick input{flex:none;width:16px;height:16px;margin:0;padding:0;cursor:inherit}
+#suggest .problem{margin:0 0 12px;color:#963b22}#suggest .busy{margin:0 0 12px}#suggest :is(.problem,.busy):empty{display:none}
+#suggest .steps{display:flex;gap:8px;margin:6px 0 14px}
+#suggest :is(.steps button,.primary){height:40px;padding:0 16px;border:1px solid var(--line)}
+#suggest .primary{margin-left:auto;background:var(--blue);border-color:var(--blue);color:white}
+#suggest .found p{max-width:62ch;margin:0 0 14px;line-height:1.55}#suggest .easier{margin:0 0 14px}
+.options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:0 0 16px;padding:0;list-style:none}
+.option{display:flex;flex-direction:column;padding:14px;border:1px solid var(--line);border-radius:10px}
+.option .drawn{display:grid;place-items:center;height:210px;margin-bottom:12px;background:#f8f8f6;border-radius:6px}
+.option h2{margin:0 0 6px;font-size:16px}.option h2 small{display:block;margin-top:2px;font-weight:400}.option h3{margin:4px 0;font-size:13px;color:#963b22}
+.option ul{margin:0 0 8px;padding-left:17px;font-size:13px;line-height:1.5}
+.option dl{margin:auto 0 12px;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.option dl div{display:flex;justify-content:space-between;padding:2px 0}.option dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+#suggest .option .primary{width:100%;margin:0}
+#suggest [hidden]{display:none}
+@media(max-width:1000px){.options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:740px){
+  #suggest,#suggest.answered{width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:14px 18px;border:0;border-radius:0}
+  .options{grid-template-columns:1fr}
+}
+@media(pointer:coarse){#ask,#suggest :is(.close,.steps button,.option button,.easier){height:44px}#suggest :is([inputmode],select){height:44px;font-size:16px}}

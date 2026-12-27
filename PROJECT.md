@@ -16,7 +16,7 @@ Agreed with Yash on 2026-12-25. Steps 1 to 3 are done. On 2026-12-26 Yash asked 
 2. **Select and edit in 3D (08).** Done. Step 5.
 3. **Walk through at eye level (08).** Done. Step 6, with the independent check of the whole furnished phase.
 4. **Easier to use.** See below.
-5. **Suggested layouts (07).** Enter a size and the rooms needed, and get up to three checked layouts to edit.
+5. **Suggested layouts (07).** Built, in review with the rest of step 4. Enter a size and the rooms needed, and get up to three checked layouts to edit.
 6. **Assisted design (09).** Ask for a change in words, see it before and after, and accept or reject it. Needs approval for a paid language model.
 7. **Compare and hand over (10).** Two versions side by side, a printable sheet, a picture and a DXF drawing for CAD.
 8. **First users and release (11).** Five people try it without help. Publishing needs its own approval.
@@ -42,6 +42,8 @@ The [UX review](design/UX-REVIEW.md) lists each finding and the change for it. O
 5. **An easier start from a blank plan.** A rectangular first room, and walls that continue from corner to corner.
 6. **Phones and tablets.** Looking comes first, so a swipe never moves a wall. Pinching works in Plan. Yash asked for a joystick to walk with on a phone.
 7. **Small points in the walk,** then an independent check of the phase.
+
+The first four are merged with PR #12. On 2026-12-26 Yash asked for points 5 to 7 to come in one pull request with the suggested layouts, so that there is one review for both.
 
 ### The outside
 

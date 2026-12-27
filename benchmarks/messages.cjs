@@ -1,5 +1,6 @@
 // What the app says while someone edits: previews, open changes, deleting, blocked walls and overlaps, with real input. Called by workspace.cjs.
 const assert=require('node:assert/strict');
+const {sheet}=require('./visitor.cjs');
 
 async function open(browser,url,options,errors){
   const context=await browser.newContext(options),p=await context.newPage(),at=id=>p.locator(`#${id}`);
@@ -170,18 +171,18 @@ async function desktop(browser,url,errors){
 async function phone(browser,url,errors){
   const {context,p,at,point,select,saved,shot,seen}=await open(browser,url,{viewport:{width:390,height:844},hasTouch:true,isMobile:true},errors);
   try{
-    await select('partition');await at('delta').fill('200');
-    assert.equal(await at('change').innerText(),'Bedroom 1 +0.68 m², Bedroom 2 −0.68 m²');
-    await at('drawing').scrollIntoViewIfNeeded();await p.evaluate(()=>scrollTo(0,0));
+    // The properties are in a sheet over the plan, which is put away before the next tap on the plan.
+    await sheet(p);await select('partition');await at('delta').fill('200');
+    assert.equal(await at('change').innerText(),'Bedroom 1 +0.68 m², Bedroom 2 −0.68 m²');await sheet(p,false);
     await p.touchscreen.tap(...await point(9600,2400));
     assert.equal(await at('change').innerText(),'The change to Inner wall is not saved yet. Choose Apply change or Cancel first.');
     for(const id of ['change','apply','cancel'])assert.ok(await seen(id),`${id} is on the screen after the tap`);await shot('phone-waiting');
     await at('walk').tap();const answers=await p.locator('#notices button').evaluateAll(all=>all.map(one=>one.getBoundingClientRect().height));
     assert.ok(answers.length===2&&answers.every(height=>height>=44),`large enough to tap: ${answers}`);
     await at('apply').tap();await saved();assert.equal(await at('change').innerText(),'Kept: Bedroom 1 +0.68 m², Bedroom 2 −0.68 m² · Undo takes it back');
-    await select('item-8');assert.equal(await at('change').innerText(),'');
+    await sheet(p);await select('item-8');assert.equal(await at('change').innerText(),'');
     await p.locator('[data-remove]').tap();assert.equal(await at('apply').innerText(),'Delete sofa');await shot('phone-delete');
-    await p.evaluate(()=>scrollTo(0,0));await p.touchscreen.tap(...await point(9600,2400));
+    await sheet(p,false);await p.touchscreen.tap(...await point(9600,2400));
     assert.equal(await at('change').innerText(),'Sofa is not deleted yet. Choose Delete sofa or Keep it first.');assert.ok(await seen('change'));assert.ok(await seen('cancel'));
     await at('cancel').tap();assert.equal(await at('change').innerText(),'');
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no sideways page scroll');

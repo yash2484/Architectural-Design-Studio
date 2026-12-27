@@ -18,14 +18,15 @@ function enter() {
     requestAnimationFrame: (work: FrameRequestCallback) => { asked.set(++id, work); return id; },
     cancelAnimationFrame: (id: number) => { asked.delete(id); },
   });
+  const marks: (Point | undefined)[] = [], aims: (string | undefined)[] = [];
   const classes = new Set<string>(), canvas = Object.assign(new EventTarget(), {
     ownerDocument: Object.assign(new EventTarget(), { defaultView: win }), style: { cursor: "" }, clientHeight: 600,
     classList: { add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name), toggle: (name: string, on: boolean) => on ? classes.add(name) : classes.delete(name) },
     getAttribute: () => null, setAttribute() {}, setPointerCapture() {}, matches: () => false, getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 600 }),
   });
-  const camera = new PerspectiveCamera(50, 1.5), walk = new Walk(canvas as unknown as HTMLCanvasElement, camera, { root: new Object3D() } as BuildingModel, { draw() {}, request() {}, reach: () => 100, still: () => false });
+  const camera = new PerspectiveCamera(50, 1.5), walk = new Walk(canvas as unknown as HTMLCanvasElement, camera, { root: new Object3D() } as BuildingModel, { draw() {}, request() {}, reach: () => 100, still: () => false, mark: at => { marks.push(at); } });
   const { at } = floor.start("") ?? assert.fail(), told: { at: Point; yaw: number }[] = [];
-  walk.start(floor, { at, towards: { x: at.x + 1000, y: at.y } }, 0, { room() {}, way() {}, stands: (at, yaw) => { told.push({ at, yaw }); } });
+  walk.start(floor, { at, towards: { x: at.x + 1000, y: at.y } }, 0, { room() {}, way() {}, stands: (at, yaw) => { told.push({ at, yaw }); }, aims: room => { aims.push(room); } });
   const send = (to: EventTarget, type: string, values: object) => to.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), values));
   return {
     /** Lets time pass at one picture every `each` seconds. */
@@ -40,13 +41,15 @@ function enter() {
     down: (code: string) => send(win, "keydown", { code }), up: (code: string) => send(win, "keyup", { code }), blur: () => send(win, "blur", {}),
     /** The first finger on the screen is the primary one. One that comes while another is down is not. */
     finger: (type: "down" | "move" | "up", pointerId: number, clientX: number, isPrimary = true) => send(canvas, `pointer${type}`, { pointerId, isPrimary, clientX, clientY: 500, button: 0, pointerType: "touch" }),
+    click: (clientX: number, clientY: number) => { for (const type of ["down", "up"]) send(canvas, `pointer${type}`, { pointerId: 9, isPrimary: true, clientX, clientY, button: 0, pointerType: "mouse" }); },
     /** Where someone stands, in millimetres from the start. */
     get from() { return { x: camera.position.x * 1000 - at.x, y: camera.position.z * 1000 - at.y }; },
     /** The way of the view on the plan, where east is x and south is y. */
     get view() { const { x, z } = camera.getWorldDirection(new Vector3()); return { x, y: z }; },
     /** What the app was told last of where someone stands. */
     get told() { return told.at(-1) ?? assert.fail(); }, drop: (p: Point) => walk.drop(p),
-    get idle() { return asked.size === 0; },
+    get idle() { return asked.size === 0; }, marks, aims, push: (forward: number, right: number) => walk.push(forward, right),
+    mouse: (clientX: number, clientY: number) => send(canvas, "pointermove", { pointerId: 9, clientX, clientY, pointerType: "mouse" }),
   };
 }
 
@@ -188,4 +191,69 @@ test("the app hears of every step and turn, and of the place where someone is se
   const last = walk.told;
   assert.equal(walk.drop({ x: -4000, y: 2000 }), false);
   assert.equal(walk.told, last);
+});
+
+test("who walks straight into the end of the hall table goes around it, and a wall still stops them", () => {
+  for (const each of PACES) {
+    const walk = enter();
+    walk.down("KeyW");
+    walk.pass(4, each);
+    assert.ok(walk.from.x > 3000, `${walk.from.x} mm along the hall at ${each} s`);
+    assert.ok(Math.abs(walk.view.y) < 1e-9, "the view stays straight");
+  }
+  const walk = enter();
+  walk.down("KeyA");
+  walk.pass(3, 1 / 60);
+  walk.up("KeyA");
+  walk.pass(1, 1 / 60);
+  const { x, y } = walk.from;
+  walk.down("KeyA");
+  walk.pass(2, 1 / 60);
+  assert.ok(Math.hypot(walk.from.x - x, walk.from.y - y) < 1, "in front of a wall there is nothing to go around");
+});
+
+test("a stick walks as fast as it is pushed, in any direction, and stops when it is let go", () => {
+  const far = (forward: number, right: number) => { const walk = enter(); walk.push(forward, right); walk.pass(0.4, 1 / 60); const { x, y } = walk.from; walk.push(0, 0); walk.pass(1.5, 1 / 60); assert.ok(walk.idle); return { x, y }; };
+  const full = far(1, 0), half = far(0.5, 0), slanted = far(0.8, 0.6);
+  assert.ok(full.x > 300 && Math.abs(half.x / full.x - 0.5) < 0.05, `${half.x} of ${full.x}`);
+  assert.ok(Math.abs(slanted.y / slanted.x - 0.75) < 0.05 && slanted.y > 0, "to the right is south");
+  const walk = enter();
+  walk.push(1, 0);
+  walk.pass(0.3, 1 / 60);
+  walk.finger("down", 2, 450, false);
+  walk.finger("move", 2, 500, false);
+  assert.ok(Math.atan2(walk.view.y, walk.view.x) < 0, "another finger looks around meanwhile");
+  walk.blur();
+  walk.pass(1.5, 1 / 60);
+  assert.ok(walk.idle, "a stick does not keep walking in a window that is gone");
+});
+
+test("the mouse marks the free spot under it and names its room, and nothing is marked while someone walks", () => {
+  const walk = enter();
+  walk.mouse(450, 500);
+  walk.pass(0.05, 1 / 60);
+  const at = walk.marks.at(-1) ?? assert.fail();
+  assert.ok(floor.free(at) && floor.room(at) === walk.aims.at(-1) && walk.aims.at(-1) === "hall", `${at.x}, ${at.y}`);
+  walk.down("KeyS");
+  assert.deepEqual([walk.marks.at(-1), walk.aims.at(-1)], [undefined, undefined]);
+  walk.mouse(450, 510);
+  walk.pass(0.1, 1 / 60);
+  assert.equal(walk.marks.at(-1), undefined);
+});
+
+test("a click leads to the marked spot, also where furniture is in the way", () => {
+  let marked = 0;
+  for (let x = 30; x < 900; x += 60) for (const y of [320, 360, 420, 524, 548, 566]) {
+    const walk = enter();
+    walk.mouse(x, y);
+    walk.pass(0.02, 1 / 60);
+    const mark = walk.marks.at(-1);
+    if (!mark) continue;
+    walk.click(x, y);
+    walk.pass(30, 1 / 20);
+    const { at } = walk.told;
+    assert.ok(Math.hypot(at.x - mark.x, at.y - mark.y) < 1, `${x}, ${y}: marked ${mark.x}, ${mark.y} and went to ${at.x}, ${at.y}`);
+    marked++;
+  }
+  assert.ok(marked > 20, String(marked));
 });

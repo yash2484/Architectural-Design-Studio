@@ -50,7 +50,7 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 .picture :is(img,svg){display:block;width:100%;height:100%;object-fit:cover}
 .picture svg{background-image:radial-gradient(#d0d4d2 .72px,transparent .9px);background-size:12px 12px;fill:none;stroke:#282d30;stroke-width:2.4}
 .picture .corner{fill:white;stroke:var(--blue);stroke-width:1.2}
-.home{display:flex;flex-direction:column;align-items:stretch;gap:0;height:auto;padding:0;overflow:hidden;border:1px solid #b9c0ca;border-radius:10px;background:white;text-align:left;font-weight:400;transition:border-color .14s ease-out,box-shadow .14s ease-out}
+.home{display:flex;flex-direction:column;align-items:stretch;justify-content:start;gap:0;height:auto;padding:0;overflow:hidden;border:1px solid #b9c0ca;border-radius:10px;background:white;text-align:left;font-weight:400;transition:border-color .14s ease-out,box-shadow .14s ease-out}
 .home:hover{background:white;border-color:var(--blue);box-shadow:0 6px 18px #18243a24}
 .home>span:last-child{padding:12px 14px 14px;font-size:13px;color:var(--muted)}
 .home b{display:block;margin-bottom:1px;font-size:16px;font-weight:650;color:#23282f}
@@ -61,6 +61,13 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 .starts input[type=radio]{flex:none;width:16px;height:16px;margin:1px 0 0;padding:0;cursor:inherit}
 .starts small{display:block;margin-top:2px;font-weight:400}
 .starts .picture{flex:none;width:66px;border-radius:5px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+/* An empty plan begins with a card in the middle of the paper. */
+#begin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100% - 24px));padding:20px;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #18243a14}
+#begin[hidden]{display:none}
+#begin h2{margin:0 0 4px;font-size:17px}#begin p{margin:0 0 14px;line-height:1.5}
+#begin label{display:block;margin-bottom:12px;font-size:13px}#begin .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#begin button{min-height:40px;padding:0 16px;border:1px solid var(--line);margin:0 8px 6px 0}#begin .primary{background:var(--blue);border-color:var(--blue);color:white}
+#begin-problem:empty{display:none}#begin #begin-problem{color:#963b22}
 #fields .pair select{height:36px;padding:5px}
 #fields input:focus{outline:2px solid var(--blue);outline-offset:1px}
 #fields fieldset>label{margin:9px 0}
@@ -101,6 +108,7 @@ dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:360px;
 @media(max-width:1050px){.modes{position:static;transform:none;grid-template-columns:repeat(3,64px);margin-left:6px}.modes .icon{display:none}header{gap:3px;overflow:auto}header button{white-space:nowrap}#plan-options{margin:0}#saved{max-width:95px}#project{max-width:180px;text-overflow:ellipsis}}
 
 /* The first screen. It fills the window, because there is nothing else to do yet. */
+@media(max-width:1180px){#help{display:none}}
 #welcome{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:auto;background:#f8f8f6}
 .welcome{width:min(1040px,100%);min-height:100%;margin:0 auto;padding:22px 32px 28px;display:flex;flex-direction:column}
 .welcome .top{display:flex;align-items:center;gap:6px;font-size:15px}
@@ -109,7 +117,8 @@ dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:360px;
 #welcome h1{display:block;outline:none;margin:auto 0 10px;padding-top:32px;font-size:40px;line-height:1.12;font-weight:650;letter-spacing:-.025em;text-wrap:balance}
 #welcome .lead{margin:0;max-width:60ch;font-size:17px;line-height:1.5;color:#434b55;text-wrap:pretty}
 #welcome h2{margin:34px 0 12px;font-size:15px}
-#homes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+#homes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+@media(max-width:1000px){#homes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #kept-here{margin:28px 0 auto;padding-bottom:8px}
 
 /* Furniture panel. It takes the place of Properties, and the selected element stays docked below the list. */
@@ -230,11 +239,11 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 #walk-map .marker{overflow:visible;transform-origin:0 0;will-change:transform;pointer-events:none}
 #walk-map .marker path{transform:scale(var(--cone,1));fill:var(--blue);fill-opacity:.26}
 #walk-map .marker circle{transform:scale(var(--dot,1));fill:var(--blue);stroke:white;stroke-width:2}
-#walk-map .floors{fill:#f4efe6}
+:is(#walk-map,.option) .floors{fill:#f4efe6}
 #walk-map .floors .here{fill:#d2e2ff}
-#walk-map .walls{fill:#282d30}
-#walk-map .windows{fill:white;stroke:#8b949c;stroke-width:.6;vector-effect:non-scaling-stroke}
-#walk-map .leaves{fill:none;stroke:#6b757e;stroke-width:1;vector-effect:non-scaling-stroke}
+:is(#walk-map,.option) .walls{fill:#282d30}
+:is(#walk-map,.option) .windows{fill:white;stroke:#8b949c;stroke-width:.6;vector-effect:non-scaling-stroke}
+:is(#walk-map,.option) .leaves{fill:none;stroke:#6b757e;stroke-width:1;vector-effect:non-scaling-stroke}
 @media(max-width:740px),(max-height:500px){
   #walk-map{--wide:114px;--high:104px;--dot:.75;--cone:.6;top:calc(var(--bar,0px) + 16px);left:8px;bottom:auto;width:130px}
   #walk-map .how{display:none}
@@ -302,3 +311,53 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 .in-the-way{fill:none;stroke:#a22e18;stroke-width:44;stroke-linejoin:round}
 .in-the-way .pill{fill:#fff;stroke:#a22e18;stroke-width:28}
 #drawing .in-the-way text{fill:#a22e18;stroke:none;font-size:190px}
+
+#guide-help{width:min(680px,calc(100% - 24px));padding:22px 26px}
+#guide-help form{display:flex;justify-content:space-between;align-items:center;gap:12px}#guide-help .close{border:1px solid var(--line);min-height:34px;padding:0 14px}
+#guide-help ul{margin:14px 0 18px;padding:0;list-style:none;display:grid;gap:9px;line-height:1.5}
+#guide-help .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 28px;align-items:start}
+#guide-help caption{text-align:left;font-weight:650;padding-bottom:6px}#guide-help :is(th,td){padding:4px 0;text-align:left;font-weight:400;vertical-align:top;line-height:1.45}#guide-help th{width:112px;white-space:nowrap}
+#guide-help kbd{display:inline-block;min-width:22px;padding:1px 5px;border:1px solid #b9c0c8;border-bottom-width:2px;border-radius:4px;background:#f8f8f6;font:inherit;font-size:12px;text-align:center}
+/* The stick lies where a thumb is, and only a touch screen needs one. */
+#walk-stick,#walk-aim{display:none}
+.walking #walk-aim:not(:empty){display:block;position:fixed;left:0;top:0;margin:0;padding:3px 8px;background:#1b2430e6;color:white;border-radius:5px;font-size:12px;pointer-events:none;white-space:nowrap}
+@media(pointer:coarse){
+  /* On a tablet the small plan makes room for the stick. */
+  #walk-map{top:calc(var(--bar,0px) + 20px);bottom:auto}
+  .walking #walk-stick{display:grid;place-items:center;position:absolute;left:max(18px,env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;background:#ffffffa6;border:1px solid #7f8791;touch-action:none;user-select:none;-webkit-user-select:none}
+  #walk-stick span{width:46px;height:46px;border-radius:50%;background:white;border:1px solid #7f8791;box-shadow:0 2px 5px #18243a33}
+}
+.skip{position:fixed;left:8px;top:-60px;z-index:9;padding:8px 14px;background:white;border:2px solid var(--blue);border-radius:6px}.skip:focus{top:8px}
+@media(pointer:coarse){#begin button{min-height:44px}#begin input{height:44px;font-size:16px}}
+/* Without a keyboard the keys are only in the way. */
+@media(pointer:coarse){#guide-help .keys{display:none}#guide-help .close{min-height:44px}}
+
+/* A phone shows the plan or the picture on the whole window, and Properties in a sheet over its lower edge. */
+#sheet{display:none}
+#drawing .label{--size:max(1,min(var(--grow,1),var(--fits,1)));transform:scale(var(--size));opacity:clamp(0,(var(--size)/var(--grow,1) - .8)*1000,1)}
+#drawing .dimensions text{font-size:max(181px,calc(var(--grow,1)*180px))}
+#drawing.far .labels .size{display:none}
+@media(max-width:740px){
+  body{--closed:52px;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);height:100dvh;overflow:hidden}
+  main{grid-template:auto auto minmax(0,1fr)/minmax(0,1fr);padding-bottom:calc(var(--closed) + env(safe-area-inset-bottom))}
+  nav{overflow-x:auto;justify-content:start;scrollbar-width:none}
+  #notices{grid-row:2;grid-column:1;max-height:38dvh}#canvas{grid-row:3;grid-column:1;min-height:0}
+  .walking main{padding-bottom:0;grid-template:minmax(0,1fr)/minmax(0,1fr)}.walking #canvas{grid-row:1}
+  aside{position:fixed;z-index:3;left:0;right:0;bottom:0;max-height:min(66dvh,calc(100dvh - 150px));overflow:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom);background:white;border:0;border-top:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:0 -4px 18px #18243a1f}
+  #sheet{display:flex;position:sticky;z-index:1;top:0;width:100%;height:var(--closed);padding:0 18px;justify-content:space-between;background:white;border-radius:12px 12px 0 0;font-weight:600;text-align:left}
+  #sheet-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  aside.open #sheet .icon{transform:rotate(180deg)}
+  aside>.heading{display:none}
+  aside:not(.open)>#selection{padding:0 18px 12px;border:0}
+  /* Closed, only the answer to a change stays. */
+  aside:not(.open)>:not(#sheet,#selection),aside:not(.open) #selection>:not(#answer),body:not(.changing) aside:not(.open)>#selection:not(:has(#change:not(:empty))),body:not(.changing) aside:not(.open) #commit{display:none}
+  body.changing aside:not(.open) #commit{margin-top:8px}
+}
+@media(pointer:coarse){
+  #fields :is(input,select,button),#element,#commit button,#finishes button{min-height:44px}
+  #fields :is(input:not([type=checkbox]),select),#element,#furniture-search{height:44px;font-size:16px}
+}
+/* Where there is little room, the answer to an open change stays in sight below the fields. */
+@media(max-width:740px),(max-height:560px){
+  .changing #answer{position:sticky;z-index:1;bottom:0;margin:0 -18px;padding:8px 18px 12px;background:white;border-top:1px solid var(--line)}
+}

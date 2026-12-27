@@ -1,6 +1,6 @@
 // Walking through the home at eye level with real keys, mouse and touch. Which way each key goes, and how far, is in tests/walk-keys.test.ts, where the clock is under control. A walk never changes the plan, and the view of the whole home comes back as it was.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu}=require('./visitor.cjs');
+const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu,sheet}=require('./visitor.cjs');
 const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts'),{banyanPlan}=require('../fixtures/banyan.ts'),{frameOf,markerAt}=require('../studio/walk-map.ts');
 const floor=walkable(willowPlan,analyze(willowPlan)),EAST=0,NORTH=-Math.PI/2;
 /** A walk through Willow starts at the front door, looks along the hall and a little down. */
@@ -31,8 +31,8 @@ async function enter(browser,url,options,errors){
   },id),{fits:true,drawn:true},`${id} shows no empty or stretched picture`);
   const go=room=>at('walk-room').selectOption(room);
   // One change and its undo, so that there is a saved plan to compare with.
-  await app.select('partition');await at('delta').fill('100');await app.push('apply');await app.push('undo');await p.getByText('Saved locally',{exact:true}).waitFor();
-  await app.select('');await show();
+  await sheet(p);await app.select('partition');await at('delta').fill('100');await app.push('apply');await app.push('undo');await p.getByText('Saved locally',{exact:true}).waitFor();
+  await app.select('');await sheet(p,false);await show();
   return {...app,canvas,still,hint,picture,inRoom,show,start,view,go,ring,atOnce,draws:()=>p.evaluate(()=>window.draws)};
 }
 /** Nothing that lies over the picture covers anything else. */
@@ -223,6 +223,11 @@ async function map(browser,url,errors){
     await p.reload();await at('project').locator('option').first().waitFor({state:'attached'});await saved();await select('');await show();await start();assert.ok(await card.locator('.map').isHidden(),'remembered');
     await toggle.click();assert.ok(await card.locator('.map').isVisible());assert.equal(await place(),'Entry');await stands(willowPlan,door.at,EAST,'as if it had been there');
 
+    // The mouse marks where a click leads, with the name of another room. A click on the small plan leaves the keys with the picture.
+    const bare=await canvas.screenshot(),area=await canvas.boundingBox(),aimed=async(x,y)=>{await p.mouse.move(...eyeAt(willowPlan,area,door.at,EAST,TILT).to(x,y));await still();return p.locator('#walk-aim').textContent();};
+    assert.equal(await aimed(3200,4200),'');assert.ok(!bare.equals(await canvas.screenshot()),'a ring lies on the floor');assert.equal(await aimed(9000,5160),willowPlan.rooms.find(({id})=>id===floor.room({x:9000,y:5160})).name);
+    await p.mouse.click(...await onMap(p,willowPlan,3000,1700));await still();assert.equal(await p.evaluate(()=>document.activeElement.tagName),'CANVAS');await go('hall');
+
     // At every size it lies clear of the bar and of a long notice, open and put away.
     await p.evaluate(()=>{const box=document.createElement('div');box.className='trial';box.innerHTML=`<p>${'A long notice about saving in this browser. '.repeat(12)}</p>`;document.querySelector('#notices').append(box);});
     for(const [width,height] of [[1440,900],[1280,800],[820,1180],[390,844],[844,390]])for(const open of [true,false]){
@@ -258,10 +263,10 @@ async function map(browser,url,errors){
 async function touch(browser,url,errors){
   const app=await enter(browser,url,{viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'},errors),{p,at,canvas,still,picture,ring,plan}=app;
   try{
-    // Further down the page than the header is a room's own button. The page is there again after the walk.
+    // A room's own button is in the sheet at the bottom. After the walk the sheet is as it was.
     // A long name of the plan does not make the walk wider than the phone.
     await planMenu(p,'rename');await at('name').fill('The house of my grandparents near the lake, second version');await at('confirm').tap();await app.saved();
-    const before=await plan();await app.select('hall');await p.evaluate(()=>scrollTo(0,70));const orbit=await picture();
+    const before=await plan();await sheet(p);await app.select('hall');const lower=()=>p.locator('aside').evaluate(node=>node.scrollTop);await p.locator('aside').evaluate(node=>node.scrollTo(0,40));assert.equal(await lower(),40);const orbit=await picture();
     await at('walk-here').tap();assert.ok(!await ring(),'no ring after a tap');await p.locator('.by-touch').waitFor();await still();await layout(p,true);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const box=await canvas.boundingBox(),x=box.x+box.width*.3,y=box.y+box.height*.7,cdp=await app.context.newCDPSession(p);
     const finger=async(type,...points)=>{await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});};
@@ -275,11 +280,14 @@ async function touch(browser,url,errors){
     await finger('touchStart',[x,y],[x+60,y]);await finger('touchMove',[x-30,y],[x+90,y]);await finger('touchMove',[x-60,y],[x+120,y]);await finger('touchEnd');alike(entry,await picture(),'a pinch does not look around');
     await p.touchscreen.tap(...eyeAt(willowPlan,box,door.at,EAST,TILT).to(4300,4200));assert.ok(!entry.equals(await picture()),'a tap walks');
     await at('walk-room').selectOption('bath');await still();assert.equal(await at('walk-room').inputValue(),'bath');
+    // The stick walks while another finger looks around, and stops when the thumb goes up.
+    const pad=await at('walk-stick').boundingBox(),mid=[pad.x+pad.width/2,pad.y+pad.height/2],dot=()=>p.locator('#walk-map .marker').last().evaluate(node=>node.style.transform);assert.ok(pad.width>=88&&pad.x>=0);
+    await at('walk-room').selectOption('hall');await still();const stood=await dot();await finger('touchStart',mid);await finger('touchMove',[mid[0],mid[1]-60]);await p.waitForFunction(old=>[...document.querySelectorAll('#walk-map .marker')].at(-1).style.transform!==old,stood);await finger('touchEnd');await still();const rested=await dot();await p.waitForTimeout(300);assert.equal(await dot(),rested,'it stops with the thumb');
     // A tap on the small plan goes there, and its button puts it away.
     const hall={x:10600,y:3950};await p.touchscreen.tap(...await onMap(p,willowPlan,hall.x,hall.y));await still();assert.equal(await at('walk-room').inputValue(),'hall');assert.equal(await p.locator('#walk-map .place').textContent(),'Entry');
     await p.locator('#walk-map button').tap();assert.ok(await p.locator('#walk-map .map').isHidden());await layout(p,true);await p.locator('#walk-map button').tap();assert.ok(await p.locator('#walk-map .map').isVisible());
     assert.equal(await p.evaluate(()=>scrollY),0,'the page stays where it is');
-    await at('walk-end').tap();assert.ok(await at('walk-bar').isHidden());assert.equal(await p.evaluate(()=>scrollY),70,'the page is where it was');assert.ok(!await at('walk-here').evaluate(node=>node.matches(':focus-visible')));alike(orbit,await picture());assert.deepEqual(await plan(),before);
+    await at('walk-end').tap();assert.ok(await at('walk-bar').isHidden());assert.equal(await lower(),40,'the sheet is where it was');assert.ok(!await at('walk-here').evaluate(node=>node.matches(':focus-visible')));alike(orbit,await picture());assert.deepEqual(await plan(),before);
   }catch(error){console.error('walk, touch');throw error;}finally{await app.context.close();}
 }
 

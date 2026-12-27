@@ -1,6 +1,6 @@
 import {willowPlan} from '../fixtures/willow.ts';
 import {activate,backup,begin,fork,importCopy,importLimit,putBack,record,remove,rename,travel,type Branch,type Project} from '../packages/document/history.ts';
-import {analyze,applyEdit,previewProposal,type Edit} from '../packages/plan/engine.ts';
+import {analyze,applyEdit,applyProposal,previewProposal,type Edit} from '../packages/plan/engine.ts';
 import {duplicateFurniture} from '../packages/plan/copy.ts';
 import {clearSizeEdits,wallLengthEdits} from '../packages/plan/dimensions.ts';
 import {resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
@@ -8,7 +8,7 @@ import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
 import {roomId} from '../packages/plan/walk.ts';
-import type {Opening,Plan,Point} from '../packages/plan/model.ts';
+import type {Opening,Plan,Point,Wall} from '../packages/plan/model.ts';
 import {type FurnitureCatalogEntry,furnitureArtDefinitions,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
 import {randomId} from './id.ts';
@@ -25,6 +25,9 @@ import {openStore,SaveConflict} from './projects/storage.ts';
 import {mountWelcome,pictureOf} from './projects/welcome.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
 import type {SceneApp,WalkApp} from './scene/index.ts';
+import {firstRoom} from './projects/begin.ts';
+import {mountSuggest} from './projects/suggest.ts';
+import {mountJoystick} from './joystick.ts';
 import {mountWalkMap} from './walk-map.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
@@ -38,6 +41,8 @@ type Tool=keyof typeof icons;
 let tool:Tool='Select',selected='',start:Point|undefined;
 let snapTarget:SnapResult|undefined,spacePan=false;
 let wallPointer:MouseEvent|undefined;
+/** Walls drawn one after another. Each begins where the last one ended, and all of them are kept at once. */
+let chain:readonly Wall[]=[];
 let doc=begin('Willow House',willowPlan),base=analyze(doc.plan);
 let pending:{plan:Plan;view:View}|undefined;
 let invalidFurniture=false;
@@ -56,7 +61,8 @@ let framed:Outline|undefined;
 /** Another alternative was opened in 3D, so Plan still has to frame it. */
 let unfitted=false;
 let zoom=1,center={x:5600,y:3800},span=13800;
-let drag:{pointer:number;origin:Point;center:Point;item:Plan['items'][number]|undefined;pan:boolean;moved:boolean}|undefined;
+/** `tap` is the press of a finger that may still become a swipe. */
+let drag:{pointer:number;origin:Point;center:Point;item:Plan['items'][number]|undefined;pan:boolean;moved:boolean;tap?:PointerEvent;from?:PointerEvent|undefined}|undefined;
 let placing:FurnitureCatalogEntry|undefined;
 /** The words of a deletion that waits for an answer. */
 let removing:Removal|undefined;
@@ -150,6 +156,10 @@ window.addEventListener('beforeunload',e=>{if(doc!==stored)e.preventDefault();})
 function camera(){
   const width=span/zoom,height=width*svg.clientHeight/Math.max(1,svg.clientWidth);
   svg.setAttribute('viewBox',`${center.x-width/2} ${center.y-height/2} ${width} ${height}`);
+  // Names on the plan grow to 11 pixels where their room has the space, and in a small picture the floor areas leave them that
+  // space. A name that would still be too small to read is not drawn until someone zooms in, see `.label`.
+  const grow=Math.max(1,width/Math.max(1,svg.clientWidth)*11/196);
+  svg.style.setProperty('--grow',grow.toFixed(2));svg.classList.toggle('far',grow>1.35);
   el('scale').textContent=`${Math.round(zoom*100)}%`;
 }
 function fit(){
@@ -189,13 +199,15 @@ function paint(){
     .every(id=>doc.plan.walls.some(wall=>wall.id===id));
   el('interior').style.display=input('art').checked&&reference?'':'none';
   input('art').closest('label')?.toggleAttribute('hidden',!reference);
-  svg.classList.toggle('draft',input('draft').checked);
+  svg.classList.toggle('draft',input('draft').checked);showBegin();
   button('apply').disabled=!pending||invalidFurniture;
+  document.body.classList.toggle('changing',unfinished()||!!el('error').textContent);keepField();
   if(!pending)removing=undefined;
   button('apply').textContent=removing?.button??'Apply change';button('cancel').textContent=removing?'Keep it':'Cancel';
   // The heading follows a preview, so that a turned bed does not keep its old size there.
   const heading=element.selectedOptions[0];
   if(heading?.value&&heading.value===selected){const text=caption(removing?doc.plan:plan,selected);if(heading.text!==text)heading.text=text;}
+  el('sheet-name').textContent=furniture.open?'Furniture':heading?.value?heading.text:'Properties and areas';
   furniture.wait(!!pending);
   const branch=doc.branches[doc.active];
   button('undo').disabled=!!pending||!branch?.cursor;
@@ -258,7 +270,7 @@ function showPlan(){
   // A drag in the picture ends with its preview still open.
   if(model){model=false;scene?.release();if(drag)dropItem();}
   showDrawing();
-  sceneBox.hidden=true;svg.style.display='';
+  sceneBox.hidden=true;svg.style.display='';showBegin();
   for(const id of ['out','in','scale'])el(id).hidden=false;
   markView();
   if(unfitted)fit();else camera();
@@ -296,7 +308,7 @@ async function openModel():Promise<boolean>{
   }
   notify('model');
   try{
-    model=true;sceneBox.hidden=false;svg.style.display='none';
+    model=true;sceneBox.hidden=false;svg.style.display='none';showBegin();
     if(tool!=='Select'&&tool!=='Pan')setTool('Select');
     scene??=mountScene(sceneBox,current(),hands);scene.pan(tool==='Pan');
     showScene();
@@ -335,7 +347,9 @@ function listRooms(){
   walkRoom.value=here;
   walkMap.draw(doc.plan,base,new Map([['','Outside'],...names]),!walking);
 }
-const walkMap=mountWalkMap(el('walk-map'),el('walk-bar'),to=>{if(scene?.standAt(to)){told=here;tell('');hint(whereabouts());}});
+/** A click on the small plan leaves the keys with the picture, as a choice in the list of rooms does. */
+const walkMap=mountWalkMap(el('walk-map'),el('walk-bar'),to=>{if(scene?.standAt(to)){told=here;tell('');hint(whereabouts());}focusDrawing();});
+const stick=mountJoystick(el('walk-stick'),(forward,right)=>scene?.push(forward,right));
 const walker:WalkApp={
   room(id){
     here=walkRoom.value=id;walkMap.room(id);
@@ -346,11 +360,18 @@ const walker:WalkApp={
   },
   way(end){if(end==='cut off')tell('No way leads there on foot, so this is the nearest spot. The room list goes straight to any room.');},
   stands:walkMap.stands,
+  aims(room,x,y){
+    // The own room needs no name. The next one has it beside the pointer, so nobody has to guess what is behind a door.
+    const label=el('walk-aim'),name=room&&room!==here?roomName(room):'';
+    label.textContent=name;
+    if(name)label.style.transform=`translate(${Math.min(x+14,innerWidth-label.offsetWidth-8)}px,${y+16}px)`;
+  },
 };
 function showWalk(on:boolean){
   if(on)scrolled=scrollY;
   walking=on;
   document.body.classList.toggle('walking',on);
+  if(!on)stick.end();
   el('walk-bar').hidden=!on;el('walk-bar').classList.remove('known');
   markView();
   if(!on)scrollTo(0,scrolled);
@@ -423,7 +444,7 @@ for(const list of [walkRoom,projects]){
 let moved='';
 const PAN_HINT='Drag to pan · Scroll to zoom';
 function setTool(value:Tool){
-  tool=value;start=undefined;moved='';snapTarget=undefined;wallPointer=undefined;arm();el('guide').replaceChildren();
+  tool=value;start=undefined;showBegin();moved='';snapTarget=undefined;wallPointer=undefined;arm();el('guide').replaceChildren();
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===(furniture.open?'Furnish':tool)));
   scene?.pan(value==='Pan');
   svg.style.cursor=value==='Pan'?'grab':value==='Select'?'default':'crosshair';
@@ -588,7 +609,7 @@ function previewNew(item:Plan['items'][number]){
   inspect();paint();el('selection').scrollIntoView({block:'nearest'});
 }
 function select(id:string){
-  invalidFurniture=false;pending=undefined;removing=undefined;original='';
+  invalidFurniture=false;pending=undefined;removing=undefined;original='';chain=[];
   selected=id;error('');note('');setTool('Select');
   element.replaceChildren(new Option('Choose from the list',''));
    for(const item of [...doc.plan.walls,...doc.plan.openings,...doc.plan.rooms,...doc.plan.items])element.add(new Option(caption(doc.plan,item.id),item.id));
@@ -643,20 +664,41 @@ function explainUnreadable(raw:unknown,lead='Your saved project could not be ope
 function commit(){
   if(!pending||invalidFurniture)return;
   const item=previewItem(),added=item&&!doc.plan.items.some(({id})=>id===item.id);
-  const what=summary({plan:doc.plan,view:base},pending,selected);
+  const what=chain.length>1?`${chain.length} new walls`:summary({plan:doc.plan,view:base},pending,selected);
   const text=removing?.done??`${added?`${kindTitle(item)} added`:`Kept: ${what}`} · Undo takes it back`;
+  const drew=chain.length>0;
   save(record(doc,pending.plan));focusDrawing();
+  // Someone who draws walls often draws more of them.
+  if(drew)setTool('Wall');
   hint(`${text}${added&&furniture.open?' · Choose the next object, or press F to search':''}`);note(text);
 }
 button('apply').onclick=commit;
 /** The button that was pressed is gone or disabled afterwards, so the drawing takes the focus and its keys. */
-function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus();}
+function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus({preventScroll:walking});}
+(document.querySelector('.skip') as HTMLElement).onclick=e=>{e.preventDefault();focusDrawing();};
 button('cancel').onclick=()=>{if(!drag?.pan)drag=undefined;pending=undefined;reselect();focusDrawing();};
 for(const [id,delta] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
   save(travel(doc,delta));
   if(document.activeElement===document.body||button(id).disabled&&document.activeElement===button(id))focusDrawing();
 };
 /** Opens another plan in the view that is shown now. */
+/** An empty plan offers a first room by its size. Drawing, placing and 3D have their own way to begin. */
+/** On a phone Properties is a sheet at the bottom. Closed, it names what is selected and keeps the buttons of an open change. */
+const sheet=button('sheet'),side=document.querySelector('aside') as HTMLElement;
+function openSheet(on:boolean){side.classList.toggle('open',on);sheet.setAttribute('aria-expanded',String(on));}
+sheet.onclick=()=>openSheet(!side.classList.contains('open'));
+function showBegin(){el('begin').hidden=model||tool==='Wall'||!!pending||!!placing||doc.plan.walls.length>0;}
+button('begin-walls').onclick=()=>{setTool('Wall');focusDrawing();};
+(el('begin') as unknown as HTMLFormElement).onsubmit=e=>{
+  e.preventDefault();
+  const found=firstRoom(input('begin-width').value,input('begin-depth').value,input('begin-name').value,nextId);
+  el('begin-problem').textContent='problem' in found?found.problem:'';
+  if('problem' in found){input(`begin-${found.field}`).focus();return;}
+  save(record(doc,applyProposal(doc.plan,found.edits,doc.plan.revision)));
+  const room=doc.plan.rooms[0];
+  if(room)select(room.id);
+  fit();focusDrawing();hint(`${room?.name} is drawn · Add more with Wall, or place a Door and a Window · Undo takes it back`);
+};
 function openPlan(next:Project){save(next);if(model)unfitted=true;else fit();}
 projects.onchange=()=>openPlan(activate(doc,projects.selectedIndex));
 const planMenu=el('plan-menu'),planOptions=button('plan-options');
@@ -698,7 +740,7 @@ const furniture=mountFurniturePanel(entry=>{
   if(pending){remind();return;}
   // A 3D view that is still loading does not take over from the object that was just chosen.
   if(!model)showPlan();
-  select('');arm(entry);svg.style.cursor='copy';
+  select('');arm(entry);svg.style.cursor='copy';openSheet(false);
   roomIndex=0;
   hintPlacing(entry);focusDrawing();
 },hint);
@@ -706,10 +748,10 @@ function hintPlacing(entry:FurnitureCatalogEntry){hint(`Click ${model?'a floor':
 function arm(entry?:FurnitureCatalogEntry){placing=entry;furniture.mark(entry);markScene();}
 function openFurniture(){
   if(pending){remind();return;}
-  furniture.show();select('');
+  furniture.show();select('');openSheet(true);
   hint('Choose an object, then click inside a room · Esc closes the furniture panel');
 }
-function closeFurniture(){furniture.hide();setTool('Select');button('Furnish').focus();}
+function closeFurniture(){openSheet(false);furniture.hide();setTool('Select');button('Furnish').focus();}
 button('Furnish').onclick=()=>furniture.open?closeFurniture():openFurniture();
 button('furniture-close').onclick=closeFurniture;
 
@@ -724,7 +766,7 @@ function world(e:MouseEvent){return new DOMPoint(e.clientX,e.clientY).matrixTran
 function snap(e:MouseEvent,free=e.altKey){
   wallPointer=e;
   const scale=span/zoom/svg.clientWidth;
-  snapTarget=snapWall(world(e),doc.plan.walls,scale,start,snapTarget,input('snap').checked&&!free);
+  snapTarget=snapWall(world(e),[...doc.plan.walls,...chain],scale,start,snapTarget,input('snap').checked&&!free);
   const {point:p,kind,reference}=snapTarget;
   const length=start?Math.hypot(p.x-start.x,p.y-start.y):0;
   const guide=kind==='alignment'&&reference?`<path d="M${reference.x} ${reference.y}L${p.x} ${p.y}" stroke-dasharray="65 45" stroke="#2056d9" vector-effect="non-scaling-stroke"/>`:'';
@@ -733,25 +775,52 @@ function snap(e:MouseEvent,free=e.altKey){
   hint(`${moved&&`${moved} · `}${{endpoint:'End of a wall',axis:'Middle of a wall',alignment:'In line with the end of a wall',grid:'50 mm grid',free:'Placed freely'}[kind]} · ${p.x}, ${p.y} mm · Click where the wall ${start?'ends':'starts'}${kind==='free'?'':' · Hold Alt to place it freely'}`);
   return p;
 }
+const walled=(walls:readonly Wall[])=>walls.map((wall):Edit=>({type:'createWall',wall}));
+/** Whether the last wall of a row ends where nothing is left to continue: at its own beginning or at a wall that was there. */
+function complete(walls:readonly Wall[]){
+  const end=walls.at(-1)?.end;
+  return !!end&&[...doc.plan.walls,...walls.slice(0,-2)].some(wall=>{const r=axis(wall),along=end[r.along];return end[r.across]===r.at&&along>=r.min&&along<=r.max;});
+}
+/** Shows a row of new walls. A wall that does not work leaves the ones before it as they are. */
+function drawWalls(walls:readonly Wall[]){
+  const last=walls.at(-1);
+  if(!last)return;
+  propose(walled(walls),'draw');
+  if(!pending){
+    const why=el('error').textContent??'';
+    if(chain.length){propose(walled(chain),'draw');error(why);}
+    return;
+  }
+  chain=walls;selected=last.id;snapTarget=undefined;el('guide').replaceChildren();
+  const done=complete(walls);start=done?undefined:last.end;
+  if(![...element.options].some(option=>option.value===last.id))element.add(new Option(caption(pending.plan,last.id),last.id));
+  element.value=last.id;
+  const r=axis(last),fields=el('fields');
+  fields.innerHTML=`<p>${walls.length>1?`${walls.length} new walls, not saved yet. The last one:`:'New, and not saved yet.'}</p>${field('length','New wall length (mm)',r.max-r.min)}${field('thickness','Thickness (mm)',last.thickness)}`;
+  fields.oninput=()=>{
+    try{
+      const length=mm('length');
+      if(length<=0)throw new FieldError('Enter a length above zero.');
+      const wall={...last,end:{...last.end,[r.along]:r.start+r.sign*length},thickness:mm('thickness')},next=[...walls.slice(0,-1),wall];
+      propose(walled(next),'draw');
+      if(pending){chain=next;start=complete(next)?undefined:wall.end;tellRow();}
+    }catch(e){pending=undefined;refuse(e,'draw');paint();}
+  };
+  paint();tellRow();
+}
+function tellRow(){
+  if(!pending)return;
+  const many=chain.length>1,rooms=pending.view.faces.length-base.faces.length,what=`${many?`${chain.length} new walls`:'New wall'}${rooms>0?` · ${rooms>1?`${rooms} rooms`:'A room'} closed`:''}`;
+  hint(`${what} · ${start?'Click the next corner · ':''}Enter keeps ${many?'them':'it'}${many?' · Backspace takes the last one back':''} · Esc drops ${many?'all':'it'}`);note(what);
+}
 function create(edit:Edit,id:string){
-  const how=edit.type==='createWall'?'draw':'place';
+  const how='place';
   propose([edit],how);
   if(!pending)return;
   selected=id;setTool('Select');element.add(new Option(caption(pending.plan,id),id));element.value=id;
   const fields=el('fields');fields.oninput=null;
   fields.innerHTML='<p>New, and not saved yet.</p>';
-  if(edit.type==='createWall'){
-    const {wall}=edit,r=axis(wall);
-    fields.innerHTML=field('length','New wall length (mm)',r.max-r.min)+field('thickness','Thickness (mm)',wall.thickness);
-    fields.oninput=()=>{
-      try{
-        const length=mm('length');
-        if(length<=0)throw new FieldError('Enter a length above zero.');
-        const end={...wall.end,[r.along]:r.start+r.sign*length};
-        propose([{type:'createWall',wall:{...wall,end,thickness:mm('thickness')}}],how);
-      }catch(e){pending=undefined;refuse(e,how);paint();}
-    };
-  }else if(edit.type==='createOpening'){
+  if(edit.type==='createOpening'){
     const o=edit.opening;
     const host=doc.plan.walls.find(w=>w.id===o.host);
     if(!host)return;
@@ -763,11 +832,61 @@ function create(edit:Edit,id:string){
   }else if(edit.type==='assignRoom'){
     fields.innerHTML=field('roomName','Room name',edit.room.name);
     fields.oninput=()=>propose([{...edit,room:{...edit.room,name:input('roomName').value.trim()}}]);
-    input('roomName').select();
+    openSheet(true);input('roomName').select();
   }
   paint();describe();
 }
+/** Where there is little room, the answer to a change stays over the lower edge of the panel. The field someone types in moves out from under it. */
+function keepField(){
+  const field=document.activeElement;
+  if(!field||!el('fields').contains(field))return;
+  requestAnimationFrame(()=>{
+    if(document.activeElement!==field)return;
+    const hidden=field.getBoundingClientRect().bottom+8-el('answer').getBoundingClientRect().top;
+    if(hidden>0)field.closest('aside')?.scrollBy(0,hidden);
+  });
+}
+/** The fingers on the plan, and how two of them began. */
+const fingers=new Map<number,Point>();
+let pinch:{readonly far:number;readonly zoom:number;readonly under:Point}|undefined;
+const between=()=>{const [a={x:0,y:0},b=a]=[...fingers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,far:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};};
+const inPlan=({x,y}:Point)=>{const p=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM()?.inverse());return {x:p.x,y:p.y};};
+function pinched(){
+  if(!pinch)return;
+  const now=between();
+  zoom=Math.max(.25,Math.min(8,pinch.zoom*now.far/pinch.far));camera();
+  const at=inPlan(now);center={x:center.x+pinch.under.x-at.x,y:center.y+pinch.under.y-at.y};camera();
+}
+/** What a finger may move by dragging: only what a tap has selected before. Any other swipe moves the plan. */
+const holds=(e:PointerEvent)=>tool==='Select'&&!placing&&!!selected&&(e.target as Element).closest('[data-id]')?.getAttribute('data-id')===selected;
 svg.onpointerdown=e=>{
+  if(e.pointerType!=='touch'){press(e);return;}
+  if(e.isPrimary)fingers.clear();
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fingers.size>1){
+    e.preventDefault();
+    // A second finger takes back what the first one was about to do.
+    if(drag?.pan)drag=undefined;else if(drag)cancel();
+    const {far,...at}=between();pinch={far,zoom,under:inPlan(at)};
+    return;
+  }
+  pinch=undefined;
+  if(holds(e)){press(e);if(drag)drag.from=e;return;}
+  e.preventDefault();
+  drag={pointer:e.pointerId,origin:world(e),center,item:undefined,pan:true,moved:false,tap:e};svg.setPointerCapture(e.pointerId);
+};
+/** Lets go of a finger. A finger that did not move has tapped. */
+function lifted(e:PointerEvent){
+  if(!fingers.delete(e.pointerId))return;
+  // One finger alone has no distance to another, so the zoom ends with the first one that leaves.
+  if(pinch){pinch=undefined;return;}
+  const tap=drag?.pointer===e.pointerId&&!drag.moved?drag.tap:undefined;
+  if(!tap)return;
+  drag=undefined;press(tap);
+  // The finger is up again, so nothing is held and nothing points at the plan.
+  drag=undefined;wallPointer=undefined;
+}
+function press(e:PointerEvent){
   if(drag||e.button!==0)return;
   // Repainting removes the target. Don't let native mouse focus follow it to body.
   e.preventDefault();
@@ -775,19 +894,19 @@ svg.onpointerdown=e=>{
   const origin=world(e),target=e.target as Element;
   const id=target.closest('[data-id]')?.getAttribute('data-id')??'';
   if(spacePan||tool==='Pan'){
-    drag={pointer:e.pointerId,origin,center,item:undefined,pan:true,moved:false};svg.setPointerCapture(e.pointerId);return;
+    drag={pointer:e.pointerId,origin,center,item:undefined,pan:true,moved:false};hold(e);return;
   }
   const fieldId=target.closest('[data-field]')?.getAttribute('data-field');
   if(fieldId&&tool==='Select'&&input(fieldId)){
     input(fieldId).focus();input(fieldId).select();return;
   }
-   if(pending&&!(placing||previewItem()&&id===selected)){remind();return;}
+  const continues=tool==='Wall'&&!!chain.length&&!!start&&!invalidFurniture;
+  if(!continues&&(pending||chain.length)&&!(placing||previewItem()&&id===selected)){remind();return;}
   if(tool==='Wall'){
     const p=snap(e);
     if(!start){start=p;snapTarget=undefined;moved='';hint(`Starts at ${p.x}, ${p.y} mm · Click where the wall ends`);return;}
     if(p.x===start.x&&p.y===start.y){error('The wall needs a length. Click a second point away from the first.');return;}
-    const wall={id:nextId('wall'),start,end:p,thickness:100};
-    create({type:'createWall',wall},wall.id);return;
+    drawWalls([...chain,{id:nextId('wall'),start,end:p,thickness:chain.at(-1)?.thickness??100}]);return;
   }
   const anchor={x:Math.round(origin.x),y:Math.round(origin.y)};
   const face=base.faces.find(f=>contains(f.outline,anchor));
@@ -807,14 +926,15 @@ svg.onpointerdown=e=>{
     create({type:'createOpening',opening},opening.id);return;
   }
   const selectedId=id||face?.room?.id||'';
-  if(pending&&previewItem()&&selectedId===selected){drag={pointer:e.pointerId,origin,center,item:previewItem(),pan:false,moved:false};svg.setPointerCapture(e.pointerId);return;}
+  if(pending&&previewItem()&&selectedId===selected){drag={pointer:e.pointerId,origin,center,item:previewItem(),pan:false,moved:false};hold(e);return;}
   select(selectedId);
   const item=doc.plan.items.find(candidate=>candidate.id===id);
   if(!id&&!item)return;
    if(item?.locked){select(id);hint('This furniture is locked. Unlock it to move or rotate it.');return;}
    drag={pointer:e.pointerId,origin,center,item,pan:false,moved:false};
-  svg.setPointerCapture(e.pointerId);
-};
+  hold(e);
+}
+function hold(e:PointerEvent){try{svg.setPointerCapture(e.pointerId);}catch{/* A tap is over before it acts. */}}
 /** A drag or an arrow key fills in the same field as typing, but its advice is a different one. */
 let byHand=false;
 function moveBy(delta:number){
@@ -826,11 +946,21 @@ function moveBy(delta:number){
   byHand=true;field.dispatchEvent(new Event('input',{bubbles:true}));byHand=false;
 }
 svg.onpointermove=e=>{
+  if(fingers.has(e.pointerId)){
+    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pinch){pinched();return;}
+    if(!drag)return;
+    // A finger never holds quite still.
+    const from=drag.moved?undefined:drag.tap??drag.from;
+    if(from&&Math.hypot(e.clientX-from.clientX,e.clientY-from.clientY)<=9)return;
+    drag.from=undefined;
+  }
   if(tool==='Wall'&&!drag&&!spacePan){snap(e);return;}
   const activeDrag=drag;
   if(!activeDrag||activeDrag.pointer!==e.pointerId)return;
   const p=world(e);
   if(activeDrag.pan){
+    activeDrag.moved=true;
     center={x:center.x+activeDrag.origin.x-p.x,y:center.y+activeDrag.origin.y-p.y};camera();
     if(tool==='Wall')wallPointer=e;
     return;
@@ -897,13 +1027,17 @@ function cancel(){
   drag=undefined;pending=undefined;reselect();
 }
 svg.onpointerup=e=>{
+  lifted(e);
   if(drag?.pointer!==e.pointerId)return;
   if(drag.item)dropItem();else drag=undefined;
 };
 svg.onpointerleave=()=>{wallPointer=undefined;};
 // The browser's menu would end a drag that is still held.
 svg.oncontextmenu=e=>{if(drag)e.preventDefault();};
-svg.onlostpointercapture=svg.onpointercancel=e=>{if(drag?.pointer===e.pointerId)cancel();};
+svg.onlostpointercapture=svg.onpointercancel=e=>{
+  if(fingers.delete(e.pointerId))pinch=undefined;
+  if(drag?.pointer===e.pointerId)cancel();
+};
 const PLAN_STEPS:Readonly<Record<string,readonly [number,number]>>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
 function releasePan(){spacePan=false;svg.classList.remove('space-pan');}
 window.addEventListener('blur',()=>{releasePan();if(drag)cancel();});
@@ -922,6 +1056,7 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&!(e.target instanceof HTMLInputElement&&!['checkbox','radio'].includes(e.target.type))){
     e.preventDefault();button(e.shiftKey?'redo':'undo').click();return;
   }
+  if(e.key==='?'&&!(e.target instanceof HTMLInputElement)){e.preventDefault();help();return;}
   // The keys that walk are heard by the scene.
   if(walking){
     if(e.key==='Escape')leaveWalk();
@@ -932,8 +1067,10 @@ document.addEventListener('keydown',e=>{
     if(drag)cancel();
     else if(placing){cancel();furniture.focusPicked();hint('Placement cancelled. Choose another object, or press Esc to close the panel.');}
     else if(furniture.open&&!pending&&!invalidFurniture&&!el('error').textContent)closeFurniture();
-    else if(model&&!unfinished()&&!el('error').textContent)select('');
+    else if((model||tool==='Select')&&!unfinished()&&!el('error').textContent)select('');
     else cancel();
+    // The field that was in use may be gone. The list of elements above it stays.
+    if(e.target instanceof HTMLElement&&e.target!==document.body&&document.activeElement===document.body)element.focus({preventScroll:true});
     return;
   }
   const onView=e.target===svg||model&&e.target===sceneBox.querySelector('canvas');
@@ -966,6 +1103,12 @@ document.addEventListener('keydown',e=>{
         inspect();
        return;
      }
+      if((e.key==='Delete'||e.key==='Backspace')&&chain.length){
+        e.preventDefault();
+        const rest=chain.slice(0,-1);
+        if(rest.length)drawWalls(rest);else cancel();
+        return;
+      }
       if((e.key==='Delete'||e.key==='Backspace')&&selected){
         e.preventDefault();
         const entity=item??chosenWall()??chosenOpening()??chosenRoom();
@@ -1055,15 +1198,29 @@ input('upload').onchange=async()=>{
 };
 /** The home that is shown while nothing is saved. Any work replaces it by another project. */
 let example:Project|undefined;
+/** A suggested layout is a plan of its own, except in a plan that is still empty. There it is one step to undo. */
+const suggest=mountSuggest(el<HTMLDialogElement>('suggest'),({plan})=>{
+  const names=doc.branches.map(branch=>branch.name),name=freeName('Suggested home',names);
+  if(doc===example)save(begin(name,plan));
+  else if(doc.plan.walls.length||doc.plan.items.length)save(fork(doc,name,plan));
+  else save(record(doc,{...plan,revision:doc.plan.revision+1}));
+  showPlan();fit();focusDrawing();
+  hint('A layout to begin with. Change what you like. The other suggestions are still under New plan.');
+});
+button('begin-suggest').onclick=()=>suggest.show();
+button('ask').onclick=()=>{dialog.close();suggest.show();};
 /** A home from the first screen. Only an example that nobody has touched gives way to it. */
 const welcome=mountWelcome(el<HTMLDialogElement>('welcome'),id=>{
+  if(id==='suggest'){suggest.show();return;}
   const {name,plan}=startFrom(id),untouched=doc===example;
   if(!untouched)save(fork(doc,freeName(name,doc.branches.map(branch=>branch.name)),plan));
   else if(doc.branches[0]?.name!==name)save(begin(name,plan));
   showPlan();fit();focusDrawing();
-  hint(plan.walls.length?'Click a wall, a room or furniture to change it. 3D and Walk are at the top.':'Choose Wall on the left, then click two points to draw the first wall.');
+  hint(plan.walls.length?'Click a wall, a room or furniture to change it. 3D and Walk are at the top.':'Enter the size of a first room, or draw the walls yourself.');
 });
 button('home').onclick=button('again').onclick=()=>welcome.show();
+const help=()=>el<HTMLDialogElement>('guide-help').showModal();
+button('help').onclick=button('menu-help').onclick=help;
 async function load(){
   document.body.inert=true;
   try{store=await openStore();}catch{store=undefined;}

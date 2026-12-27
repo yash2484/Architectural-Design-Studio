@@ -336,7 +336,7 @@ test("in a small home that someone draws, a walk and every room start inside and
       if (found) wrong.push(`${id || "start"} ${found}: ${about}: ${stand.at.x}, ${stand.at.y} to ${stand.towards.x}, ${stand.towards.y}`);
     }
   };
-  for (const w of [2500, 3000, 4500, 5000]) for (const h of [2500, 3000, 4500]) for (const side of ["north", "south", "west", "east"]) for (const split of [false, true]) {
+  for (const w of [2000, 2500, 3000, 4500, 5000]) for (const h of [2000, 2500, 3000, 4500]) for (const side of ["north", "south", "west", "east"]) for (const split of [false, true]) {
     // A wall across the longer side makes two rooms of it, with a door between them.
     const across = w >= h, half = (across ? w : h) / 2, level = side === "north" || side === "south", run = level ? w : h;
     if (split && half < 1500) continue;
@@ -485,4 +485,12 @@ test("in both homes everyone set down anywhere has room, stays in the room they 
     }
     assert.ok(placed > 800, `${placed}`);
   }
+});
+
+test("a walk that begins at a tall object stands where nothing taller than the eyes hides it", () => {
+  // Banyan's tall cabinet stands beside the fridge, and the place on that side shows only the fridge.
+  const floor = prepare(banyanPlan), box = (id: string) => furnitureBounds(banyanPlan.items.find(item => item.id === id) ?? assert.fail()), [x, , , ] = box("banyan-31"), fridge = box("banyan-30");
+  const { at, towards } = floor.start("banyan-31") ?? assert.fail();
+  assert.ok(at.x < x && at.y > fridge[1] + fridge[3], `${at.x}, ${at.y}`);
+  assert.equal(towards.y, at.y, "straight at its doors");
 });
