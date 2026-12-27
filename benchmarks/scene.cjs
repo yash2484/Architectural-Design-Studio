@@ -16,12 +16,12 @@ function count(){
   let gl;const draw=P.drawElements;P.drawElements=function(...args){window.draws++;gl=this;return draw.apply(this,args);};
   // Software takes a second or more for a picture, and the page would run up to half a minute ahead of it. Reading a point makes each frame wait for its picture.
   const ask=window.requestAnimationFrame.bind(window),point=new Uint8Array(4);
-  window.requestAnimationFrame=work=>ask(time=>{const before=window.draws;work(time);if(window.draws>before)window.pictures++;gl?.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,point);});
-  /** Resolves when nothing was drawn for a time in which the browser could show pictures. */
+  let asked=0;window.requestAnimationFrame=work=>ask(time=>{asked++;const before=window.draws;work(time);if(window.draws>before)window.pictures++;gl?.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,point);});
+  /** Resolves when nothing was drawn for a time in which the browser could show pictures. While the page still asks for frames it gets five such times, because its patterns are drawn before their picture. Someone who pushes against a wall asks for ever. */
   window.rest=async wait=>{
-    for(let last=-1;last!==window.draws;){
-      last=window.draws;await new Promise(done=>setTimeout(done,wait));
-      for(let i=0;i<2;i++)await new Promise(done=>requestAnimationFrame(done));
+    for(let last=-1,frames=-1,calm=0;last!==window.draws||frames!==asked&&calm<5;){
+      calm=last===window.draws?calm+1:0;last=window.draws;frames=asked;await new Promise(done=>setTimeout(done,wait));
+      for(let i=0;i<2;i++)await new Promise(done=>ask(done));
     }
   };
 }

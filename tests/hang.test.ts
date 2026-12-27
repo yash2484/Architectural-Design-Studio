@@ -85,8 +85,21 @@ describe("what hangs", () => {
     assert.ok(isHung(next, bare));
   });
   test("keeps its back on the wall when its size changes", () => {
-    const deeper = found(hangAgain(resizeFurniture(hung, 60, 900), bare)), [x, , w, h] = furnitureBounds(deeper), [u, , a] = furnitureBounds(hung);
+    const deeper = found(hangAgain(resizeFurniture(hung, 60, 900), hung, bare)), [x, , w, h] = furnitureBounds(deeper), [u, , a] = furnitureBounds(hung);
     assert.deepEqual([x + w, w, h], [u + a, 60, 900]);
+  });
+  test("stays on its own wall when it gets too wide for it", () => {
+    const wall = (id: string, x: number, y: number, u: number, v: number) => ({ id, start: { x, y }, end: { x: u, y: v }, thickness: 200 });
+    // The room has a notch, whose short wall is turned the same way as the long one 2 m further up.
+    const notch = state({
+      revision: 0, level: { id: "l", elevation: 0 }, openings: [], rooms: [], items: [],
+      walls: [wall("top", 1500, 0, 6000, 0), wall("right", 6000, 0, 6000, 5000), wall("low", 6000, 5000, 0, 5000), wall("left", 0, 5000, 0, 2000), wall("short", 0, 2000, 1500, 2000), wall("in", 1500, 2000, 1500, 0)],
+    });
+    const on = found(hang(mirror, { x: 850, y: 2300 }, notch)), [, y, , h] = furnitureBounds(on);
+    assert.equal(y, 2100);
+    const wide = found(hangAgain(resizeFurniture(on, 1200, h), on, notch));
+    assert.deepEqual([wide.rotation, furnitureBounds(wide)[1], furnitureBounds(wide)[2]], [0, 2100, 1200]);
+    assert.equal(hangAgain(resizeFurniture(on, 1600, h), on, notch), undefined);
   });
   test("is told from what was put down freely", () => {
     const [x, y, w, d] = hung.footprint;
@@ -100,5 +113,22 @@ test("the mirrors, lights and cabinets of both homes already hang on their walls
   for (const home of [willowPlan, banyanPlan]) {
     const all = state(home);
     assert.deepEqual(home.items.filter(item => hangsOnWall(item) && !isHung(item, all)).map(({ id, kind }) => `${id} ${kind}`), []);
+  }
+});
+
+test("nothing hangs through an opening that begins right at a corner", () => {
+  const wall = (id: string, x: number, y: number, u: number, v: number, thickness = 200) => ({ id, start: { x, y }, end: { x: u, y: v }, thickness });
+  for (const kind of ["passage", "door", "window"] as const) {
+    const all = state({
+      revision: 0, level: { id: "l", elevation: 0 }, rooms: [], items: [],
+      walls: [wall("top", 0, 0, 8000, 0), wall("right", 8000, 0, 8000, 4000), wall("low", 8000, 4000, 0, 4000), wall("left", 0, 4000, 0, 0), wall("middle", 4000, 0, 4000, 4000, 100)],
+      openings: [{ id: "o", host: "middle", kind, offset: 100, width: 900 }],
+    });
+    const [cx, cy, cw, ch] = all.view.cuts.get("o") ?? assert.fail();
+    assert.equal(cy, 100, "it touches the outer wall");
+    for (let x = 3000; x <= 5000; x += 50) for (const item of [mirror, cabinet, make("wall-light", 160, 141)]) {
+      const [u, v, w, h] = furnitureBounds(found(hang(item, { x, y: 150 }, all, { catches: 150 })));
+      assert.ok(u + w <= cx || u >= cx + cw || v + h <= cy || v >= cy + ch, `${item.kind} from ${x} covers the ${kind}`);
+    }
   }
 });

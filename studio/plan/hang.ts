@@ -18,9 +18,16 @@ const middle=(item:Item):Point=>{const [x,y,w,h]=item.footprint;return {x:x+w/2,
 const lengthwise=(turn:Turn)=>turn%180?'y' as const:'x' as const;
 const outward=(turn:Turn)=>turn===0||turn===270?1:-1;
 
+/** Whether the back of an item is on this stretch of wall. */
+function backOn(face:Face,item:Item):boolean{
+  const turn=item.rotation??0,{x,y}=middle(item),[along,over]=turn%180?[y,x]:[x,y];
+  return face.turn===turn&&Math.abs(over-outward(turn)*item.footprint[3]/2-face.at)<=1&&along>=face.from&&along<=face.to;
+}
+
 /** The faces of all walls, with `depth` in front of them free of other walls. Doors, passages and windows interrupt them. */
 function facesFor({plan,view}:State,depth:number):Face[]{
-  const boxes=[...view.solids.values()].flat(),raw=new Map<string,Face[]>();
+  // An opening that begins right at a corner leaves no wall there, and still has to stay free.
+  const boxes=[...[...view.solids.values()].flat(),...view.cuts.values()],raw=new Map<string,Face[]>();
   for(const wall of plan.walls){
     const {horizontal}=axis(wall);
     for(const [x,y,w,h] of view.solids.get(wall.id)??[]){
@@ -63,16 +70,18 @@ interface Wish {
   readonly centre?:Point;
   /** Only walls that need this turn. */
   readonly turn?:Turn;
+  /** Only the stretch of wall that this item hangs on. */
+  readonly like?:Item;
   /** How close the middle of something at the same wall catches it, in millimetres. */
   readonly catches?:number;
 }
 /** The item on the wall nearest to a point, in the room of that point. Without a wall that is wide enough there is none. */
-export function hang(item:Item,point:Point,state:State,{centre,turn,catches=0}:Wish={}):Item|undefined{
+export function hang(item:Item,point:Point,state:State,{centre,turn,like,catches=0}:Wish={}):Item|undefined{
   const [,,width,depth]=item.footprint,outlineAt=(at:Point)=>state.view.faces.find(({outline})=>contains(outline,at))?.outline;
   const room=outlineAt({x:Math.round(point.x),y:Math.round(point.y)});
   let best:{readonly face:Face;readonly along:number;readonly far:number}|undefined;
   for(const face of facesOf(state,depth)){
-    if(turn!==undefined&&face.turn!==turn||face.to-face.from<width)continue;
+    if(turn!==undefined&&face.turn!==turn||like&&!backOn(face,like)||face.to-face.from<width)continue;
     const way=lengthwise(face.turn),across=way==='x'?'y':'x',front=(point[across]-face.at)*outward(face.turn);
     if(front<-BEHIND_MM||!room&&front>0)continue;
     const wanted=(centre&&face.turn===(item.rotation??0)?centre:point)[way];
@@ -100,8 +109,7 @@ export function hang(item:Item,point:Point,state:State,{centre,turn,catches=0}:W
 
 /** Whether the back of an item is on a wall now. */
 export function isHung(item:Item,state:State):boolean{
-  const turn=item.rotation??0,{x,y}=middle(item),depth=item.footprint[3],[along,over]=turn%180?[y,x]:[x,y];
-  return facesOf(state,depth).some(face=>face.turn===turn&&Math.abs(over-outward(turn)*depth/2-face.at)<=1&&along>=face.from&&along<=face.to);
+  return facesOf(state,item.footprint[3]).some(face=>backOn(face,item));
 }
 /** The same item on the next wall of its room, clockwise. */
 export function hangOnNext(item:Item,state:State):Item|undefined{
@@ -111,9 +119,9 @@ export function hangOnNext(item:Item,state:State):Item|undefined{
   }
   return undefined;
 }
-/** An item with another size, with its back still on the wall that it hung on. */
-export function hangAgain(item:Item,state:State):Item|undefined{
-  return hang(item,middle(item),state,{turn:item.rotation??0});
+/** An item with another size or a step further, with its back still on the wall where it hung `before`. Where that is too short there is none. */
+export function hangAgain(item:Item,before:Item,state:State):Item|undefined{
+  return hang(item,middle(item),state,{like:before});
 }
 /** Whether lights and mirrors go to the middle of what is below them. Cabinets stand in rows instead. */
 export const centres=(item:Item)=>furnitureKind(item)!=='wall-cabinet';

@@ -245,6 +245,16 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     scene.traverseVisible(object => { if (object instanceof Mesh && !materials.has(object.material)) materials.set(object.material, object); });
     for (const mesh of materials.values()) renderer.compile(mesh, camera, scene);
   };
+  /** Draws the patterns that are still missing, one between two frames, and takes one new picture at the end. A picture for each of them takes many seconds without a graphics card. */
+  let finishing = 0;
+  const finish = () => {
+    const more = model.refine();
+    if (more) finishing = win.requestAnimationFrame(finish);
+    else if (finishing) {
+      finishing = 0;
+      requestRender();
+    }
+  };
   const render = () => {
     frame = 0;
     if (lost || disposed) return;
@@ -255,7 +265,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     if (!started && !within) start();
     renderer.render(scene, camera);
     if (within) interior?.mirror(renderer, camera);
-    if (model.refine()) requestRender();
+    if (!finishing) finish();
   };
   const requestRender = () => {
     if (frame || lost || disposed) return;
@@ -442,7 +452,8 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     sun.shadow.map = sun.shadow.mapPass = null;
     interior?.lost();
     if (frame) win.cancelAnimationFrame(frame);
-    frame = 0;
+    win.cancelAnimationFrame(finishing);
+    frame = finishing = 0;
     announce("lost");
   };
   const onRestored = () => {
@@ -548,7 +559,8 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       win.clearTimeout(quiet);
       walk.stop();
       if (frame) win.cancelAnimationFrame(frame);
-      frame = 0;
+      win.cancelAnimationFrame(finishing);
+      frame = finishing = 0;
       observer.disconnect();
       hands.dispose();
       win.removeEventListener("resize", resize);

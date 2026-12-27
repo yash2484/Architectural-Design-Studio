@@ -33,6 +33,8 @@ async function enter(browser,url,options,errors){
   // One change and its undo, so that there is a saved plan to compare with.
   await sheet(p);await app.select('partition');await at('delta').fill('100');await app.push('apply');await app.push('undo');await p.getByText('Saved locally',{exact:true}).waitFor();
   await app.select('');await sheet(p,false);await show();
+  // Without a graphics card a picture takes a second or more, so the patterns that are drawn after the first one share the next.
+  const opening=await p.evaluate(()=>window.pictures);assert.ok(opening<=4,`the 3D view opened with ${opening} pictures`);
   return {...app,canvas,still,hint,picture,inRoom,show,start,view,go,ring,atOnce,draws:()=>p.evaluate(()=>window.draws)};
 }
 /** Nothing that lies over the picture covers anything else. */

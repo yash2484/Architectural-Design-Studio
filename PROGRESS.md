@@ -1,8 +1,30 @@
 # Project progress
 
-**Now:** The realism phase is built on `feat/3d-surfaces`, local only. Yash confirmed that mirrors work. The second vision of the outside is ready as pictures.
-**Next:** One independent review of the whole phase and its pull request, then the outside, starting with the house.
-**Waiting on you:** A yes or changes to the second vision of the outside, and whether the review may start before it.
+**Now:** The realism phase is in pull request 15. The first independent review failed it with three faults. All three are fixed and wait for the second check.
+**Next:** The second check and green tests on GitHub, then the merge on Yash's word, then the outside.
+**Waiting on you:** Your ideas for the outside. Nothing of it is built before we agree.
+
+## 2026-12-28 — First review of the realism phase: FAIL, and what was fixed
+
+**Verdict: FAIL** for `e0d3f33`, by a reviewer that did not write the code (Opus 5.6, medium). The rest of what it tried held up: 581 unit tests, 6 speed limits, all 16 journeys, about 91,500 generated homes, plans saved on `main`, and graphics memory after many walks.
+
+| Fault | Now |
+| --- | --- |
+| A cabinet or mirror could hang through a door, window or passage that begins right at a corner | It stops at the opening |
+| Something that got too wide for its wall jumped to another wall without a word | It stays and says that it overlaps |
+| The third mirror in view was a plain grey panel | Mirrors on one wall share one drawing, and up to three walls with mirrors show the room |
+| A mirror 1 mm wide put an error in the browser's log | Fixed |
+
+**GitHub's tests also failed,** and found two faults that do not show on a laptop with a graphics card. Their machines have none.
+
+- Shaders made ahead of time stopped the page there. They now wait until they are needed.
+- After the first 3D picture the app drew everything again for each of seven patterns. The first picture of a walk took 18.8 s in a browser without a graphics card, on four processor threads. Now all patterns share one new picture, and it takes 6.8 to 7.5 s. `main` takes 6.1 to 6.7 s. A journey now counts these pictures.
+
+**Checked after the fixes:** lint, types, 583 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. The two new tests for things on walls fail on the old code.
+
+**Speed facing a mirror** in the apartment, measured by the reviewer on mains power at 1440 by 900 on `e0d3f33`: p95 per picture was 23 to 30 ms by day and 29 to 33.2 ms in the evening. The limit is 33.4 ms, so the shared bath in the evening has almost nothing to spare.
+
+**Not checked:** a real phone, other browsers, a weaker graphics card, and flicker in motion.
 
 ## 2026-12-27 — The outside, second vision
 
@@ -45,7 +67,7 @@
 **Weak points:**
 
 - The visitor does not appear in the mirror.
-- A mirror seen in a mirror is plain silver. So are mirrors more than 7 m away, and all but the two nearest.
+- A mirror seen in a mirror is plain silver. So are mirrors more than 7 m away, and those on all but the three nearest walls with mirrors.
 - The mirror in the foyer shows the empty outside through an open front door.
 
 **Not checked:** speed on mains power, a real phone, other browsers, and a weaker graphics card.

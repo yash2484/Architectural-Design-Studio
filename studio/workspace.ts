@@ -559,7 +559,7 @@ function inspect(){
           const width=mm('itemWidth'),depth=mm('itemHeight');
           if(width<=0||depth<=0)throw new FieldError('Enter a width and a depth above zero.');
           const resized=resizeFurniture(editableItem,width,depth);
-          previewItemChange(onWall(editableItem)&&hangAgain(resized,saved())||resized);
+          previewItemChange(onWall(editableItem)&&hangAgain(resized,editableItem,saved())||resized);
           return;
       }
       propose(edits,how);
@@ -1155,7 +1155,7 @@ document.addEventListener('keydown',e=>{
         const wall=onWall(item),slide=wall?slides(item):undefined;
         if(slide&&!(slide==='x'?dx:dy)){hint('It hangs on this wall. The other arrows slide it along, R hangs it on the next wall, and a drag takes it to any wall.');return;}
         const moved={...item,footprint:[x+dx*step,y+dy*step,w,h] as const};
-        previewItemChange(wall&&hangAgain(moved,saved())||moved);inspect();return;
+        previewItemChange(wall&&hangAgain(moved,item,saved())||moved);inspect();return;
      }
    // Everything else moves in Plan or by its numbers, and in 3D the arrows move the camera.
    if(model||!e.key.startsWith('Arrow'))return;

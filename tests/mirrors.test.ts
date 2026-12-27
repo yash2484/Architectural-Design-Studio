@@ -79,20 +79,29 @@ describe("a mirror", () => {
   });
 
   test("is drawn within its own part of the picture", () => {
-    const glass = only(plan(item("m", "mirror", [0, 0, 700, 40]))), canvas = new Vector2(1600, 1000), straight = frameOf(glass, eye(new Vector3(0.35, glass.middle.y, 2), glass.middle), canvas);
+    const glass = only(plan(item("m", "mirror", [0, 0, 700, 40]))), canvas = new Vector2(1600, 1000), straight = frameOf([glass], eye(new Vector3(0.35, glass.middle.y, 2), glass.middle), canvas);
     assert.ok(straight);
     const { x, y, z, w } = straight;
     // 2 m away, 1000 pixels are 2.29 m of the wall.
     assert.ok(Math.abs(x + z / 2 - 800) <= 1 && Math.abs(y + w / 2 - 500) <= 1 && Math.abs(z - glass.size[0] * 441) < 5 && Math.abs(w - glass.size[1] * 441) < 5, `${straight.toArray()}`);
-    const cut = frameOf(glass, eye(new Vector3(0.35, 1.5, 0.3), new Vector3(0.35, 1.5, 0)), canvas);
+    const cut = frameOf([glass], eye(new Vector3(0.35, 1.5, 0.3), new Vector3(0.35, 1.5, 0)), canvas);
     assert.ok(cut && cut.y === 0 && cut.w === 1000, "nearer than its height, it fills the picture");
-    assert.equal(frameOf(glass, eye(new Vector3(0.1, 1.5, 0.1), new Vector3(5, 1.5, 0.1)), canvas), undefined, "beside the visitor");
+    assert.equal(frameOf([glass], eye(new Vector3(0.1, 1.5, 0.1), new Vector3(5, 1.5, 0.1)), canvas), undefined, "beside the visitor");
   });
 
-  test("gives way to nearer ones when many are in the picture", () => {
-    const all = glassOf(plan(...[0, 1, 2, 3].map(i => item(`m${i}`, "mirror", [i * 900, 0, 700, 40])))), found = inSight(all, eye(new Vector3(0.3, 1.5, 4), new Vector3(1.6, 1.5, 0)), []);
-    assert.equal(all.length, 4);
-    assert.deepEqual(found, all.slice(0, MIRRORS));
+  test("shares one drawing with those beside it on its wall, and gives way to nearer walls when many are in the picture", () => {
+    const row = [0, 1, 2, 3].map(i => item(`m${i}`, "mirror", [i * 900, 0, 700, 40])), camera = eye(new Vector3(0.3, 1.5, 4), new Vector3(1.6, 1.5, 0)), all = glassOf(plan(...row));
+    assert.deepEqual(inSight(all, camera, []), [all], "all four, however many walls there may be");
+    // Each on a wall of its own, one step further away than the one before.
+    const steps = glassOf(plan(...row.map((each, i) => ({ ...each, footprint: [i * 900, -i * 300, 700, 40] as const }))));
+    assert.equal(steps.length, 4);
+    assert.deepEqual(inSight(steps, camera, []), steps.slice(0, MIRRORS).map(glass => [glass]));
+    // One frame holds the whole row.
+    const canvas = new Vector2(1600, 1000), whole = frameOf(all, camera, canvas) ?? assert.fail();
+    for (const glass of all) {
+      const { x, y, z, w } = frameOf([glass], camera, canvas) ?? assert.fail();
+      assert.ok(x >= whole.x && y >= whole.y && x + z <= whole.x + whole.z && y + w <= whole.y + whole.w);
+    }
   });
 });
 

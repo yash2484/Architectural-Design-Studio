@@ -7,8 +7,8 @@ import type { Box, Point } from "../../packages/plan/model.ts";
 import type { Building } from "./building.ts";
 import type { Furnishings } from "./furnishings.ts";
 
-/** The most mirrors that show the room in one picture, the nearest ones first. Each draws the home once more, in its own pixels only. */
-export const MIRRORS = 2;
+/** The most walls whose mirrors show the room in one picture, the nearest ones first. Each draws the home once more, in the pixels of its mirrors only. */
+export const MIRRORS = 3;
 /** Metres from which a mirror is so small that plain silver does. */
 const FAR = 7;
 /** Metres that a mirror is drawn in front of its glass. */
@@ -59,21 +59,30 @@ export function reflected({ facing, ends: [a, b] }: Glass, boxes: readonly Box[]
 }
 
 const middles = new Sphere(), view = new Matrix4(), seen = new Frustum();
-/** The mirrors in the picture that someone at the camera sees the front of, the nearest one first. `walls` holds what hides them, without openings. */
-export function inSight(all: readonly Glass[], camera: Camera, walls: readonly Box[]): Glass[] {
+/** Mirrors that hang flat on one wall see the same room, so one drawing does for all of them. */
+const alongside = (a: Glass, b: Glass) => a.facing.dot(b.facing) > 0.999999 && Math.abs(a.facing.dot(a.middle) - a.facing.dot(b.middle)) < 0.001;
+
+/** The mirrors in the picture that someone at the camera sees the front of, together with those beside them on the same wall, the nearest one first. `walls` holds what hides them, without openings. */
+export function inSight(all: readonly Glass[], camera: Camera, walls: readonly Box[]): Glass[][] {
   const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld), from = { x: eye.x * 1000, y: eye.z * 1000 };
   seen.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  return all.filter(({ middle, facing, size: [w, h], ends: [a, b] }) =>
+  const found = all.filter(({ middle, facing, size: [w, h], ends: [a, b] }) =>
     (eye.x - middle.x) * facing.x + (eye.z - middle.z) * facing.z > 0.01 && middle.distanceTo(eye) < FAR && seen.intersectsSphere(middles.set(middle, Math.hypot(w, h) / 2)) &&
     SPOTS.some(at => { const spot = { x: a.x + (b.x - a.x) * at, y: a.y + (b.y - a.y) * at }; return !walls.some(wall => crosses(from, spot, wall)); }))
-    .toSorted((a, b) => a.middle.distanceToSquared(eye) - b.middle.distanceToSquared(eye)).slice(0, MIRRORS);
+    .toSorted((a, b) => a.middle.distanceToSquared(eye) - b.middle.distanceToSquared(eye)), groups: Glass[][] = [];
+  for (const glass of found) {
+    const group = groups.find(([first]) => first && alongside(first, glass));
+    if (group) group.push(glass);
+    else if (groups.length < MIRRORS) groups.push([glass]);
+  }
+  return groups;
 }
 
 const point = new Vector3();
-/** The part of the canvas around a mirror, from its lower left corner, or nothing if someone stands so close that a corner is behind them. */
-export function frameOf({ frame }: Glass, camera: Camera, canvas: Vector2): Vector4 | undefined {
+/** The part of the canvas around some mirrors, from its lower left corner, or nothing if someone stands so close that a corner is behind them. */
+export function frameOf(group: readonly Glass[], camera: Camera, canvas: Vector2): Vector4 | undefined {
   let left = 1, right = -1, low = 1, high = -1;
-  for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) {
+  for (const { frame } of group) for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) {
     if (point.set(x, y, 0).applyMatrix4(frame).applyMatrix4(camera.matrixWorldInverse).z > -0.01) return undefined;
     point.applyMatrix4(camera.projectionMatrix);
     [left, right, low, high] = [Math.min(left, point.x), Math.max(right, point.x), Math.min(low, point.y), Math.max(high, point.y)];
@@ -132,8 +141,8 @@ void main() {
   float edge = min(in_.x, in_.y), soft = fwidth(edge), cut = 1.0 - smoothstep(0.012 - soft, 0.012 + soft, edge);
   gl_FragColor = mix(vec4(0.5, 0.57, 0.55, 0.07), vec4(0.93, 0.96, 0.95, 0.2), cut);
 }`);
-  /** The furniture in each mirror, by the mesh that draws it. Going through the furniture of the whole home again would take longest. */
-  readonly #views = new Map<Glass, ReadonlyMap<string, BufferGeometry>>();
+  /** The furniture in the mirrors that are drawn together, by the mesh that draws it. Going through the furniture of the whole home again would take longest. */
+  readonly #views = new Map<string, ReadonlyMap<string, BufferGeometry>>();
   #furnishings: Furnishings | undefined;
   #boxes: readonly Box[] = [];
   #all: readonly Glass[] = [];
@@ -167,16 +176,17 @@ void main() {
     this.#walls = walls;
   }
 
-  #view(glass: Glass): ReadonlyMap<string, BufferGeometry> {
-    let view = this.#views.get(glass);
+  #view(group: readonly Glass[]): ReadonlyMap<string, BufferGeometry> {
+    const key = group.map(glass => this.#all.indexOf(glass)).sort((a, b) => a - b).join();
+    let view = this.#views.get(key);
     if (!view) {
-      const kept = reflected(glass, this.#boxes, this.#walls), meshes = new Map(this.#furnishings?.meshes.map(mesh => [mesh.name, mesh.geometry]));
-      view = new Map([...this.#furnishings?.only(i => kept[i] === true) ?? []].map(([name, index]) => {
+      const kept = group.map(glass => reflected(glass, this.#boxes, this.#walls)), meshes = new Map(this.#furnishings?.meshes.map(mesh => [mesh.name, mesh.geometry]));
+      view = new Map([...this.#furnishings?.only(i => kept.some(each => each[i] === true)) ?? []].map(([name, index]) => {
         const part = new BufferGeometry().setIndex(new BufferAttribute(index, 1));
         Object.assign(part.attributes, meshes.get(name)?.attributes);
         return [name, part];
       }));
-      this.#views.set(glass, view);
+      this.#views.set(key, view);
     }
     return view;
   }
@@ -190,7 +200,7 @@ void main() {
     this.#views.clear();
   }
 
-  /** Draws into the picture that `camera` has just taken. Returns how many mirrors show something. */
+  /** Draws into the picture that `camera` has just taken. Returns how many mirrors show the room. */
   draw(renderer: WebGLRenderer, camera: PerspectiveCamera): number {
     if (!this.#all.length) return 0;
     const found = inSight(this.#all, camera, this.#walls);
@@ -201,23 +211,27 @@ void main() {
     this.#twin.matrixWorldAutoUpdate = false;
     renderer.getSize(this.#canvas);
     try {
-      found.forEach((glass, i) => {
-        this.#size.value.set(...glass.size);
+      found.forEach((group, i) => {
         // Nothing outside this frame needs to be looked at twice.
-        const part = frameOf(glass, camera, this.#canvas);
+        const [first] = group as [Glass, ...Glass[]], part = frameOf(group, camera, this.#canvas);
         if (part) renderer.setScissor(part);
         renderer.setScissorTest(part !== undefined);
-        for (const layer of this.#layers) {
-          layer.matrix.copy(glass.frame);
-          layer.matrixWorldNeedsUpdate = true;
+        const lay = (layer: Mesh<PlaneGeometry, ShaderMaterial>) => {
           layer.material.stencilRef = i + 1;
-        }
-        const lay = (layer: Mesh) => { layer.visible = true; renderer.render(layer, camera); layer.visible = false; };
+          layer.visible = true;
+          for (const glass of group) {
+            this.#size.value.set(...glass.size);
+            layer.matrix.copy(glass.frame);
+            layer.matrixWorldNeedsUpdate = true;
+            renderer.render(layer, camera);
+          }
+          layer.visible = false;
+        };
         lay(this.#mark);
         lay(this.#empty);
-        reflect(this.#twin, camera, glass);
+        reflect(this.#twin, camera, first);
         this.#room.matrixWorldAutoUpdate = false;
-        const view = this.#view(glass);
+        const view = this.#view(group);
         for (const { mesh, look, whole } of drawn) {
           mesh.geometry = view.get(mesh.name) ?? whole;
           mesh.matrixWorld.copy(look instanceof ShaderMaterial ? TURNED : AS_IT_IS);
@@ -239,7 +253,7 @@ void main() {
       this.#room.matrixWorldAutoUpdate = follows;
       renderer.autoClear = autoClear;
     }
-    return found.length;
+    return found.flat().length;
   }
 
   /** Frees the mirrors but not their shaders. All of it comes back with the next picture. */

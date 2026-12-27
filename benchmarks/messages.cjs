@@ -48,7 +48,9 @@ async function desktop(browser,url,errors){
     const [note,commit]=await Promise.all(['change','commit'].map(id=>at(id).boundingBox()));
     assert.ok(commit.y-note.y-note.height<30,'the message stands right above the buttons');
     // The emphasis is one short fade, and none at all for someone who asked for less motion.
-    const moving=()=>at('change').evaluate(node=>node.getAnimations().length);
+    // It counts what begins, because a busy machine may look only when the fade is over.
+    await at('change').evaluate(node=>{const animate=node.animate;window.fades=0;node.animate=function(...how){window.fades++;return animate.apply(this,how);};});
+    const moving=()=>p.evaluate(()=>{const {fades}=window;window.fades=0;return fades;});
     await p.waitForTimeout(800);await p.mouse.click(...await point(9000,700));assert.equal(await moving(),1);await shot('waiting');
     await p.emulateMedia({reducedMotion:'reduce'});await p.waitForTimeout(800);await p.mouse.click(...await point(9000,700));assert.equal(await moving(),0);
     await p.emulateMedia({reducedMotion:'no-preference'});
