@@ -1,6 +1,6 @@
 import {doorGeometry,intersectsSwing} from './door.ts';
 import type {analyze} from './engine.ts';
-import {blocksDoors,furnitureBounds,furnitureCollides,furnitureForm,furnitureObstacleBoxes,hangs,liesFlat} from './furniture.ts';
+import {blocksDoors,furnitureBounds,furnitureCollides,furnitureForm,furnitureObstacleBoxes,hangs,hangsFromCeiling,liesFlat} from './furniture.ts';
 import {contains} from './geometry.ts';
 import type {Box,Item,Plan} from './model.ts';
 
@@ -9,7 +9,7 @@ const REACH_MM=4000,STEP_MM=50;
 
 /**
  * A copy of an item beside it, in the same room. It takes the nearest place where it overlaps nothing and is out of the
- * way of doors, first to the sides of the item and then in front and behind. What hangs stays on its wall, and a rug in a
+ * way of doors, first to the sides of the item and then in front and behind. What hangs on a wall stays there, and a rug in a
  * full room lies partly on the original. With no free place it goes right next to the item, where the usual warning tells what it overlaps.
  */
 export function duplicateFurniture(plan:Plan,item:Item,id:string,view:ReturnType<typeof analyze>):Item{
@@ -24,7 +24,7 @@ export function duplicateFurniture(plan:Plan,item:Item,id:string,view:ReturnType
     return opening.kind==='door'&&cut&&host?[doorGeometry(opening,cut,host.start.y===host.end.y)]:[];
   });
   const turned=([dx,dy]:readonly [number,number]):readonly [number,number]=>rotation===90?[-dy,dx]:rotation===180?[-dx,-dy]:rotation===270?[dy,-dx]:[dx,dy];
-  const sides=([[1,0],[-1,0],[0,1],[0,-1]] as const).slice(0,hangs(copy)?2:4).map(turned);
+  const sides=([[1,0],[-1,0],[0,1],[0,-1]] as const).slice(0,hangs(copy)&&!hangsFromCeiling(copy)?2:4).map(turned);
   const at=([dx,dy]:readonly [number,number],gap:number):Item=>({...copy,footprint:[footprint[0]+dx*(w+gap),footprint[1]+dy*(h+gap),footprint[2],footprint[3]]});
   const inside=(box:Box)=>!room||[box[0]+1,box[0]+box[2]-1].every(px=>[box[1]+1,box[1]+box[3]-1].every(py=>contains(room,{x:px,y:py})));
   for(let gap=0;gap<=REACH_MM;gap+=STEP_MM)for(const side of sides){

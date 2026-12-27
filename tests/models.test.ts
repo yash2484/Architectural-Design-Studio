@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { type BufferGeometry, Group, type Material, Mesh, Raycaster, Vector3 } from "three";
 import { earlierWillow, willowPlan } from "../fixtures/willow.ts";
 import { applyEdit } from "../packages/plan/engine.ts";
-import { FURNITURE_KINDS, furnitureBounds, furnitureHeights, liesFlat } from "../packages/plan/furniture.ts";
+import { CEILING_MM, FURNITURE_KINDS, furnitureBounds, furnitureHeights, hangsFromCeiling, liesFlat } from "../packages/plan/furniture.ts";
 import type { FurnitureKind, Item, Plan } from "../packages/plan/model.ts";
 import { BuildingModel } from "../studio/scene/building.ts";
 import { createFinishes } from "../studio/scene/finishes.ts";
@@ -55,8 +55,9 @@ describe("furniture models", () => {
         // Math.min and Math.max pass NaN through, so finite bounds mean finite positions.
         assert.ok([...min.toArray(), ...max.toArray()].every(Number.isFinite), `${label}: ${finish} is finite`);
         assert.ok(min.x >= -w / 2000 && max.x <= w / 2000 && min.z >= -d / 2000 && max.z <= d / 2000, `${label}: ${finish} leaves the footprint`);
-        // A wardrobe is the tallest at 2.1 m, well under the walls.
-        assert.ok(min.y > 0 && max.y < 2.15, `${label}: ${finish} height`);
+        // A wardrobe is the tallest at 2.1 m, well under the walls. Only what hangs from the ceiling reaches it.
+        const ceiling = kind !== undefined && hangsFromCeiling({ id: "", kind, footprint: [0, 0, w, d] });
+        assert.ok(min.y > 0 && max.y < (ceiling ? CEILING_MM / 1000 : 2.15), `${label}: ${finish} height`);
       }
       if (!kind) continue;
       // The fit rules rely on these heights, so no size may pass them.
@@ -221,7 +222,9 @@ describe("furniture models in the building", () => {
           assert.ok(mesh.castShadow === !liesFlat(item) && mesh.receiveShadow);
       }
       // A ray from above the middle of each item meets that item first. Furniture covers the middle of a rug, so a rug is met near its corner.
+      // What hangs from the ceiling is only there while it is chosen.
       for (const item of willowPlan.items) {
+        model.choose(hangsFromCeiling(item) ? item.id : "");
         const [x, y, w, d] = furnitureBounds(item), at = liesFlat(item) ? item.kind === "round-rug" ? 0.18 : 0.02 : 0.5;
         const [hit] = new Raycaster(new Vector3((x + w * at) / 1000, 4, (y + d * (liesFlat(item) ? 1 - at : at)) / 1000), new Vector3(0, -1, 0)).intersectObject(model.root, true);
         assert.ok(hit);

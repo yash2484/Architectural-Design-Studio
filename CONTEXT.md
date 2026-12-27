@@ -8,6 +8,7 @@
 - **Proposal** means an uncommitted change against a specific revision. Both direct and assisted edits must respect locks, including indirect effects.
 - **Kind** names what a furniture item is, such as a sink counter. It decides the plan symbol, the 3D model and the heights the item occupies. The catalog can offer one kind in several sizes.
 - **Overlap** needs both footprints and heights to meet. A wall cabinet above a counter does not overlap it.
+- **Stand height** is the height of the top that a table lamp stands on, or 0 on the floor. The plan works it out from what lies under the foot of the lamp and never stores it.
 - **Finish** is the look someone chose for a floor, the walls of a room, or the fabric, wood or worktop of an object. The plan stores its name. Without one, a floor follows the room name and everything else keeps the look of its kind.
 - **Lowered wall** is an outside wall drawn at 500 mm while the viewer orbits in front of it. The plan does not change.
 - **Walk** is the third view beside Plan and 3D: the home at eye level, for someone 450 mm wide with eyes at 1.6 m. A **free spot** is a place where that person fits between walls, windows, open door leaves and furniture. A walk only moves the camera, never the plan.

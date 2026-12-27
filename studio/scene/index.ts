@@ -291,6 +291,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     within = on;
     outside.visible = marks.group.visible = !on;
     // Walls stand at full height at once, and come back as they were drawn before.
+    model.enter(on);
     if (cutaway) model.lower(on ? FULL : cutaway.heights);
     marks.refresh(model.building);
     if (on) {
@@ -478,6 +479,10 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
         steering = steers;
         if (steers) controls.stopListenToKeyEvents();
         else controls.listenToKeyEvents(canvas);
+      }
+      if (model.choose(id)) {
+        renderer.shadowMap.needsUpdate = true;
+        requestRender();
       }
       mark({ selected: id });
       hands.refresh();

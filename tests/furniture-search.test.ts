@@ -53,7 +53,7 @@ describe("furniture search", () => {
 test("groups keep the order of the catalog and leave out the empty ones", () => {
   assert.deepEqual(groupFurniture(all.toReversed()).map(({ group }) => group), [...FURNITURE_GROUPS]);
   assert.equal(groupFurniture(all).flatMap(({ entries }) => entries).length, all.length);
-  assert.deepEqual(groupFurniture(searchFurniture(all, "desk")).map(({ group }) => group), ["Work"]);
+  assert.deepEqual(groupFurniture(searchFurniture(all, "desk")).map(({ group }) => group), ["Work", "Lighting"]);
   assert.deepEqual(groupFurniture([]), []);
 });
 

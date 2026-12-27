@@ -36,11 +36,12 @@ const USES: Readonly<Record<FurnitureKind, ItemFinishes>> = {
   bed: { fabric: "linen", wood: "oak" }, nightstand: { wood: "oak" }, wardrobe: { wood: "oak-white" }, "chest-of-drawers": { wood: "oak-white" },
   sofa: { fabric: "linen" }, armchair: { fabric: "linen" }, "coffee-table": { wood: "oak" }, "side-table": { wood: "oak" }, "tv-unit": { wood: "oak-white" },
   bookshelf: { wood: "oak" }, console: { wood: "oak" }, bench: { fabric: "sage", wood: "oak" }, rug: { fabric: "sage" }, "round-rug": { fabric: "linen" },
-  "floor-lamp": {}, plant: {},
+  plant: {},
   "dining-table": { wood: "oak" }, "dining-chair": { fabric: "linen", wood: "oak" }, "bar-stool": { fabric: "clay", wood: "walnut" },
   counter: fitted, "sink-counter": fitted, "hob-counter": fitted, island: fitted, fridge: {}, "wall-cabinet": cupboards, "tall-cabinet": cupboards,
   bathtub: {}, shower: {}, toilet: {}, vanity: { wood: "oak", worktop: "stone" }, "washing-machine": {},
   desk: { wood: "oak-white" }, "office-chair": { fabric: "sage" },
+  "floor-lamp": {}, "table-lamp": {}, "ceiling-light": {}, pendant: {}, "bar-pendants": {}, chandelier: {}, "wall-light": {}, "mirror-light": {},
 };
 
 /** The look of each use a kind has while nothing is chosen. A use that is missing here cannot be chosen. */

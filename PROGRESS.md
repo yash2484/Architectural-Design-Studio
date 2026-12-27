@@ -1,5 +1,21 @@
 # Project progress
 
+## 2026-12-27 — Seven lights as objects
+
+**Built on `t3/seven-lights-as-objects-in-the-catalogue`, local only.** It starts from `238f816` and waits to be merged with the evening light. No independent review yet.
+
+**What is new.** The catalog has a group Lighting with a ceiling light, pendant lamp, bar pendants, chandelier, wall light, mirror light and table lamp, and the floor lamp moved there. Both example homes use them, so Willow has 52 objects and every room of both homes has a light. The [decisions](design/FURNISHED-3D.md#lights-as-objects) say how they behave.
+
+**Checked:** lint, types and 548 unit tests pass, and so do all 16 journeys.
+
+**Weak points:**
+
+- The name of a room partly covers a ceiling light in the middle of that room in the plan.
+- The vanity has no mirror, so a mirror light hangs over a bare wall.
+- A chandelier has 928 triangles, a little over the 900 it was meant to have.
+
+**Not checked:** the speed limits, because another speed measurement ran on the laptop at the time. Also a real phone and other browsers.
+
 ## 2026-12-27 — Daylight in the walk
 
 **Built on `feat/3d-surfaces`, local only,** after Yash had seen the surfaces and asked for daylight next. The independent check still comes once, after the evening mode.

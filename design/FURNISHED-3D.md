@@ -35,6 +35,20 @@ Realistic still images stay in a later phase. The [order of the next features](.
 | Wood | Oak, walnut | Painted white, black |
 | Worktops | Pale stone | Oak, dark stone |
 
+## Lights as objects
+
+Yash approved seven new lights on 2026-12-27. With the floor lamp they are the group Lighting, so the catalog has 41 objects.
+
+| Question | Decision |
+| --- | --- |
+| Heights | A ceiling light fills 2590 to 2700 mm, a chandelier 2120 to 2700, bar pendants 1750 to 2700, a pendant 1600 to 2700, a mirror light 1950 to 2010 and a wall light 1500 to 1720. Lights overlap each other like any furniture |
+| Who can pass | People pass under everything from 1750 mm up. A door is higher than a person, so only ceiling lights and chandeliers are clear of its swing. A pendant hangs lower because it belongs over a table. With nothing below, people walk around it, and no warning appears |
+| Table lamp | It stands on a desk, dining table, coffee table, console, chest of drawers, counter, island or TV unit if its whole foot has room there. The foot is half as wide as the shade. Otherwise it stands on the floor and overlaps what is there. It keeps clear of a television, a sink and a hob. Nightstands and side tables have a lamp already, so a second one overlaps |
+| What lay there | In 3D, a console or a chest of drawers clears its vases and books while a lamp stands on it. The plan symbol only covers them |
+| 3D from above | Lights at the ceiling are hidden, also for clicks, unless they are selected, being placed or in an overlap. In Walk they always show. Wall and mirror lights come and go with their wall |
+| Plan | What hangs is dashed and see-through. A chandelier is caught by the pointer only in its middle, so the table under it can be clicked beside that |
+| First view in Walk | Lights above a head do not count. A walk that starts at a selected light above a head looks up at it |
+
 ## How the walk works in step 6
 
 | Question | Decision |
