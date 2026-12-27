@@ -41,6 +41,7 @@ A larger `min` in the brief replaces the area. The main bedroom is at least as l
 
 - `impossible` needs a proof from the numbers above, and the text states the numbers.
 - `none` only says that the tried arrangements had nothing.
+- `page` asks for further options after the first three. None of them repeats an earlier one, and `none` then means that there are no more.
 - Two options differ in which rooms connect or in where the zones lie. A mirror image is no new option.
 
 ## How open points are read

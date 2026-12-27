@@ -334,7 +334,7 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 
 /* A phone shows the plan or the picture on the whole window, and Properties in a sheet over its lower edge. */
 #sheet{display:none}
-#drawing .label{transform:scale(max(1,min(var(--grow,1),var(--fits,1))))}
+#drawing .label{--size:max(1,min(var(--grow,1),var(--fits,1)));transform:scale(var(--size));opacity:clamp(0,(var(--size)/var(--grow,1) - .8)*1000,1)}
 #drawing .dimensions text{font-size:max(181px,calc(var(--grow,1)*180px))}
 #drawing.far .labels .size{display:none}
 @media(max-width:740px){
@@ -350,10 +350,14 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
   aside>.heading{display:none}
   aside:not(.open)>#selection{padding:0 18px 12px;border:0}
   /* Closed, only the answer to a change stays. */
-  aside:not(.open)>:not(#sheet,#selection),aside:not(.open) #selection>:not(#error,#change,#commit),body:not(.changing) aside:not(.open)>#selection:not(:has(#change:not(:empty))),body:not(.changing) aside:not(.open) #commit{display:none}
+  aside:not(.open)>:not(#sheet,#selection),aside:not(.open) #selection>:not(#answer),body:not(.changing) aside:not(.open)>#selection:not(:has(#change:not(:empty))),body:not(.changing) aside:not(.open) #commit{display:none}
   body.changing aside:not(.open) #commit{margin-top:8px}
 }
 @media(pointer:coarse){
   #fields :is(input,select,button),#element,#commit button,#finishes button{min-height:44px}
   #fields :is(input:not([type=checkbox]),select),#element,#furniture-search{height:44px;font-size:16px}
+}
+/* Where there is little room, the answer to an open change stays in sight below the fields. */
+@media(max-width:740px),(max-height:560px){
+  .changing #answer{position:sticky;z-index:1;bottom:0;margin:0 -18px;padding:8px 18px 12px;background:white;border-top:1px solid var(--line)}
 }

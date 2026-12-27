@@ -62,7 +62,7 @@ let framed:Outline|undefined;
 let unfitted=false;
 let zoom=1,center={x:5600,y:3800},span=13800;
 /** `tap` is the press of a finger that may still become a swipe. */
-let drag:{pointer:number;origin:Point;center:Point;item:Plan['items'][number]|undefined;pan:boolean;moved:boolean;tap?:PointerEvent}|undefined;
+let drag:{pointer:number;origin:Point;center:Point;item:Plan['items'][number]|undefined;pan:boolean;moved:boolean;tap?:PointerEvent;from?:PointerEvent|undefined}|undefined;
 let placing:FurnitureCatalogEntry|undefined;
 /** The words of a deletion that waits for an answer. */
 let removing:Removal|undefined;
@@ -156,7 +156,8 @@ window.addEventListener('beforeunload',e=>{if(doc!==stored)e.preventDefault();})
 function camera(){
   const width=span/zoom,height=width*svg.clientHeight/Math.max(1,svg.clientWidth);
   svg.setAttribute('viewBox',`${center.x-width/2} ${center.y-height/2} ${width} ${height}`);
-  // Names on the plan never get smaller than 11 pixels, and in a small picture the floor areas leave them the room.
+  // Names on the plan grow to 11 pixels where their room has the space, and in a small picture the floor areas leave them that
+  // space. A name that would still be too small to read is not drawn until someone zooms in, see `.label`.
   const grow=Math.max(1,width/Math.max(1,svg.clientWidth)*11/196);
   svg.style.setProperty('--grow',grow.toFixed(2));svg.classList.toggle('far',grow>1.35);
   el('scale').textContent=`${Math.round(zoom*100)}%`;
@@ -205,8 +206,8 @@ function paint(){
   button('apply').textContent=removing?.button??'Apply change';button('cancel').textContent=removing?'Keep it':'Cancel';
   // The heading follows a preview, so that a turned bed does not keep its old size there.
   const heading=element.selectedOptions[0];
-  el('sheet-name').textContent=furniture.open?'Furniture':heading?.value?heading.text:'Properties and areas';
   if(heading?.value&&heading.value===selected){const text=caption(removing?doc.plan:plan,selected);if(heading.text!==text)heading.text=text;}
+  el('sheet-name').textContent=furniture.open?'Furniture':heading?.value?heading.text:'Properties and areas';
   furniture.wait(!!pending);
   const branch=doc.branches[doc.active];
   button('undo').disabled=!!pending||!branch?.cursor;
@@ -860,14 +861,15 @@ svg.onpointerdown=e=>{
     return;
   }
   pinch=undefined;
-  if(holds(e)){press(e);return;}
+  if(holds(e)){press(e);if(drag)drag.from=e;return;}
   e.preventDefault();
   drag={pointer:e.pointerId,origin:world(e),center,item:undefined,pan:true,moved:false,tap:e};svg.setPointerCapture(e.pointerId);
 };
 /** Lets go of a finger. A finger that did not move has tapped. */
 function lifted(e:PointerEvent){
   if(!fingers.delete(e.pointerId))return;
-  if(pinch){if(!fingers.size)pinch=undefined;return;}
+  // One finger alone has no distance to another, so the zoom ends with the first one that leaves.
+  if(pinch){pinch=undefined;return;}
   const tap=drag?.pointer===e.pointerId&&!drag.moved?drag.tap:undefined;
   if(!tap)return;
   drag=undefined;press(tap);
@@ -937,9 +939,11 @@ svg.onpointermove=e=>{
   if(fingers.has(e.pointerId)){
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(pinch){pinched();return;}
+    if(!drag)return;
     // A finger never holds quite still.
-    const from=drag?.tap;
-    if(from&&!drag?.moved&&Math.hypot(e.clientX-from.clientX,e.clientY-from.clientY)<=9)return;
+    const from=drag.moved?undefined:drag.tap??drag.from;
+    if(from&&Math.hypot(e.clientX-from.clientX,e.clientY-from.clientY)<=9)return;
+    drag.from=undefined;
   }
   if(tool==='Wall'&&!drag&&!spacePan){snap(e);return;}
   const activeDrag=drag;
@@ -1053,7 +1057,7 @@ document.addEventListener('keydown',e=>{
     if(drag)cancel();
     else if(placing){cancel();furniture.focusPicked();hint('Placement cancelled. Choose another object, or press Esc to close the panel.');}
     else if(furniture.open&&!pending&&!invalidFurniture&&!el('error').textContent)closeFurniture();
-    else if(model&&!unfinished()&&!el('error').textContent)select('');
+    else if((model||tool==='Select')&&!unfinished()&&!el('error').textContent)select('');
     else cancel();
     return;
   }
@@ -1187,11 +1191,7 @@ const suggest=mountSuggest(el<HTMLDialogElement>('suggest'),({plan})=>{
   const names=doc.branches.map(branch=>branch.name),name=freeName('Suggested home',names);
   if(doc===example)save(begin(name,plan));
   else if(doc.plan.walls.length||doc.plan.items.length)save(fork(doc,name,plan));
-  else{
-    const next=record(doc,{...plan,revision:doc.plan.revision+1});
-    // A name that somebody typed stays.
-    save(/^Blank plan(?: \d+)?$/.test(names[doc.active]??'')?rename(next,name):next);
-  }
+  else save(record(doc,{...plan,revision:doc.plan.revision+1}));
   showPlan();fit();focusDrawing();
   hint('A layout to begin with. Change what you like. The other suggestions are still under New plan.');
 });

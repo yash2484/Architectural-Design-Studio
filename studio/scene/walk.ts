@@ -388,7 +388,7 @@ export class Walk {
       this.#aiming = 0;
       const floor = this.#floor, hover = this.#hover;
       if (!floor || !hover) return;
-      const target = this.#frame ? undefined : this.#target(hover.clientX, hover.clientY), at = target && floor.near(target), room = at && floor.room(at);
+      const target = this.#frame ? undefined : this.#target(hover.clientX, hover.clientY), at = target && floor.route(this.#at, target)?.path.at(-1), room = at && floor.room(at);
       this.#picture.mark(room ? at : undefined);
       this.#app?.aims(room || undefined, hover.clientX, hover.clientY);
     });

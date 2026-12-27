@@ -55,12 +55,12 @@ export function mountSuggest(dialog:HTMLDialogElement,open:(option:Option)=>void
     <h1 id="suggest-title" tabindex="-1"></h1><p class="about"></p>
     <div class="asked"><div class="outline"></div>${QUESTIONS.map(one=>`<div class="question">${one}</div>`).join('')}</div>
     <div class="found"></div><p class="problem" role="alert"></p><p class="busy" role="status"></p>
-    <div class="steps"><button type="button" class="back">Back</button><button type="button" class="more">Other layouts</button><button type="submit" class="primary next">Next</button></div><small class="note">${NOTE}</small></form>`;
+    <div class="steps"><button type="button" class="back">Back</button><button type="button" class="more">More layouts</button><button type="submit" class="primary next">Next</button></div><small class="note">${NOTE}</small></form>`;
   const part=<T extends HTMLElement=HTMLElement>(name:string)=>dialog.querySelector(`.${name}`) as T;
   const form=dialog.querySelector('form') as HTMLFormElement,title=dialog.querySelector('h1') as HTMLElement,questions=[...dialog.querySelectorAll<HTMLElement>('.question')];
   const back=part<HTMLButtonElement>('back'),more=part<HTMLButtonElement>('more'),next=part<HTMLButtonElement>('next');
   const last=STEPS.length-1;
-  let step=0,seed=1,answer:Answer|undefined,asked:Brief|undefined,worker:Worker|undefined;
+  let step=0,page=0,answer:Answer|undefined,asked:Brief|undefined,worker:Worker|undefined,further=true;
   const all=(name:string)=>[...form.querySelectorAll<HTMLInputElement>(`[name="${name}"]`)];
   const chosen=(name:string)=>all(name).filter(one=>one.checked).map(one=>one.value),text=(name:string)=>all(name)[0]?.value??'';
   const wants=():Wants=>({
@@ -84,7 +84,7 @@ export function mountSuggest(dialog:HTMLDialogElement,open:(option:Option)=>void
     dialog.classList.toggle('answered',!!found);
     questions.forEach((one,i)=>{one.hidden=!!found||i!==step;});
     part('asked').hidden=!!found;part('found').hidden=!found;part('problem').textContent='';
-    back.textContent=found?'Change the answers':'Back';back.hidden=!found&&!step;more.hidden=found?.kind!=='options';next.hidden=!!found;
+    back.textContent=found?'Change the answers':'Back';back.hidden=!found&&!step;more.hidden=found?.kind!=='options'||!further;next.hidden=!!found;
     next.textContent=step===last?'Find layouts':'Next';
     if(found)tell(found);
     else{const {title:heading,about}=STEPS[step] as typeof STEPS[number];title.textContent=heading;part('about').textContent=about;part('step').textContent=`Suggest a layout · ${step+1} of ${STEPS.length}`;draw();}
@@ -93,21 +93,33 @@ export function mountSuggest(dialog:HTMLDialogElement,open:(option:Option)=>void
   function tell(found:Answer){
     const box=part('found');box.innerHTML='';part('step').textContent='Suggest a layout';part('about').textContent=asked?told(asked):'';
     if(found.kind==='options'){
-      const {length}=found.options;title.textContent=length===1?'One layout that fits':`${length} layouts that fit`;
-      box.innerHTML=`<ol class="options">${found.options.map(card).join('')}</ol>`;
+      box.innerHTML=`<ol class="options">${found.options.map(card).join('')}</ol>`;count(found.options.length);
     }else if(found.kind==='impossible'){title.textContent='This cannot fit';box.innerHTML=`<p>${escapeText(found.because)}</p>`;}
     else if(found.kind==='none'){
       title.textContent='No layout found';
       box.innerHTML=`<p>None of the ${found.tried.toLocaleString('en')} arrangements that were tried keeps to every rule. There can still be one that the search does not know.</p>${found.easier?`<p>One change does have a layout: <b>${escapeText(found.easier.change)}</b></p><button type="button" class="primary easier">Use this change</button>`:''}`;
     }else{title.textContent='The search cannot use this yet';box.innerHTML=list('problems',found.problems.map(({message})=>message));}
   }
-  function search(brief:Brief){
+  const count=(length:number)=>{title.textContent=length===1?'One layout that fits':`${length} layouts that fit`;};
+  /** Further layouts come below the ones that are there, so that none of them is lost. */
+  function add(found:Answer){
+    if(answer?.kind!=='options')return;
+    if(found.kind!=='options'){further=false;more.hidden=true;part('busy').textContent='The search has no other layouts for these answers. Change an answer to see different ones.';title.focus({preventScroll:true});return;}
+    const {length}=answer.options;answer={...answer,options:[...answer.options,...found.options]};
+    dialog.querySelector('.options')?.insertAdjacentHTML('beforeend',found.options.map((option,i)=>card(option,length+i)).join(''));count(answer.options.length);
+    const first=dialog.querySelector<HTMLElement>(`[data-option="${length}"]`);first?.focus({preventScroll:true});first?.closest('li')?.scrollIntoView({block:'nearest'});
+  }
+  /** Asks for a page of layouts. It counts once it is there, so that a stopped search skips nothing. */
+  function search(brief:Brief,wanted=0){
     stop();asked=brief;part('problem').textContent='';part('busy').textContent='Looking for layouts …';next.disabled=more.disabled=true;
-    const mine=new Worker(new URL('./suggest.worker.ts',import.meta.url),{type:'module'});worker=mine;
-    const failed=()=>{if(worker!==mine)return;stop();part('problem').textContent='The search stopped because of an error. Please try again.';};
+    const broken=()=>{stop();part('problem').textContent='The search stopped because of an error. Please try again.';};
+    let mine:Worker;
+    try{mine=new Worker(new URL('./suggest.worker.ts',import.meta.url),{type:'module'});}catch{broken();return;}
+    worker=mine;
+    const failed=()=>{if(worker===mine)broken();};
     mine.onerror=failed;
-    mine.onmessage=({data}:MessageEvent<Answer>)=>{if(worker!==mine)return;stop();answer=data;try{show();}catch{answer=undefined;show();failed();}};
-    mine.postMessage({brief,seed} satisfies Search);
+    mine.onmessage=({data}:MessageEvent<Answer>)=>{if(worker!==mine)return;stop();page=wanted;if(wanted){add(data);return;}answer=data;further=true;try{show();}catch{answer=undefined;show();broken();}};
+    mine.postMessage({brief,page:wanted} satisfies Search);
   }
   form.onsubmit=e=>{
     e.preventDefault();
@@ -119,11 +131,11 @@ export function mountSuggest(dialog:HTMLDialogElement,open:(option:Option)=>void
       if(at<=step){step=at;show(false);part('problem').textContent=brief.problem;all(brief.field)[0]?.focus();return;}
     }
     if(step<last){step++;show();return;}
-    if(!('problem' in brief)){seed=1;search(brief);}
+    if(!('problem' in brief))search(brief);
   };
   form.oninput=draw;
   back.onclick=()=>{stop();if(answer)answer=undefined;else step--;show();};
-  more.onclick=()=>{if(asked){seed++;search(asked);}};
+  more.onclick=()=>{if(asked)search(asked,page+1);};
   part('close').onclick=()=>dialog.close();
   dialog.addEventListener('close',stop);
   dialog.addEventListener('click',e=>{

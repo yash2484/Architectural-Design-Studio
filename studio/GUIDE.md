@@ -24,7 +24,7 @@ The switch at the top changes between **Plan**, **3D** and **Walk**. All three s
 
 Choose **Suggested layouts** on the first screen, **Suggest layouts for my rooms** under New plan, or **Suggest whole layouts** in a blank plan. Four short questions ask for the outside size, the rooms, the side with the front door and your wishes. North is the top of the plan.
 
-The answer shows up to three furnished plans with their floor areas, what sets each one apart and which wishes it misses. **Open this layout** adds it as a plan of its own, which you can edit like any other. The other suggestions stay under New plan until you close or reload the page. **Other layouts** tries again with the same answers.
+The answer shows up to three furnished plans with their floor areas, what sets each one apart and which wishes it misses. **Open this layout** adds it as a plan of its own, which you can edit like any other. The other suggestions stay under New plan until you close or reload the page. **More layouts** adds further ones for the same answers, until the search has no more.
 
 - **This cannot fit** comes with the numbers that prove it.
 - **No layout found** only says that the arrangements that were tried had nothing. If one change helps, you can take it over.

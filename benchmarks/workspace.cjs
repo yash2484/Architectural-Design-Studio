@@ -276,6 +276,8 @@ async function plans(browser){
   const {context,p,at,names,saved,again}=await visit(browser.newContext);
   try{
     const select=id=>at('element').selectOption(id),shown=()=>p.locator('#plan-menu').evaluate(node=>node.matches(':popover-open')),focus=()=>p.evaluate(()=>document.activeElement.id);
+    // Help says that Escape clears a selection.
+    await select('partition');await at('drawing').focus();await p.keyboard.press('Escape');assert.equal(await at('element').inputValue(),'');
     await select('partition');await at('plan-options').click();assert.ok(await at('remove').isDisabled());assert.ok(await at('only').isVisible());
     await p.keyboard.press('Escape');assert.ok(!await shown());assert.equal(await at('element').inputValue(),'partition','Escape closes only the menu');
     await at('plan-options').focus();await p.keyboard.press('Enter');await p.keyboard.press('Tab');assert.equal(await focus(),'rename');await p.keyboard.press('Enter');
@@ -336,6 +338,8 @@ async function begin(browser){
       assert.equal(await count(),2);const before=await p.locator('#guide *').count();assert.equal(before,0,'nothing is left to continue');
       await at('apply')[press]();await saved();assert.match(await hint(),/^Kept: 3 new walls/);assert.equal(await at('Wall').getAttribute('aria-pressed'),'true','and more walls can follow');
       await at('undo')[press]();await saved();assert.equal(await count(),1,'one step takes all of them back');
+      // A row that comes back to its own beginning is closed, and the next click begins another one.
+      await at('Wall')[press]();for(const [x,y] of [[-100,3300],[-100,5300],[2500,5300],[2500,4000],[1000,4000],[1000,5300]])await corner(x,y);assert.match(await at('change').textContent(),/^5 new walls/);assert.equal(await p.locator('#guide *').count(),0,'closed');await at('cancel')[press]();
       // Escape drops a row that is still open. A wall that does not work leaves the ones before it.
       await at('Wall')[press]();await corner(4600,1000);await corner(6000,1000);await corner(6000,1000);assert.match(await at('error').textContent(),/needs a length/);assert.match(await at('change').textContent(),/^New wall/);
       await at('drawing').focus();await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());assert.equal(await count(),1);

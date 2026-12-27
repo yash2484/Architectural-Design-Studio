@@ -41,6 +41,7 @@ function enter() {
     down: (code: string) => send(win, "keydown", { code }), up: (code: string) => send(win, "keyup", { code }), blur: () => send(win, "blur", {}),
     /** The first finger on the screen is the primary one. One that comes while another is down is not. */
     finger: (type: "down" | "move" | "up", pointerId: number, clientX: number, isPrimary = true) => send(canvas, `pointer${type}`, { pointerId, isPrimary, clientX, clientY: 500, button: 0, pointerType: "touch" }),
+    click: (clientX: number, clientY: number) => { for (const type of ["down", "up"]) send(canvas, `pointer${type}`, { pointerId: 9, isPrimary: true, clientX, clientY, button: 0, pointerType: "mouse" }); },
     /** Where someone stands, in millimetres from the start. */
     get from() { return { x: camera.position.x * 1000 - at.x, y: camera.position.z * 1000 - at.y }; },
     /** The way of the view on the plan, where east is x and south is y. */
@@ -238,4 +239,21 @@ test("the mouse marks the free spot under it and names its room, and nothing is 
   walk.mouse(450, 510);
   walk.pass(0.1, 1 / 60);
   assert.equal(walk.marks.at(-1), undefined);
+});
+
+test("a click leads to the marked spot, also where furniture is in the way", () => {
+  let marked = 0;
+  for (let x = 30; x < 900; x += 60) for (const y of [320, 360, 420, 524, 548, 566]) {
+    const walk = enter();
+    walk.mouse(x, y);
+    walk.pass(0.02, 1 / 60);
+    const mark = walk.marks.at(-1);
+    if (!mark) continue;
+    walk.click(x, y);
+    walk.pass(30, 1 / 20);
+    const { at } = walk.told;
+    assert.ok(Math.hypot(at.x - mark.x, at.y - mark.y) < 1, `${x}, ${y}: marked ${mark.x}, ${mark.y} and went to ${at.x}, ${at.y}`);
+    marked++;
+  }
+  assert.ok(marked > 20, String(marked));
 });

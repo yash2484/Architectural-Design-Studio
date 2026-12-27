@@ -8,7 +8,7 @@
 
 **A blank plan** offers a first room by its size. Walls go on from corner to corner and are kept in one step.
 
-**Phones and tablets.** A swipe moves the plan, two fingers zoom, and only what a tap has selected can be dragged. Names keep a readable size. On a phone the properties are in a sheet at the bottom, and the page no longer scrolls. The journeys that scrolled the page or used the properties on a phone now open the sheet first.
+**Phones and tablets.** A swipe moves the plan, two fingers zoom, and only what a tap has selected can be dragged. A name that would be too small to read waits until someone zooms in. On a phone the properties are in a sheet at the bottom, and the page no longer scrolls. The journeys that scrolled the page or used the properties on a phone now open the sheet first.
 
 **The walk.** Visitors go around corners instead of stopping at them. A ring marks the floor under the mouse with the name of the next room, and touch screens have a stick. **Help** has the basics and the keys.
 
@@ -17,6 +17,14 @@
 **The first run of that test missed two marks,** with 38 and 22. All 89 refused layouts broke one rule, "nobody gets to the washbasin". The checker had the front of the washbasin on the wrong side, against the drawings that existed before. Its own examples had the same mistake. The author of the test set confirmed and corrected it. No brief, pass mark or tolerance changed. The numbers of the first run cannot be compared with the later ones.
 
 **Checked on the combined code.** Lint and types are clean, 487 unit tests and 6 speed tests pass, and all 16 browser journeys pass, three of them new. In Banyan, a wall drag took 31 to 32 ms at the 95th percentile (25 to 30 ms on `main`), a sofa drag 22 to 24 ms (22 ms) and the walk 17 ms per frame. Measured in visible Chromium at 1440 × 900 on Yash's laptop on battery, 90 moves twice each.
+
+**Independent review of `a86ef83`: FAIL.** Three faults blocked it, and all of them are fixed with a check each.
+
+- After a pinch, the zoom jumped to 25 % when one finger left before the other. The zoom now ends with the first finger that leaves.
+- "Other layouts" nearly always showed the same ones again. "More layouts" now adds further ones below, never the same one twice, and says when there are no more.
+- On a phone, "Apply change" lay below the edge of the open sheet. The answer to a change now stays in sight there and in low windows.
+
+The smaller findings are fixed too. The ring marks where a click really leads. Escape clears a selection in Plan, as Help says. A second tap that shakes a little moves nothing. A browser that starts no worker gets a message. A blank plan keeps its name when a layout fills it. The reviewer planted 16 faults, and tests now cover the four that nothing had noticed. The reviewer's own checker found all of 507 further layouts valid, none of 420 tight requests was wrongly called impossible, and no saved work was lost.
 
 **Known limits.** Large homes look sparse. Kitchens and bathrooms can have no window, and the layout says so. The table is drawn with six places and gets four chairs on small plots. The briefs were made up by an agent and are no sample of real households.
 

@@ -26,17 +26,25 @@ module.exports=async(browser,url)=>{
       const before=await view(),wall=await point(3850,1800);await swipe(wall,40,60);assert.notEqual(await view(),before);assert.ok(await at('apply').isDisabled());assert.equal(await chosen(),'','a swipe selects nothing');
       const [x,y]=await point(3850,1800);assert.ok(Math.abs(x-wall[0]-40)<3&&Math.abs(y-wall[1]-60)<3,'the plan follows the finger');
       // Two fingers zoom around the spot between them, also when the second one comes later.
-      const mid=[box.x+box.width/2,box.y+box.height/2],under=await p.evaluate(([x,y])=>{const q=new DOMPoint(x,y).matrixTransform(document.getElementById('drawing').getScreenCTM().inverse());return [q.x,q.y];},mid);
+      const mid=[box.x+box.width*.4,box.y+box.height*.6],under=await p.evaluate(([x,y])=>{const q=new DOMPoint(x,y).matrixTransform(document.getElementById('drawing').getScreenCTM().inverse());return [q.x,q.y];},mid);
       await finger('touchStart',[mid[0]-40,mid[1]]);await finger('touchStart',[mid[0]-40,mid[1]],[mid[0]+40,mid[1]]);for(const by of [60,80])await finger('touchMove',[mid[0]-by,mid[1]],[mid[0]+by,mid[1]]);
       await drawn();assert.equal(await at('scale').textContent(),'200%');const now=await point(...under);assert.ok(Math.hypot(now[0]-mid[0],now[1]-mid[1])<2,'the same spot stays between the fingers');
-      await finger('touchEnd');assert.equal(await chosen(),'','a pinch selects nothing');await at('fit').tap();assert.equal(await at('scale').textContent(),'100%');
+      // One finger leaves first, and the other one moves a little before it follows. The view stays as it is.
+      const pinched=await view();await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{x:mid[0]+80,y:mid[1],id:1}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:mid[0]+84,y:mid[1]+3,id:1}]});await drawn();assert.equal(await view(),pinched,'one finger does not zoom');
+      await finger('touchEnd');await drawn();assert.equal(await view(),pinched);assert.equal(await chosen(),'','a pinch selects nothing');await at('fit').tap();assert.equal(await at('scale').textContent(),'100%');
 
       // A tap selects. Then a drag moves it, as a change that can be dropped or kept.
       await tap(3850,1800);assert.equal(await chosen(),'partition');if(phone){assert.match(await at('sheet-name').textContent(),/^Inner wall/);assert.ok(await at('commit').isHidden());}
+      // A second tap that shakes a little moves nothing.
+      const [sx,sy]=await point(3850,1800);await finger('touchStart',[sx,sy]);await finger('touchMove',[sx+5,sy+4]);await finger('touchEnd');await p.waitForTimeout(300);assert.ok(await at('apply').isDisabled(),'a shaky tap is a tap');
       await swipe(await point(3850,1800),30,0);assert.ok(await at('apply').isEnabled());assert.ok(await at('apply').isVisible(),'the answer is in sight');
       const answer=await at('apply').boundingBox();assert.ok(answer.y+answer.height<=viewport.height&&answer.height>=44,JSON.stringify(answer));
       await at('cancel').tap();assert.ok(await at('apply').isDisabled());
-      await open(true);await at('delta').fill('100');await open(false);if(phone)assert.match(await at('change').innerText(),/m²/);await at('apply').tap();await saved();if(phone){const kept=at('change');assert.ok(await kept.isVisible());assert.match(await kept.innerText(),/^Kept: .*Undo takes it back$/);assert.ok(await at('commit').isHidden());}await at('undo').tap();await saved();
+      await open(true);await at('delta').fill('100');
+      // The answer is in sight below the fields too, whatever is chosen and however low the window is.
+      const inSight=async what=>{const size=p.viewportSize();for(const id of phone?['change','apply','cancel']:['apply','cancel']){const {y,height}=await at(id).boundingBox();assert.ok(y>=0&&y+height<=size.height,`${id} of ${what} ends at ${y+height} of ${size.height}`);}};
+      await inSight('a wall');if(phone)for(const size of [{width:360,height:740},{width:844,height:390},viewport]){await p.setViewportSize(size);await open(true);await at('delta').fill('120');await at('answer').scrollIntoViewIfNeeded();await p.locator('aside').evaluate(node=>node.scrollTo(0,0));if(size.width<740)await inSight(`a wall at ${size.width}`);else{const {y,height}=await at('apply').boundingBox();assert.ok(y+height<=size.height,`${y+height} of ${size.height}`);}}
+      await open(false);if(phone)assert.match(await at('change').innerText(),/m²/);await at('apply').tap();await saved();if(phone){const kept=at('change');assert.ok(await kept.isVisible());assert.match(await kept.innerText(),/^Kept: .*Undo takes it back$/);assert.ok(await at('commit').isHidden());}await at('undo').tap();await saved();
       // What the fields need is large enough for a finger.
       await tap(3850,1800);await open(true);
       for(const control of await p.locator('#fields :is(input:not([type=checkbox]),select,button)').all()){const size=await control.boundingBox();if(size)assert.ok(size.height>=43.5,`${await control.getAttribute('id')} is ${size.height} px high`);}
@@ -50,6 +58,10 @@ module.exports=async(browser,url)=>{
       // 3D and back, with the sheet closed over the picture.
       await at('model').tap();await p.locator('#scene canvas').waitFor();const scene=await p.locator('#scene canvas').boundingBox();assert.ok(scene.height>viewport.height*.6);await at('plan').tap();
       await planMenu(p,'menu-help');assert.ok(await at('guide-help').isVisible());await p.locator('#guide-help .close').tap();
+      // Banyan has rooms that are too small for a readable name. Such a name waits until someone zooms in.
+      await at('new').tap();await p.getByRole('radio',{name:/Banyan/}).check();await at('confirm').tap();await saved();
+      const shown=()=>p.locator('#drawing .label').evaluateAll(all=>all.filter(one=>Number(getComputedStyle(one).opacity)>.5).map(one=>one.querySelector('text').getBoundingClientRect().height)),few=await shown();
+      assert.ok(few.length>=3&&few.every(height=>height>=8.5),few.join());for(let i=0;i<8;i++)await at('in').tap();await drawn();assert.ok((await shown()).length===await p.locator('#drawing .label').count(),'zoomed in, every name is there');
       assert.deepEqual(errors,[]);console.log(name,'passed',browser.version());
     }catch(error){console.error(name,await at('hint').textContent().catch(()=>''),await at('error').textContent().catch(()=>''));await p.screenshot({path:`${require('node:os').tmpdir()}/ads-ux/fail-${name}.png`}).catch(()=>{});throw error;}finally{await context.close();}
   }

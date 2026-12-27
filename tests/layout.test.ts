@@ -42,6 +42,8 @@ test("impossible states the numbers that prove it", () => {
   // 28 + 4.5 + 3 × 10 = 62.5 m² of rooms, and 6.6 × 6.6 m = 43.56 m² of floor.
   const floor = because(home(7000, 7000, 3, "open", "north"));
   for (const part of ["62.5 m²", "43.6 m²", "18.9 m²", "6,600 mm × 6,600 mm"]) assert.ok(floor.includes(part), floor);
+  // 52.5 m² of rooms and 4.75 × 11.05 m = 52.49 m² of floor.
+  assert.match(because(home(5150, 11450, 2, "separate", "north")), /That is less than 0\.1 m² too little\.$/);
   // 52.5 m² of rooms fit into 7.25 × 7.25 m = 52.56 m² only without any wall between them.
   assert.match(because(home(7650, 7650, 2, "separate", "north")), /52\.5 m².*walls between them/);
   // Four rooms with 1,200 + 200 mm for a window, three walls of 100 mm and a front door of 900 mm take 6,800 mm.
@@ -116,6 +118,39 @@ test("wishes are met where that is possible, and otherwise named", () => {
   // Bedrooms and the bathroom only open from the hall or the living room.
   for (const { missed } of optionsOf({ ...BASE, near: [{ rooms: ["bedroom-1", "bath"], how: "door" }] })) assert.match(missed.join(" "), /main bedroom and the bathroom have no door between them/);
   for (const { missed, areas } of optionsOf({ ...BASE, areas: { living: { want: 60e6 } } })) assert.ok(missed.some(text => text.includes("60 m²") && text.includes(`${Math.round((areas.living ?? 0) / 1e5) / 10} m²`)), missed.join());
+});
+
+/** Up to three options of every page, until there are no more. */
+const pagesOf = (brief: Brief, most: number) => Array.from({ length: most }, (_, page) => suggest(brief, { page })).flatMap(answer => answer.kind === "options" ? [answer.options] : []);
+
+test("every further page brings other options that keep the rules, until there are none", () => {
+  for (const brief of [BASE, home(8000, 8000, 2, "open", "south")]) {
+    const pages = pagesOf(brief, 4), all = pages.flat();
+    assert.ok(pages.length > 1 && all.length > 3);
+    assert.equal(new Set(all.map(({ plan }) => JSON.stringify(plan))).size, all.length, "nothing comes twice");
+    for (const { plan } of all) assert.deepEqual(check(brief, plan), []);
+  }
+  assert.equal(suggest(home(8000, 8000, 2, "open", "south"), { page: 3 }).kind, "none", "a small home runs out");
+});
+
+test("a missed outlook or common wall is told exactly when the plan does not have it", () => {
+  const brief = home(10000, 7500, 2, "separate", "east", { outlook: "west", near: [{ rooms: ["bedroom-1", "bath"], how: "wall" }] }), seen = { outlook: new Set<boolean>(), wall: new Set<boolean>() };
+  for (const { plan, missed } of pagesOf(brief, 3).flat()) {
+    const faces = new Map(analyze(plan).faces.map(face => [face.room?.id, face.outline])), living = faces.get("living") ?? [], edges = (points: readonly Point[]) => points.map((a, i) => [a, points[(i + 1) % points.length] as Point] as const);
+    const cuts = analyze(plan).cuts, outlook = plan.openings.some(({ id, kind }) => {
+      const cut = cuts.get(id);
+      return kind === "window" && !!cut && cut[0] === 0 && cut[2] === 200 && contains(living, { x: 260, y: cut[1] + cut[3] / 2 });
+    });
+    // Two rooms share a wall where their edges run beside each other, one inner wall apart.
+    const wall = edges(faces.get("bedroom-1") ?? []).some(([a, b]) => edges(faces.get("bath") ?? []).some(([c, d]) => (["x", "y"] as const).some(at => {
+      const along = at === "x" ? "y" : "x";
+      return a[at] === b[at] && c[at] === d[at] && Math.abs(a[at] - c[at]) === 100 && Math.min(Math.max(a[along], b[along]), Math.max(c[along], d[along])) - Math.max(Math.min(a[along], b[along]), Math.min(c[along], d[along])) > 100;
+    })));
+    assert.equal(missed.some(text => text.includes("no window to the west")), !outlook, missed.join());
+    assert.equal(missed.some(text => text.includes("no common wall")), !wall, missed.join());
+    seen.outlook.add(outlook); seen.wall.add(wall);
+  }
+  assert.deepEqual([seen.outlook.size, seen.wall.size], [2, 2], "both cases came up");
 });
 
 test("without a layout, the answer names one change that does bring one", () => {

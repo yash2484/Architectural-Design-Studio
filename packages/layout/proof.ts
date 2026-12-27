@@ -10,7 +10,7 @@ export function proveImpossible(brief: Brief): string | undefined {
   const areas = rooms.map(room => leastArea(brief, room)), needed = areas.reduce((sum, area) => sum + area, 0);
   const has = `inside the outside walls there are ${inMm(wide)} × ${inMm(deep)}, which is ${inM2(floor)}`;
   const list = rooms.map((room, i) => `${inM2(areas[i] as number)} for ${room === "living" ? "the living room" : room === "bath" ? "the bathroom" : room === "kitchen" ? "the kitchen" : room === "bedroom-1" ? "the main bedroom" : room.replace("-", " ")}`).join(", ");
-  if (needed > floor) return `The rooms need at least ${inM2(needed)} (${list}), but ${has}. That is ${inM2(needed - floor)} too little.`;
+  if (needed > floor) return `The rooms need at least ${inM2(needed)} (${list}), but ${has}. That is ${needed - floor < 1e5 ? "less than 0.1 m²" : inM2(needed - floor)} too little.`;
 
   // Give every room half of the thickness of the walls around it. These larger rooms still do not overlap, and they stay
   // within half an inner wall around the floor. A room of area A grows at least as much as a square of the same area.

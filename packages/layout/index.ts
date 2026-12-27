@@ -15,9 +15,11 @@ export interface Settings {
   readonly seed?: number;
   /** How many arrangements to try at most. It counts arrangements and not time, so that answers stay the same on any computer. */
   readonly budget?: number;
+  /** 0 for the best options, 1 for up to three further ones, and so on. No page repeats an option of an earlier one, and `none` means that there are no more. */
+  readonly page?: number;
 }
 const BUDGET = 24_000;
-/** How many arrangements get walls and furniture: at most, and how many that work are enough to choose from. */
+/** How many arrangements get walls and furniture for each page: at most, and how many that work are enough to choose from. */
 const BUILT = { most: 70, enough: 18 } as const;
 
 /** The best arrangements first, but not ten of the same kind in a row. */
@@ -46,17 +48,27 @@ const ZONED = 0.18;
 /** Two homes where only the bedrooms trade places do connect the rooms in another way, but few people would call that an idea of its own. */
 const differ = (a: Home, b: Home, clearly: boolean) => access(a, clearly) !== access(b, clearly) || zoning(a, b) > ZONED;
 
-function search(brief: Brief, seed: number, budget: number, quick: boolean): { readonly options: readonly Option[]; readonly tried: number } {
-  const { found, tried } = sketches(brief, seed, budget), homes: Home[] = [], known: Known = new Map();
-  let built = 0;
-  for (const sketch of mixed(found)) {
-    if (++built > BUILT.most || homes.length >= (quick ? 1 : BUILT.enough)) break;
-    const home = buildHome(brief, sketch, known);
-    if (home) homes.push(home);
+function search(brief: Brief, seed: number, budget: number, quick: boolean, page = 0): { readonly options: readonly Option[]; readonly tried: number } {
+  const { found, tried } = sketches(brief, seed, budget), known: Known = new Map();
+  const queue = mixed(found), chosen: Home[] = [], left = new Set<Home>();
+  let built = 0, works = 0, start = 0;
+  // Every page chooses again as the pages before it did, and goes on from there.
+  for (let turn = 0; turn <= page; turn++) {
+    start = chosen.length;
+    for (; built < BUILT.most * (turn + 1) && works < (quick ? 1 : BUILT.enough * (turn + 1)) && built < queue.length; built++) {
+      const home = buildHome(brief, queue[built] as Sketch, known);
+      if (home) { left.add(home); works++; }
+    }
+    choose(brief, chosen, left, start + (quick ? 1 : 3));
   }
-  const chosen: Home[] = [], left = new Set(homes);
+  const options = chosen.map(home => describe(brief, home)), names = namesOf(chosen, options.map(({ areas }) => areas.living));
+  return { options: options.map((option, i) => ({ ...option, family: names[i] as string })).slice(start), tried };
+}
+
+/** Takes the best homes that differ from the chosen ones, until there are `enough`. */
+function choose(brief: Brief, chosen: Home[], left: Set<Home>, enough: number) {
   let clearly = true;
-  while (chosen.length < (quick ? 1 : 3)) {
+  while (chosen.length < enough) {
     // A second option is worth more when it is another idea, and not the first one with one door moved.
     let best: Home | undefined, least = Infinity;
     for (const home of left) {
@@ -70,8 +82,6 @@ function search(brief: Brief, seed: number, budget: number, quick: boolean): { r
     // The search keeps to the rules, and the check of the whole plan has the last word.
     if (!check(brief, best.plan).length) chosen.push(best);
   }
-  const options = chosen.map(home => describe(brief, home)), names = namesOf(chosen, options.map(({ areas }) => areas.living));
-  return { options: options.map((option, i) => ({ ...option, family: names[i] as string })), tried };
 }
 
 /** How much larger a home may get before it is another home, and how closely the smallest such change is looked for. */
@@ -105,13 +115,14 @@ function easierThan(brief: Brief, works: (brief: Brief) => boolean): { readonly 
 }
 
 /** Furnished homes for a household's request, or why there are none. The rules are in README.md. */
-export function suggest(request: unknown, { seed = 1, budget = BUDGET }: Settings = {}): Answer {
+export function suggest(request: unknown, { seed = 1, budget = BUDGET, page = 0 }: Settings = {}): Answer {
   const read = readRequest(request);
   if ("problems" in read) return { kind: "unsupported", problems: read.problems };
   const { brief } = read, because = proveImpossible(brief);
   if (because) return { kind: "impossible", because };
-  const { options, tried } = search(brief, seed, budget, false);
+  const { options, tried } = search(brief, seed, budget, false, page);
   if (options.length) return { kind: "options", options, tried };
+  if (page) return { kind: "none", tried };
   const easier = easierThan(brief, other => !proveImpossible(other) && search(other, seed, budget, true).options.length > 0);
   return { kind: "none", tried, ...(easier ? { easier } : {}) };
 }
