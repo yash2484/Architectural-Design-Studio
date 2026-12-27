@@ -400,6 +400,9 @@ export function washingMachine(w: number, h: number): string {
     part(path(d`M${w * 0.24} ${h - 44}Q${w / 2} ${h - 2} ${w * 0.76} ${h - 44}Z`), C.metal, 12);
 }
 
+/** A frame at the wall with its glass in front. */
+export const mirror = (w: number, h: number) => part(rect(3, 3, w - 6, h - 6, 3), GRAIN, 7) + finish(rect(w * 0.03, h * 0.58, w * 0.94, h * 0.28, 0, { fill: C.water })) + fine(path(d`M${w * 0.03} ${h * 0.56}H${w * 0.97}`), 5);
+
 export function tallCabinet(w: number, h: number): string {
   const n = Math.max(1, Math.round(w / 480));
   return part(rect(0, 0, w, h, 8), C.sage, 15) + fine(path(d`M0 0L${w} ${h}M${w} 0L0 ${h}M0 ${h - 36}H${w}`), 9) +

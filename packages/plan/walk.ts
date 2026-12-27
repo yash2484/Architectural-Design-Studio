@@ -1,6 +1,6 @@
 import { doorGeometry } from "./door.ts";
 import type { analyze } from "./engine.ts";
-import { DOOR_HEAD_MM, furnitureBounds, furnitureHeights, liesFlat, overlap } from "./furniture.ts";
+import { DOOR_HEAD_MM, furnitureBounds, furnitureHeights, hangs, hangsFromCeiling, liesFlat, overlap } from "./furniture.ts";
 import { axis, contains } from "./geometry.ts";
 import type { Box, Plan, Point } from "./model.ts";
 
@@ -94,6 +94,8 @@ const grown = ([x, y, w, h]: Box, by: number): Bounds => [x - by, y - by, x + w 
 const middle = ([x, y, w, h]: Box): Point => ({ x: x + w / 2, y: y + h / 2 });
 /** The points just beside the four sides of a box. For an opening, two of them lie in its wall. */
 const sidesOf = ([x, y, w, h]: Box): Point[] => [{ x: x + w / 2, y: y - 10 }, { x: x + w / 2, y: y + h + 10 }, { x: x - 10, y: y + h / 2 }, { x: x + w + 10, y: y + h / 2 }];
+/** Where the front of something on a wall faces, by its turn. */
+const FRONT: Readonly<Record<number, Point>> = { 0: { x: 0, y: 1 }, 90: { x: -1, y: 0 }, 180: { x: 0, y: -1 }, 270: { x: 1, y: 0 } };
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** The point a part of the way from `a` to `b`. */
 const mix = (a: Point, b: Point, part: number): Point => ({ x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part });
@@ -466,7 +468,7 @@ export function walkable(plan: Plan, view: View): Walkable {
   };
 
   /** A place in a room from where something can be seen well: a step away from it if possible, else as near as one can get. */
-  const facing = (box: Box, height: number | undefined): Stand | undefined => {
+  const facing = (box: Box, height: number | undefined, front?: Point): Stand | undefined => {
     const centre = middle(box), face = faceAt(centre), area = face < 0 ? 0 : place(face)?.area ?? 0, [x, y, w, h] = box;
     // An opening lies in a wall and belongs to the rooms on both sides of it, not to one beyond the end of that wall.
     const sides = sidesOf(box).map(faceAt).filter(i => i >= 0);
@@ -475,6 +477,11 @@ export function walkable(plan: Plan, view: View): Walkable {
     const stand = (at: Point): Stand => apart(at, centre) < REACH ? { at, towards: ahead(at) } : { at, towards: centre, ...(height === undefined ? {} : { height }) };
     // Something tall beside it can hide it, such as a fridge from its side.
     const others = tall.filter(other => !overlap(other, box)).map(other => grown(other, 0)), clear = (p: Point) => !others.some(other => (crossing(p, { x: centre.x - p.x, y: centre.y - p.y }, other)?.enter ?? 1) < 1);
+    if (front) {
+      // What hangs on a wall is seen from the front. A console below a mirror may take the best place, but not one beside that.
+      const best = { x: centre.x + front.x * (w / 2 + 1100), y: centre.y + front.y * (h / 2 + 1100) }, before = nearest(best, area, good);
+      if (before && apart(before, best) < 500 && clear(before)) return stand(before);
+    }
     const around = [1100, 700].map(off => [{ x: centre.x, y: y - off }, { x: centre.x, y: y + h + off }, { x: x - off, y: centre.y }, { x: x + w + off, y: centre.y }].filter(good));
     const found = around.flat().find(clear) ?? around.flat()[0];
     if (found) return stand(found);
@@ -487,7 +494,7 @@ export function walkable(plan: Plan, view: View): Walkable {
     const item = plan.items.find(({ id }) => id === selected), box = item ? furnitureBounds(item) : view.cuts.get(selected);
     // Nobody looks up at a tall cabinet, but a light above their head would be out of sight.
     const [low, high] = item ? furnitureHeights(item) : [0, 0], half = (low + high) / 2;
-    const own = rooms.has(selected) ? spot(selected) : box && facing(box, item && (low < BODY_MM.head ? Math.min(BODY_MM.eye, half) : half));
+    const own = rooms.has(selected) ? spot(selected) : box && facing(box, item && (low < BODY_MM.head ? Math.min(BODY_MM.eye, half) : half), item && FRONT[hangs(item) && !hangsFromCeiling(item) ? item.rotation ?? 0 : -1]);
     if (own) return own;
     const instead = rooms.has(selected) || box ? { instead: true } as const : {};
     for (const kind of ["door", "passage"]) for (const opening of plan.openings) {

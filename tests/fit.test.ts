@@ -39,7 +39,7 @@ describe("fit rules", () => {
   test("a chair still warns against walls, other chairs and everything without room under it", () => {
     for (const kind of FURNITURE_KINDS) {
       const { flagged } = judge({ ...empty, items: [item("a", kind, [0, 0, 1400, 800]), item("seat", "dining-chair", [300, 500, 450, 500])] });
-      const free = ["dining-table", "desk", "island", "rug", "round-rug", "wall-cabinet", "ceiling-light", "pendant", "bar-pendants", "chandelier", "wall-light", "mirror-light"].includes(kind);
+      const free = ["dining-table", "desk", "island", "rug", "round-rug", "wall-cabinet", "ceiling-light", "pendant", "bar-pendants", "chandelier", "wall-light", "mirror-light", "mirror"].includes(kind);
       assert.deepEqual(flagged, free ? [] : ["a", "seat"], kind);
     }
     const inWall = judge({ ...empty, walls: [wall], items: [item("table", "dining-table", [100, 0, 1400, 800]), item("seat", "dining-chair", [-200, 100, 450, 500])] });
@@ -69,7 +69,7 @@ describe("fit rules", () => {
   });
 
   test("a wall cabinet hangs over low furniture and warns against tall furniture, walls and windows", () => {
-    const tall = ["wardrobe", "bookshelf", "floor-lamp", "fridge", "wall-cabinet", "tall-cabinet", "shower", "pendant", "bar-pendants", "wall-light", "mirror-light"];
+    const tall = ["wardrobe", "bookshelf", "floor-lamp", "mirror", "fridge", "wall-cabinet", "tall-cabinet", "shower", "pendant", "bar-pendants", "wall-light", "mirror-light"];
     for (const kind of FURNITURE_KINDS) {
       const { flagged } = judge({ ...empty, items: [item("a", kind, [0, 0, 1400, 800]), item("cabinet", "wall-cabinet", [100, 0, 800, 350])] });
       assert.deepEqual(flagged, tall.includes(kind) ? ["a", "cabinet"] : [], kind);

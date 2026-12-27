@@ -322,5 +322,6 @@ test("the example homes have a light in every bathroom, over each island and din
   // What was there before the lights kept its ID.
   assert.equal(willowPlan.items.find(({ id }) => id === "item-44")?.kind, "plant");
   assert.ok(willowPlan.items.slice(0, 45).every(({ kind }) => !NEW.includes(kind as FurnitureKind)));
-  assert.equal(banyanPlan.items.findIndex(({ kind }) => NEW.includes(kind as FurnitureKind)), banyanPlan.items.findLastIndex(({ kind }) => !NEW.includes(kind as FurnitureKind)) + 1);
+  assert.equal(banyanPlan.items.findIndex(({ kind }) => NEW.includes(kind as FurnitureKind)), banyanPlan.items.findLastIndex(({ kind }) => !NEW.includes(kind as FurnitureKind) && kind !== "mirror") + 1);
+  for (const { items } of [willowPlan, banyanPlan]) assert.ok(items.findIndex(({ kind }) => kind === "mirror") > items.findLastIndex(({ kind }) => kind !== "mirror"));
 });

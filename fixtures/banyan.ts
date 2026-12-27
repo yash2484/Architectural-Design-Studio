@@ -239,6 +239,13 @@ const items: readonly Placed[] = [
   piece("table-lamp", around(23220, 3210, 260)),
   piece("table-lamp", around(23210, 11470, 260)),
   piece("wall-light", [20150, 9200, 160, 140]),
+  // A mirror over each washbasin, and one in the foyer
+  piece("mirror", [6150, 1125, 40, 700], 270),
+  ...styled(walnut, piece("mirror", [16050, 8010, 1000, 40], 180)),
+  ...styled(black, piece("mirror", [23360, 3725, 40, 700], 90)),
+  ...styled(walnut, piece("mirror", [21010, 4675, 40, 700], 90)),
+  ...styled(walnut, piece("mirror", [14850, 14200, 1200, 40])),
+  ...styled(walnut, piece("mirror", [11850, 2285, 800, 40], 180)),
 ];
 
 /** A furnished apartment on one level of a building: five bedrooms, a foyer, living and dining rooms and a kitchen. */

@@ -1,6 +1,6 @@
 import {
   type BufferGeometry, ClampToEdgeWrapping, Color, Data3DTexture, DataTexture, DepthTexture, DoubleSide, FloatType, Group, HalfFloatType, LessEqualCompare,
-  LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial, type MeshStandardMaterial, NearestFilter, OrthographicCamera, Matrix4,
+  LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial, type MeshStandardMaterial, NearestFilter, OrthographicCamera, Matrix4, type PerspectiveCamera,
   RedFormat, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, type Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from "three";
 import { BEAMS, type Beam, beamsOf, nearest } from "./beams.ts";
@@ -10,6 +10,7 @@ import { feelUniform, GRAIN, NAMES } from "./furnishings.ts";
 import { leafColours } from "./leaves.ts";
 import { feelUniforms } from "./relief.ts";
 import { glowing, GLOWS, LAMP_ROW, LAMPS_AT, lampsSeen, lightsOf, writeLamps } from "./glow.ts";
+import { Mirrors } from "./mirrors.ts";
 import { type Enclosure, type Gap, type Lit, type RoomLight, RoomLights, LEVELS, PANES } from "./roomlight.ts";
 import { ceilings, enclosures, type RoomMap, roomMap } from "./roommap.ts";
 import { backdropShader, glassShader, leafShader, surfaceShader } from "./inside-shaders.ts";
@@ -131,6 +132,7 @@ export class Inside {
   readonly #looks = new Map<string, Material>();
   /** Whether it is evening from the next `show` on. */
   evening = false;
+  readonly #mirrors = new Mirrors(this.group);
   readonly #ceiling: Mesh;
   readonly #backdrop: Mesh;
   /** Each time of day keeps its light, so that it is there at once when it comes back. */
@@ -217,6 +219,8 @@ export class Inside {
     if (name === "contact") {
       look = source.clone();
       look.opacity = 0.7;
+      // In a mirror it is seen the other way round.
+      look.side = DoubleSide;
     } else if (name === "leaves") {
       look = this.#shader(name, leafShader, { ...leafColours(), uLeaves: { value: map } });
       look.side = DoubleSide;
@@ -228,7 +232,7 @@ export class Inside {
     }
     else if (name === "furniture") look = this.#surface(name, { FURNITURE: "", POLISHED: "", KINDS: String(NAMES.length) }, {
       uGrain: { value: grain }, uGrainSize: { value: grain.repeat }, uTints: { value: NAMES.map(kind => new Color(PALETTE[kind].color)) },
-      uLooks: { value: NAMES.map(kind => { const { roughness, emissiveIntensity = 0 } = PALETTE[kind] as { roughness: number; emissiveIntensity?: number }; return new Vector4(roughness, kind === "steel" ? 1 : 0, GRAIN[kind] ?? 0, emissiveIntensity); }) },
+      uLooks: { value: NAMES.map(kind => { const { roughness, emissiveIntensity = 0 } = PALETTE[kind] as { roughness: number; emissiveIntensity?: number }; return new Vector4(roughness, kind === "steel" || kind === "silver" ? 1 : 0, GRAIN[kind] ?? 0, emissiveIntensity); }) },
       uGlow: { value: new Color(PALETTE.shade.emissive) }, uRelief: { value: relief }, ...feelUniform,
     });
     else look = this.#surface(name, { ...(map ? { PATTERN: "", ...(map === grain ? { WOOD: "" } : {}), ...(name.endsWith("boards") ? { BOARDS: "" } : {}) } : {}), ...(shape ? { SHAPED: "" } : {}), ...(paint ? { PAINTED: "" } : {}), ...((roughness ?? 1) > 0.9 ? { MATTE: "" } : shape && map !== grain ? { POLISHED: "" } : {}) }, {
@@ -330,6 +334,16 @@ export class Inside {
     else this.#moved = () => this.#furnish(model, floor, high);
     this.#aim(model);
     this.#stale = true;
+    if (model.building) this.#mirrors.show(model.building, model.furnishings, [...view.solids.values()].flat());
+  }
+
+  /** Lets the mirrors in the picture that `camera` has just taken show the room. */
+  mirror(renderer: WebGLRenderer, camera: PerspectiveCamera) {
+    const air = [this.#uniforms.uBeamCount, this.#uniforms.uGlowCount] as { value: number }[], before = air.map(({ value }) => value);
+    // Bright air is measured from the eye on, which is behind the wall for a mirror.
+    for (const count of air) count.value = 0;
+    this.#mirrors.draw(renderer, camera);
+    air.forEach((count, i) => { count.value = before[i] as number; });
   }
 
   get #lights() { return this.evening ? this.#lamplight : this.#daylight; }
@@ -497,6 +511,7 @@ export class Inside {
     this.#dropShadow();
     this.#ceiling.geometry.dispose();
     this.#backdrop.geometry.dispose();
+    this.#mirrors.leave();
     this.#daylight.clear();
     this.#lamplight.clear();
     this.#hour = DAYTIME;
@@ -515,6 +530,7 @@ export class Inside {
 
   #release() {
     for (const look of [...this.#looks.values(), this.#solid]) look.dispose();
+    this.#mirrors.release();
   }
 
   dispose() {

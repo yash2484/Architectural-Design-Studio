@@ -117,6 +117,8 @@ export const willowPlan: Plan = {
     ...[1900,5600,9300].map(x=>piece("ceiling-light",around(x,4050,400))),
     piece("bar-pendants",[1600,5315,1400,240]),
     piece("pendant",around(5600,6060,500)),
+    // Then a mirror over the washbasin
+    piece("mirror",[11160,1850,40,700],90),
   ].map((item,i)=>({...item,id:`item-${i}`})),
 };
 

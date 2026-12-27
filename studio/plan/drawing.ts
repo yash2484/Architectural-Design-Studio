@@ -31,10 +31,13 @@ export function clearSize(face:View['faces'][number]){
 
 /** What a ceiling light is caught by, at most. Beside that a click reaches the table under a chandelier. */
 const CAUGHT_MM=540;
+/** What anything is caught by, at least. A mirror is thinner than that. */
+const LEAST_MM=90;
 /** What of an item a click meets: its footprint, or the middle of a wide light at the ceiling. */
 function reach(item:Item):Box{
   const [,,w,h]=item.footprint,share=hangsFromCeiling(item)?Math.min(1,CAUGHT_MM/Math.min(w,h)):1;
-  return [-w*share/2,-h*share/2,w*share,h*share];
+  const wide=Math.max(LEAST_MM,w*share),deep=Math.max(LEAST_MM,h*share);
+  return [-wide/2,-deep/2,wide,deep];
 }
 interface Measure {field:string;length:number;vertical:boolean;along:number;sides:number[]}
 

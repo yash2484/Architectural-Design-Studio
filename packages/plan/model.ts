@@ -40,7 +40,7 @@ export type FurnitureKind =
   | 'sofa'|'armchair'|'coffee-table'|'side-table'|'tv-unit'|'bookshelf'|'console'|'bench'|'rug'|'round-rug'|'plant'
   | 'dining-table'|'dining-chair'|'bar-stool'
   | 'counter'|'sink-counter'|'hob-counter'|'island'|'fridge'|'wall-cabinet'|'tall-cabinet'
-  | 'bathtub'|'shower'|'toilet'|'vanity'|'washing-machine'
+  | 'bathtub'|'shower'|'toilet'|'vanity'|'mirror'|'washing-machine'
   | 'desk'|'office-chair'
   | 'floor-lamp'|'table-lamp'|'ceiling-light'|'pendant'|'bar-pendants'|'chandelier'|'wall-light'|'mirror-light';
 export interface Item {

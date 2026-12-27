@@ -37,7 +37,7 @@ Realistic still images stay in a later phase. The [order of the next features](.
 
 ## Lights as objects
 
-Yash approved seven new lights on 2026-12-27. With the floor lamp they are the group Lighting, so the catalog has 41 objects.
+Yash approved seven new lights on 2026-12-27. With the floor lamp they are the group Lighting, so the catalog had 41 objects. The mirror made it 42.
 
 | Question | Decision |
 | --- | --- |
@@ -81,7 +81,9 @@ The walk only changes the view. It saves nothing in the plan.
 - **Washing machine and cabinets.** Yash asked for these on 2026-12-24. Cabinets are a wall cabinet and a tall cabinet.
 - **Models are generated in code.** The approved brief asks for simple original objects whose outlines match their meshes. Generating them from the footprint keeps resized furniture in proportion, needs no downloads or licences, and lets tests check every size. Files such as GLB can be added later for detailed pieces.
 - **Relief is drawn in code, not from photos.** `studio/scene/relief.ts` holds one small texture with seven patterns, which start flat and are drawn after the first picture. Yash accepted generated textures for now and may ask for photographed ones later.
-- **Only polished surfaces reflect, and only windows.** The walk mirrors the three largest outside windows of a room. Reflecting the whole room would need extra drawing for every picture.
+- **Polished surfaces reflect only windows.** The walk mirrors the three largest outside windows of a room. Reflecting the whole room would need extra drawing for every picture.
+- **A mirror draws the room again, only in its own pixels.** `studio/scene/mirrors.ts` marks what is visible of the glass and draws the room there from behind the wall. It is as sharp as the room and needs no shaders of its own. It works for the two nearest mirrors within 7 m, with only the furniture they can show. A home pays nothing while no mirror is in view.
+- **A mirror hangs from 1080 to 1930 mm.** It may share its place with a console, whose vases stand in front of the glass. A walk that starts at something on a wall stands in front of it and looks at it.
 - **Each surface works out the sunbeams in front of it.** `studio/scene/beams.ts` knows the sunny air under every window as a slanted box. A pixel adds up its way through the two longest boxes, with eight looks at the sun's shadow. This needs no extra drawing pass, and rooms without sun pay almost nothing.
 - **Color grading happens in the same shaders.** It adds some contrast, warm light and cool shade. Greys and whites hardly change, so finishes still match their swatches.
 - **The sun in the walk stands lower than before,** at 37 instead of 44 degrees, so it reaches about half a metre further into a room.

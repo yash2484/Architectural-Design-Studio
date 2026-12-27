@@ -37,4 +37,4 @@ function difference(one,other){
  */
 const same=(one,other)=>{const {count,most}=difference(one,other);return count<=3&&most<=1;};
 
-module.exports={difference,same};
+module.exports={difference,same,pixels};

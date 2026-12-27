@@ -1,5 +1,33 @@
 # Project progress
 
+## 2026-12-27 — A mirror as an object
+
+**Built on `feat/3d-surfaces`, local only.** Yash asked for it after seeing the evening. No independent review yet. It joins the one check for the whole phase.
+
+**What is new.** The catalog has a mirror with an oak, walnut, white or black frame. It hangs on a wall, 1080 to 1930 mm high, and in the walk it shows the real room, by day and in the evening. Willow's bathroom has one. The apartment has one over each of its five washbasins and one in the foyer. Plans that were saved before keep what they had.
+
+**Checked:** lint, types, 570 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. A new part of the walk journeys looks into a mirror.
+
+**Speed** in the apartment at 1440 by 900, facing a mirror, against the build before it. The laptop ran on battery, so these numbers are higher than those of the evening below. The limit of 33.4 ms at p95 counts on mains power and was not measured there.
+
+| Room | p50 without | p50 with | p95 without | p95 with |
+| --- | --- | --- | --- | --- |
+| Master bath, day | 13.3 ms | 18.1 ms | 27.6 ms | 26.7 ms |
+| Master bath, evening | 16.0 ms | 29.6 ms | 41.8 ms | 41.8 ms |
+| Shared bath, day | 19.9 ms | 32.6 ms | 47.7 ms | 47.9 ms |
+
+**Found on the way:** the first version drew the furniture of the whole home twice. A mirror now draws only the furniture it can show, and only inside its own frame.
+
+**Weak points:**
+
+- The visitor does not appear in the mirror.
+- A mirror seen in a mirror is plain silver. So are mirrors more than 7 m away, and all but the two nearest.
+- The mirror in the foyer shows the empty outside through an open front door.
+
+**Not checked:** speed on mains power, a real phone, other browsers, and a weaker graphics card.
+
+**Next:** Yash decides about the outside from concept pictures of an apartment and a house. They were drawn outside the project, and nothing of them is in the studio.
+
 ## 2026-12-27 — Evening in the walk
 
 **Built on `feat/3d-surfaces`, local only.** Yash approved it together with the seven lights below. This is the last step of the phase. One independent check for surfaces, plants, daylight, evening and lights follows after Yash's feedback.
@@ -50,7 +78,7 @@
 **Weak points:**
 
 - The name of a room partly covers a ceiling light in the middle of that room in the plan.
-- The vanity has no mirror, so a mirror light hangs over a bare wall.
+- The vanity has no mirror, so a mirror light hangs over a bare wall. Solved by the entry above.
 - A chandelier has 928 triangles, a little over the 900 it was meant to have.
 
 **Not checked:** a real phone and other browsers. The entry above has the speed.

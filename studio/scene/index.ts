@@ -114,7 +114,8 @@ function webgl2(canvas: HTMLCanvasElement): WebGL2RenderingContext {
       alpha: false,
       antialias: true,
       depth: true,
-      stencil: false,
+      // Mirrors in a walk mark their pixels in it.
+      stencil: true,
       powerPreference: "high-performance",
       preserveDrawingBuffer: false,
     });
@@ -253,6 +254,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     if (within && interior?.prepare(renderer, camera.position)) requestRender();
     if (!started && !within) start();
     renderer.render(scene, camera);
+    if (within) interior?.mirror(renderer, camera);
     if (model.refine()) requestRender();
   };
   const requestRender = () => {

@@ -1,6 +1,6 @@
 import type { FurnitureKind } from "../../../packages/plan/model.ts";
 import type { Finish } from "../finishes.ts";
-import { bathtub, shower, toilet, vanity, washingMachine } from "./bath.ts";
+import { bathtub, mirror, shower, toilet, vanity, washingMachine } from "./bath.ts";
 import { type Build, GAP } from "./common.ts";
 import { barStool, dining, diningChair } from "./dining.ts";
 import { counter, fridge, island, tallCabinet, wallCabinet } from "./kitchen.ts";
@@ -12,8 +12,8 @@ import { desk, officeChair } from "./work.ts";
 
 /** Below this size a model is drawn at this size and squeezed into its footprint. */
 const SMALLEST = 300;
-/** Some lamps are smaller than that when they have their usual size. */
-const SMALLEST_LAMP = 80, SLIGHT: ReadonlySet<FurnitureKind | undefined> = new Set<FurnitureKind>(["table-lamp", "bar-pendants", "wall-light", "mirror-light"]);
+/** Some lamps and mirrors are smaller than that when they have their usual size. */
+const SMALLEST_SLIGHT = 80, SLIGHT: ReadonlySet<FurnitureKind | undefined> = new Set<FurnitureKind>(["table-lamp", "bar-pendants", "wall-light", "mirror-light", "mirror"]);
 /** What only lies on these tops. No other part of them has these finishes. */
 const LYING: Partial<Record<FurnitureKind, ReadonlySet<Finish>>> = { console: new Set<Finish>(["clay", "sage", "soil", "leaf"]), "chest-of-drawers": new Set<Finish>(["clay", "sage"]) };
 const { max } = Math;
@@ -56,6 +56,7 @@ const MODELS: Record<FurnitureKind, readonly [turn: 0 | 1 | 2 | 3, build: Build]
   "tall-cabinet": [0, tallCabinet],
   shower: [0, shower],
   toilet: [0, toilet],
+  mirror: [0, mirror],
   "washing-machine": [0, washingMachine],
   "office-chair": [2, officeChair],
   "floor-lamp": [0, floorLamp],
@@ -76,7 +77,7 @@ const MODELS: Record<FurnitureKind, readonly [turn: 0 | 1 | 2 | 3, build: Build]
 export function furnitureModel(kind: FurnitureKind | undefined, widthMm: number, depthMm: number, bare = false): readonly Part[] {
   const [turn, build] = kind ? MODELS[kind] : [0, plain] as const;
   const model = new Sculptor(turn);
-  const least = SLIGHT.has(kind) ? SMALLEST_LAMP : SMALLEST, w = max(least, widthMm), d = max(least, depthMm);
+  const least = SLIGHT.has(kind) ? SMALLEST_SLIGHT : SMALLEST, w = max(least, widthMm), d = max(least, depthMm);
   const [across, deep] = [w - 2 * GAP, d - 2 * GAP];
   if (turn % 2) build(model, deep, across); else build(model, across, deep);
   const parts = model.parts(widthMm / w, depthMm / d), lying = bare && kind && LYING[kind];

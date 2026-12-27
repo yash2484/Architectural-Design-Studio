@@ -1,6 +1,6 @@
 // Walking through the home at eye level with real keys, mouse and touch. Which way each key goes, and how far, is in tests/walk-keys.test.ts, where the clock is under control. A walk never changes the plan, and the view of the whole home comes back as it was.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu,sheet}=require('./visitor.cjs'),{difference}=require('./pictures.cjs');
+const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu,sheet}=require('./visitor.cjs'),{difference,pixels}=require('./pictures.cjs');
 const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts'),{banyanPlan}=require('../fixtures/banyan.ts'),{frameOf,markerAt}=require('../studio/walk-map.ts');
 const floor=walkable(willowPlan,analyze(willowPlan)),EAST=0,NORTH=-Math.PI/2;
 /** A walk through Willow starts at the front door, looks along the hall and a little down. */
@@ -113,18 +113,19 @@ async function moving(browser,url,errors){
 
 /** With less motion every click moves at once, which also makes every place exact. */
 async function steady(browser,url,errors){
-  const app=await enter(browser,url,{viewport:{width:1440,height:900},reducedMotion:'reduce'},errors),{p,at,canvas,still,hint,picture,inRoom,show,start,view,go,draws,press,plan,click,select,saved}=app;
+  const app=await enter(browser,url,{viewport:{width:1440,height:900},reducedMotion:'reduce'},errors),{p,at,canvas,still,hint,picture,inRoom,show,start,view,go,press,plan,click,select,saved}=app;
   const drag=async(dx,dy)=>{const {x,y,width,height}=await canvas.boundingBox(),u=x+width/2,v=y+height/2;await p.mouse.move(u,v);await p.mouse.down();await p.mouse.move(u+dx/2,v+dy/2,{steps:2});await p.mouse.move(u+dx,v+dy,{steps:2});await p.mouse.up();await still();};
   try{
     const before=await plan(),orbit=await picture();
     await start();await layout(p);const box=await canvas.boundingBox(),entry=await picture();
     // Two clicks from the entry into a bedroom, with a look to the left in between.
     const {pixels}=eyeAt(willowPlan,box,door.at,EAST),down=-.5,spot={x:3050,y:4250};
-    await drag(0,pixels(down-TILT));let seen=eyeAt(willowPlan,box,door.at,EAST,down);const drawn=await draws();
-    await p.mouse.click(...seen.to(spot.x,spot.y));await still();const moved=await draws()-drawn;
+    await drag(0,pixels(down-TILT));let seen=eyeAt(willowPlan,box,door.at,EAST,down);
+    await p.mouse.click(...seen.to(spot.x,spot.y));await still();
     for(let i=0;i<4;i++)await drag(pixels(-NORTH/4),0);
     seen=eyeAt(willowPlan,box,spot,NORTH,down);await p.mouse.click(...seen.to(3050,2700));await inRoom('Bedroom 1');
-    const once=await draws();await go('bath');await still();assert.ok(await draws()-once<=moved+1&&moved>0,'one picture for each choice');
+    // The mirror in the bath is drawn within its picture, so draws would count it twice.
+    const pictures=()=>p.evaluate(()=>window.pictures),once=await pictures();await go('bath');await still();assert.equal(await pictures()-once,1,'one picture for each choice');
     await inRoom('Bath');
     // Someone who looks at the home without touching the keys finds each room in the list.
     assert.deepEqual(await at('walk-room').locator('option').allTextContents(),['Outside','Bedroom 1','Bedroom 2','Bath','Entry','Living']);
@@ -311,7 +312,32 @@ async function evening(browser,url,errors){
   }catch(error){console.error('walk, evening',await hint().catch(()=>''));throw error;}finally{await app.context.close();}
 }
 
-const chapters={moving,steady,map,touch,evening};
+/** A mirror shows what is behind the visitor. Taking that away changes the glass and nothing around it. */
+async function mirror(browser,url,errors){
+  const app=await enter(browser,url,{viewport:{width:1280,height:720},reducedMotion:'reduce'},errors),{p,at,still,picture,start,draws,press,push,saved}=app;
+  const kind=async(id,name)=>{await at('plan').click();await at('element').selectOption(id);assert.match(await at('element').locator('option:checked').textContent(),name);};
+  /** How many pixels differ clearly in the part of the picture that the glass fills, and how many beside it. */
+  const compare=(one,other)=>{
+    const a=pixels(one),b=pixels(other),n=a.channels;let glass=0,around=0;assert.deepEqual([a.width,a.height],[b.width,b.height]);
+    for(let i=0;i<a.data.length;i+=n){
+      if(Math.max(...[0,1,2].map(k=>Math.abs(a.data[i+k]-b.data[i+k])))<12)continue;
+      const x=i/n%a.width/a.width,y=Math.floor(i/n/a.width)/a.height;
+      if(x>.31&&x<.7&&y<.93)glass++;else around++;
+    }
+    return {glass,around};
+  };
+  try{
+    await kind('item-52',/^Mirror/);await start();const before=await picture(),rest=await draws();
+    await p.waitForTimeout(400);assert.equal(await draws(),rest,'a mirror draws nothing while standing still');
+    await press('Escape');await still();
+    const toilet=await at('element').locator('option').evaluateAll(all=>all.find(one=>/^Toilet/.test(one.textContent)).value);
+    await kind(toilet,/^Toilet/);await p.locator('[data-remove]').click();if(await at('apply').isEnabled())await push('apply');await saved();
+    assert.equal(await at('element').locator(`option[value="${toilet}"]`).count(),0);await kind('item-52',/^Mirror/);await start();
+    const {glass,around}=compare(before,await picture());assert.ok(glass>4000,`the toilet is gone from the mirror: ${glass}`);assert.ok(around<200,`and nothing else moved: ${around}`);
+  }catch(error){console.error('walk, mirror');throw error;}finally{await app.context.close();}
+}
+
+const chapters={moving,steady,map,touch,evening,mirror};
 module.exports=async(browser,url,only)=>{
   const errors=[];
   for(const name of only)await chapters[name](browser,url,errors);

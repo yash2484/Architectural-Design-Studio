@@ -40,6 +40,14 @@ export function vanity(m: Sculptor, w: number, d: number) {
   doors(m, "oak", -w / 2 + 4, w / 2 - 4, face, room, 12, 420);
 }
 
+/** A pane in a slim frame, flat on the wall behind it. */
+export function mirror(m: Sculptor, w: number, d: number) {
+  const low = 1080 + GAP, high = 1930 - GAP, bar = min(20, w * 0.08), front = d / 2 - min(5, d * 0.12), soft = { corner: 2, edge: 2, front: true };
+  m.block("silver", { y: low + bar - 2, z: -d / 2, w: w - 2 * bar + 4, h: high - low - 2 * bar + 4, d: front + d / 2 }, { front: true });
+  for (const y of [low, high - bar]) m.block("oak", { y, z: -d / 2, w, h: bar, d }, soft);
+  for (const x of ENDS) m.block("oak", { x: x * (w - bar) / 2, y: low + bar, z: -d / 2, w: bar, h: high - low - 2 * bar, d }, soft);
+}
+
 /** A tray with glass on three sides. The door is in front. */
 export function shower(m: Sculptor, w: number, d: number) {
   const high = 2000, glass = 8, post = min(24, min(w, d) * 0.06), door = min(700, (w - 2 * post) * 0.62), head = min(240, min(w, d) * 0.28);

@@ -236,6 +236,20 @@ export class Furnishings {
     }
   }
 
+  /** The triangles of some items, by the name of the mesh that draws them. `keep` gets the place of an item in the list that is shown. */
+  only(keep: (item: number) => boolean): ReadonlyMap<string, Uint32Array> {
+    const kept = this.#placements.filter((_, i) => keep(i)).flatMap(({ runs }) => runs);
+    return new Map(LAYERS.map(layer => {
+      const { name, geometry } = this.meshes[layer] as Mesh, own = kept.filter(run => run.layer === layer), all = geometry.getIndex()?.array, found = new Uint32Array(own.reduce((sum, { indices }) => sum + indices, 0));
+      let at = 0;
+      if (all) for (const { index, indices } of own) {
+        found.set(all.subarray(index, index + indices), at);
+        at += indices;
+      }
+      return [name, found];
+    }));
+  }
+
   #shadeRugs(items: readonly Shown[], elevationMm: number) {
     const rugs = items.flatMap(({ rug }) => rug ?? []), halos = rugs.length ? items.flatMap(({ halo }) => halo ?? []) : [];
     const key = JSON.stringify([rugs, halos, elevationMm]);

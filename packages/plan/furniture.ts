@@ -21,6 +21,8 @@ const FIT:Readonly<Record<FurnitureKind,Fit>>={
   counter:{high:900},'sink-counter':{high:1150},'hob-counter':{high:920},island:{high:900,room:true},fridge:{high:1850},
   'wall-cabinet':{low:1400,high:2100},'tall-cabinet':{high:2100},
   bathtub:{high:710},shower:{high:2060},toilet:{high:810},vanity:{high:1070},'washing-machine':{high:850},
+  // Between the tap of a washbasin and the light above it.
+  mirror:{low:1080,high:1930},
   desk:{high:730,room:true},'office-chair':{high:1000,tucks:true},
   'floor-lamp':{high:1560},'table-lamp':{high:420,rests:true},
   // A chandelier ends above doors and wardrobes. Bar pendants end above the head of a visitor. A pendant hangs lower,
@@ -153,6 +155,9 @@ function clears(item:Item,at:number,other:Item):boolean{
   return !part||x>=part[1]||x+w<=part[0];
 }
 
+/** Whether a mirror hangs over a console. Only the plant on the console reaches higher, and that stands in front of the glass. */
+const mirrorOver=(mirror:Item,other:Item)=>furnitureKind(mirror)==='mirror'&&furnitureKind(other)==='console';
+
 /** What each item is in the way of, by the items it was compared with. They never change in place, so a moving wall has nothing to compare again. */
 const CLASHES=new WeakMap<Plan['items'],Map<Item,readonly Item[]>>();
 /** The other items that this one is in the way of. */
@@ -167,7 +172,7 @@ function clashesAmong(items:Plan['items'],item:Item):Item[]{
   return items.filter(other=>{
     if(other.id===item.id||!overlap(box,furnitureBounds(other)))return false;
     const its=fit(other),[itsLow,itsHigh]=furnitureHeights(other),itsAt=restingHeight({items},other);
-    return at+low<itsAt+itsHigh&&itsAt+itsLow<at+high&&!(its.flat||own.tucks&&its.room||own.room&&its.tucks||clears(item,at,other)||clears(other,itsAt,item));
+    return at+low<itsAt+itsHigh&&itsAt+itsLow<at+high&&!(its.flat||own.tucks&&its.room||own.room&&its.tucks||clears(item,at,other)||clears(other,itsAt,item)||mirrorOver(item,other)||mirrorOver(other,item));
   });
 }
 

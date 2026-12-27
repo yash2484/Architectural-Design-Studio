@@ -17,13 +17,13 @@ Agreed with Yash on 2026-12-25. Steps 1 to 3 are done. On 2026-12-26 Yash asked 
 3. **Walk through at eye level (08).** Done. Step 6, with the independent check of the whole furnished phase.
 4. **Easier to use.** Done. See below.
 5. **Suggested layouts (07).** Done, with the rest of step 4. Enter a size and the rooms needed, and get up to three checked layouts to edit.
-6. **More realistic 3D and walk.** On 2026-12-27 Yash put this first and approved surfaces and plants to begin with. Daylight and an evening mode follow when Yash has seen them. Steps 8 to 10 of [Furnished 3D](design/FURNISHED-3D.md#steps).
+6. **More realistic 3D and walk.** On 2026-12-27 Yash put this first and approved surfaces and plants to begin with. Daylight, an evening mode, seven lights and a mirror followed. All are built and wait for one independent check. Steps 8 to 10 of [Furnished 3D](design/FURNISHED-3D.md#steps).
 7. **Switches and sockets.** Yash wants switchboards as objects, with sockets planned by room and by what is used there. Each lamp then gets a switch of its own. Until then all lamps are on in the evening. Needs a design of its own first.
 8. **Assisted design (09).** Ask for a change in words, see it before and after, and accept or reject it. Needs approval for a paid language model.
 9. **Compare and hand over (10).** Two versions side by side, a printable sheet, a picture and a DXF drawing for CAD.
 10. **First users and release (11).** Five people try it without help. Publishing needs its own approval.
 11. **Realistic pictures of the inside.** Still images from the same plan. The first Blender test of the living room was well received.
-12. **The outside, designed again.** See below.
+12. **The outside, designed again.** On 2026-12-27 Yash moved this ahead of step 7. It waits for a yes to concept pictures. See below.
 13. **Two levels with stairs,** then irregular sites, roofs and terrain.
 
 A second example home comes with steps 1 and 2: an apartment with five bedrooms, a hall and a kitchen (5BHK). It shows how the studio copes with a larger plan and with a home inside a building.
@@ -52,6 +52,8 @@ The first four are merged with PR #12. On 2026-12-26 Yash asked for points 5 to 
 Yash rejected the first outside test on 2026-12-25. The roof looked unnatural, the tree and grass were weak, and the home may be an apartment or a holiday rental instead of a house. None of that test is kept.
 
 Start with the kind of building, because it decides what there is to show. An apartment needs a front door on a corridor, neighbours behind some walls, a floor height, perhaps a balcony, and a view through the windows. A house needs a roof, a facade, an entrance and a garden. A holiday rental can be either one, so it describes the use and not the building. The plan stores none of this yet. Yash approves pictures of an apartment and a house before anything is built into the studio.
+
+On 2026-12-27 Yash described what it should be. An apartment looks out on a city or housing complex from its floor. A house stands alone with a plain backyard. Both should look real, with textures, cut-out leaves, color grading and soft light, and without the earlier jungle.
 
 ## CAD import and export
 

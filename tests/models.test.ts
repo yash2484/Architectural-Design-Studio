@@ -225,7 +225,8 @@ describe("furniture models in the building", () => {
       // What hangs from the ceiling is only there while it is chosen.
       for (const item of willowPlan.items) {
         model.choose(hangsFromCeiling(item) ? item.id : "");
-        const [x, y, w, d] = furnitureBounds(item), at = liesFlat(item) ? item.kind === "round-rug" ? 0.18 : 0.02 : 0.5;
+        // The light over a mirror is a little narrower than the mirror, so that is met beside it.
+        const [x, y, w, d] = furnitureBounds(item), at = item.kind === "mirror" ? 0.03 : liesFlat(item) ? item.kind === "round-rug" ? 0.18 : 0.02 : 0.5;
         const [hit] = new Raycaster(new Vector3((x + w * at) / 1000, 4, (y + d * (liesFlat(item) ? 1 - at : at)) / 1000), new Vector3(0, -1, 0)).intersectObject(model.root, true);
         assert.ok(hit);
         assert.deepEqual(model.pick(hit), { kind: "furniture", id: item.id });

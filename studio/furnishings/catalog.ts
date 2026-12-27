@@ -2,7 +2,7 @@ import { FITTED_COUNTER_MM, TWO_PILLOWS_MM } from "../../packages/plan/furniture
 import type { FurnitureKind } from "../../packages/plan/model.ts";
 import {
   armchair, at, barPendants, bathtub, bed, bench, bookshelf, CLAY, ceilingLight, chair, chandelier, coffeeTable, console, desk, diningTable, drawers, fridge, hobCounter, islandSymbol, lamp,
-  mirrorLight, nightstand, OAT, pendant, plant, roundRug, rug, SAGE, shower, sideTable, sinkCounter, sofa, stool, tableLamp, tallCabinet, taskChair, toilet, tvUnit, vanity, wallCabinet, wallLight, wardrobe, washingMachine, worktop,
+  mirror, mirrorLight, nightstand, OAT, pendant, plant, roundRug, rug, SAGE, shower, sideTable, sinkCounter, sofa, stool, tableLamp, tallCabinet, taskChair, toilet, tvUnit, vanity, wallCabinet, wallLight, wardrobe, washingMachine, worktop,
 } from "./art.ts";
 
 /** Art drawn at one size and scaled to another. */
@@ -48,6 +48,7 @@ const SYMBOLS: Readonly<Record<FurnitureKind, (w: number, h: number, variant: bo
   "washing-machine": washingMachine,
   toilet: scaled(at(250, 0, toilet()), 500, 740),
   vanity: scaled(vanity([0, 0, 700, 1200]), 700, 1200),
+  mirror: (w, h) => scaled(mirror(w * 40 / h, 40), w * 40 / h, 40)(w, h),
   desk: scaled(desk([0, 0, 1400, 700], 0), 1400, 700),
   "office-chair": scaled(at(345, 298, taskChair(0, 0, 0, SAGE)), 690, 660),
   "floor-lamp": scaled(lamp(160, 160, 160), 320, 320),
@@ -115,6 +116,7 @@ const OFFERED: readonly (readonly [group: FurnitureGroup, id: string, kind: Furn
   ["Bath", "shower", "shower", "Shower", 900, 900, "glass cubicle tray bathroom"],
   ["Bath", "toilet", "toilet", "Toilet", 400, 680, "wc loo lavatory bathroom"],
   ["Bath", "vanity", "vanity", "Vanity", 550, 950, "washbasin sink bathroom basin tap"],
+  ["Bath", "mirror", "mirror", "Mirror", 700, 40, "looking glass wall bathroom washbasin hall hallway dressing bedroom"],
   ["Bath", "washing-machine", "washing-machine", "Washing machine", 600, 600, "washer laundry utility appliance"],
   ["Work", "desk", "desk", "Work desk", 1400, 700, "office study computer table"],
   ["Work", "office-chair", "office-chair", "Office chair", 690, 660, "swivel task desk study seat"],
