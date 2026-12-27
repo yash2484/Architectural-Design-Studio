@@ -1069,8 +1069,8 @@ document.addEventListener('keydown',e=>{
     else if(furniture.open&&!pending&&!invalidFurniture&&!el('error').textContent)closeFurniture();
     else if((model||tool==='Select')&&!unfinished()&&!el('error').textContent)select('');
     else cancel();
-    // The field that was in use may be gone. The list of elements above it stays.
-    if(e.target instanceof HTMLElement&&e.target!==document.body&&document.activeElement===document.body)element.focus({preventScroll:true});
+    // The field that was in use may be gone. The keys then act on what is selected, as after Cancel.
+    if(e.target instanceof HTMLElement&&e.target!==document.body&&document.activeElement===document.body)focusDrawing();
     return;
   }
   const onView=e.target===svg||model&&e.target===sceneBox.querySelector('canvas');

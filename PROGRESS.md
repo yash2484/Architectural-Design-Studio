@@ -18,12 +18,12 @@
 
 **Checked on the combined code.** Lint and types are clean, 487 unit tests and 6 speed tests pass, and all 16 browser journeys pass, three of them new. In Banyan, a wall drag took 31 to 32 ms at the 95th percentile (25 to 30 ms on `main`), a sofa drag 22 to 24 ms (22 ms) and the walk 17 ms per frame. Measured in visible Chromium at 1440 × 900 on Yash's laptop on battery, 90 moves twice each.
 
-**Second independent review, of `86d07e2`: PASS.** The three blocking faults are fixed, and it found no new one. It checked 236 further layouts from 14 requests with two checkers: all are valid and none comes twice. Projects saved by `main` open unchanged. Its smaller findings are fixed after that revision, and the pull request has the check of these changes:
+**Second independent review, of `86d07e2`: PASS.** The three blocking faults are fixed, and it found no new one. It checked 236 layouts from 14 requests with two checkers: all are valid and none comes twice. Projects saved by `main` open unchanged. Its smaller findings are fixed after that revision, and the pull request has the check of these changes:
 
 - The journey for the pinch did not test the fix, because it moved the wrong finger. It now fails without the fix.
 - "The search has no other layouts" could be wrong: in 7 of 32 requests a later page still had some. The message now says that there may be others. Trying every arrangement instead took up to 16 s for a page on a slowed laptop, so the limit stays.
 - In a low window the answer to a change could cover the field in use. The field now moves out from under it.
-- Escape in a property field lost the focus of the keyboard. It now goes to the list of elements.
+- Escape in a property field lost the focus of the keyboard. It now goes to the drawing or the 3D picture, so R, Delete and the arrows act on what is selected.
 
 **Independent review of `a86ef83`: FAIL.** Three faults blocked it, and all of them are fixed.
 
