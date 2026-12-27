@@ -1,5 +1,34 @@
 # Project progress
 
+## 2026-12-27 — Daylight in the walk
+
+**Built on `feat/3d-surfaces`, local only,** after Yash had seen the surfaces and asked for daylight next. The independent check still comes once, after the evening mode.
+
+**What is new.** Sun falls into rooms brighter and warmer, and reaches about half a metre further. Soft beams stand under windows on the sunny side, with the shadow of the window frame in them. The picture has more contrast, warm light and cool shade.
+
+**Checked:** lint, types, 517 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. In both homes the beams meet the floor exactly where a separate calculation finds sun.
+
+**Speed** on the same laptop with mains power, in the apartment at 1440 by 900. Times are p95 per picture from two runs, before and after this step. The limit is 33.4 ms.
+
+| Room | Before | After |
+| --- | --- | --- |
+| Living room | 15 to 16 ms | 17 to 18 ms |
+| Kitchen | 10 to 11 ms | 11 to 14 ms |
+| Master bedroom | 11 ms | 13 ms |
+
+The first walk in a new browser opens in about 0.65 instead of 0.45 seconds.
+
+**Found on the way:**
+
+- Two layers of soft shade could swap their order after an edit. They now have a fixed one.
+- The graphics driver of this laptop changes one pixel in a million by one step after some use, with the same input and without any edit. The journeys demanded equal pictures and failed on it. They now accept up to three such pixels. The floor without its joints from the step before had 921 and still fails.
+
+**Weak points:** beams are subtle, and only rooms on the sunny side have them. The walk opens later again.
+
+**Not checked:** a real phone, other browsers, and a weaker graphics card.
+
+**Next:** Yash looks at the daylight and decides on the lamps for the evening mode.
+
 ## 2026-12-27 — Surfaces and plants in 3D and the walk
 
 **Built on `feat/3d-surfaces`, local only.** Yash approved a plan for textures, plants, glow, light beams and color grading, and asked for the surfaces and plants first. The rest waits until Yash has seen them. Nothing is pushed, and no independent reviewer has checked it. That check comes once, after the last step of the phase.
@@ -32,8 +61,6 @@ Each number comes from one or two runs, so small differences mean little. On bat
 **Weak points:** the walk opens later than before. The rim of a pot shows its corners from a metre away, because rounder pots went over the limit for triangles. From above, with the whole home in sight, the new surfaces are hardly visible.
 
 **Not checked:** a real phone, other browsers, and a computer with a weaker graphics card.
-
-**Next:** Yash looks at the result and says what comes next. Planned are daylight in the walk and an evening mode, steps 9 and 10 of [Furnished 3D](design/FURNISHED-3D.md#steps).
 
 ## 2026-12-26 — Suggested layouts, and the rest of easier to use
 

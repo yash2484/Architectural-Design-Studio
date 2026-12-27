@@ -22,7 +22,7 @@ Realistic still images stay in a later phase. The [order of the next features](.
 | 6. Eye level | Stand in a room, walk with keys or by clicking the floor, press Escape to return to orbit | Every Willow door and passage can be walked through. Walls, closed gaps and furniture cannot |
 | 7. Independent verification | A reviewer who wrote none of it checks each step on the real page | PASS recorded in PROGRESS.md |
 | 8. Surfaces and plants | Fabric, wood, plaster, tile, stone and metal have a relief and a shine of their own, drawn in code. Polished things reflect the windows of their room. Plants have leaves cut out of a texture | Yash compares pictures from before and after. The limits below still hold |
-| 9. Daylight in the walk | Color grading, and soft sunbeams only where sun comes in | Built when Yash asks for it. An effect that does not fit the limits is simplified or left out |
+| 9. Daylight in the walk | Color grading, and soft sunbeams only where sun comes in | An effect that does not fit the limits is simplified or left out. Built, and waits for Yash |
 | 10. Evening in the walk | A Day and Evening switch. Lamps light their rooms, a soft ceiling light helps where there is none, and lights glow | Built when Yash asks for it. Steps 8 to 10 share one independent check and one merge |
 
 ## Finishes planned for step 3
