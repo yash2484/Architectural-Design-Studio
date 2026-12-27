@@ -634,7 +634,7 @@ export class BuildingModel {
   /** The pattern of all wood. */
   get grain(): Texture { return this.#surfaces.grain; }
   get relief(): Texture { return this.#surfaces.relief; }
-  /** Draws one more pattern of the surfaces. Returns whether any is left. They come after the first picture, which would wait for them otherwise. */
+  /** Draws one more pattern of the surfaces, if any is left. Returns whether the picture needs drawing again. They come after the first picture, which would wait for them otherwise. */
   refine(): boolean { return this.#surfaces.refine(); }
 
   /** Every material the building has used so far, also those it does not show now. */

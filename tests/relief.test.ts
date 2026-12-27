@@ -66,10 +66,11 @@ test("each kind of surface gets its patterns after the first picture, one at a t
   assert.equal(refine(), false);
   // A floor that a room gets later brings its own joints.
   void surfaces["walnut-boards"];
+  assert.equal(refine(), true, "the joints need a picture, although no pattern is left after them");
   assert.equal(refine(), false);
   const own = surfaces["dark-tile"].userData.relief.uOwn.value;
   assert.ok(bytes(own).every(value => value === 128 || value === 255));
-  refine();
+  assert.equal(refine(), true);
   assert.ok(bytes(own).some(value => value !== 128 && value !== 255));
   for (const material of made) material.dispose();
 });

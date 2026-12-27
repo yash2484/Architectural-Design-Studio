@@ -106,7 +106,7 @@ export const SKY_SHINE = /* glsl */`{
  * Every variant of a material compiles its own shader when 3D first opens, so surfaces share four: plain, textured, shaped and shaded.
  * The patterns a home rarely has are drawn when it first shows them.
  */
-export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: ReadonlySet<Material>; readonly grain: Texture; readonly relief: Texture; /** Draws one more pattern. Returns whether any is left. */ refine(): boolean } {
+export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: ReadonlySet<Material>; readonly grain: Texture; readonly relief: Texture; /** Draws one more pattern, if any is left. Returns whether the picture needs drawing again. */ refine(): boolean } {
   const made = new Set<Material>(), keep = <T extends Material>(material: T) => { made.add(material); return material; };
   // A pale wall changes by so few steps from top to bottom that they would show as streaks.
   const dithering = true;
@@ -163,7 +163,7 @@ export function createSurfaces(): { readonly surfaces: Surfaces; readonly made: 
     made,
     grain,
     relief,
-    refine() { waiting.shift()?.(); return waiting.length > 0; },
+    refine() { const next = waiting.shift(); next?.(); return next !== undefined; },
     surfaces: {
       plaster: paint("plaster"),
       cut: solid("cut", 0x363b3e, 0.85),
