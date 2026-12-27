@@ -63,6 +63,7 @@ The walk only changes the view. It saves nothing in the plan.
 - **Near walls are lowered while orbiting.** Yash chose this on 2026-12-24 over full-height walls with a steeper view. It changes only the drawing.
 - **Washing machine and cabinets.** Yash asked for these on 2026-12-24. Cabinets are a wall cabinet and a tall cabinet.
 - **Models are generated in code.** The approved brief asks for simple original objects whose outlines match their meshes. Generating them from the footprint keeps resized furniture in proportion, needs no downloads or licences, and lets tests check every size. Files such as GLB can be added later for detailed pieces.
+- **Leaves are cut out of a texture.** `studio/scene/leaves.ts` draws a split, a young and a pointed leaf in code, once a home has a plant. `studio/scene/models/foliage.ts` bends flat cards of them into plants. All leaves are one draw call, and their shadow has the same gaps.
 - **Materials are shared by name.** `studio/scene/finishes.ts` lists every material once. Rooms, openings and furniture refer to names, so a colour changes in one place.
 - **Moving objects in 3D.** Yash asked for this on 2026-12-25, together with selecting. Walls, doors and windows can be selected in 3D and are still moved in the plan or by typing a size, because dragging a wall in perspective is hard to aim.
 - **Only selected furniture is dragged.** A first click selects and a drag then moves it. A drag on anything else turns the view, so looking around never moves an object by accident.

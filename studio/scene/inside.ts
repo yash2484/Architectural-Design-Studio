@@ -6,10 +6,11 @@ import {
 import { type BuildingModel, HEIGHTS_MM } from "./building.ts";
 import { isPaint, isWall, PALETTE, type Surface } from "./finishes.ts";
 import { feelUniform, GRAIN, NAMES } from "./furnishings.ts";
+import { leafColours } from "./leaves.ts";
 import { feelUniforms } from "./relief.ts";
 import { type Gap, type RoomLight, RoomLights, LEVELS, PANES } from "./roomlight.ts";
 import { ceilings, enclosures, type RoomMap, roomMap } from "./roommap.ts";
-import { backdropShader, glassShader, surfaceShader } from "./inside-shaders.ts";
+import { backdropShader, glassShader, leafShader, surfaceShader } from "./inside-shaders.ts";
 
 /** Lower than over the model from outside, so it reaches a good way into the rooms. */
 export const LOW_SUN = new Vector3(-0.5, 0.86, 0.74).normalize();
@@ -168,7 +169,6 @@ export class Inside {
       mesh.raycast = () => {};
       this.group.add(mesh);
     }
-    this.#stage.overrideMaterial = this.#solid;
     this.#stage.matrixWorldAutoUpdate = false;
   }
 
@@ -184,7 +184,8 @@ export class Inside {
     if (name === "contact") {
       look = source.clone();
       look.opacity = 0.7;
-    } else if (name === "glazing" || name === "glass") look = new ShaderMaterial({ name, ...glassShader, uniforms: { ...this.#uniforms, uPane: { value: name === "glass" ? 1 : 0 } }, transparent: true, depthWrite: false });
+    } else if (name === "leaves") look = new ShaderMaterial({ name, ...leafShader, uniforms: { ...this.#uniforms, ...leafColours(), uLeaves: { value: map } }, side: DoubleSide, alphaToCoverage: true });
+    else if (name === "glazing" || name === "glass") look = new ShaderMaterial({ name, ...glassShader, uniforms: { ...this.#uniforms, uPane: { value: name === "glass" ? 1 : 0 } }, transparent: true, depthWrite: false });
     else if (name === "furniture") look = this.#surface(name, { FURNITURE: "", POLISHED: "", KINDS: String(NAMES.length) }, {
       uGrain: { value: grain }, uGrainSize: { value: grain.repeat }, uTints: { value: NAMES.map(kind => new Color(PALETTE[kind].color)) },
       uLooks: { value: NAMES.map(kind => { const { roughness, emissiveIntensity = 0 } = PALETTE[kind] as { roughness: number; emissiveIntensity?: number }; return new Vector4(roughness, kind === "steel" ? 1 : 0, GRAIN[kind] ?? 0, emissiveIntensity); }) },
@@ -198,6 +199,13 @@ export class Inside {
     look.polygonOffsetUnits = source.polygonOffsetUnits;
     this.#looks.set(name, look);
     return look;
+  }
+
+  /** What the sun sees of leaves, with the gaps in them. */
+  #cut({ map }: Material & { map?: Texture | null }): Material {
+    const cut = this.#looks.get("cut leaves") ?? new MeshBasicMaterial({ map: map ?? null, alphaTest: 0.5, colorWrite: false, side: DoubleSide });
+    this.#looks.set("cut leaves", cut);
+    return cut;
   }
 
   /** A mesh on the same vertices, which follows what the model shows. */
@@ -229,7 +237,7 @@ export class Inside {
       if (mesh.visible) twin.material = this.#look(mesh.material as Material, model.grain, model.relief);
       // Walls first, because they hide most of the home.
       twin.renderOrder = wall ? 0 : 1;
-      if (wall || ["cut", "trim", "joinery", "door", "furniture"].includes(name)) this.#twin(mesh, this.#casters, this.#stage);
+      if (wall || ["cut", "trim", "joinery", "door", "furniture", "leaves"].includes(name)) this.#twin(mesh, this.#casters, this.#stage).material = name === "leaves" && mesh.visible ? this.#cut(mesh.material as Material) : this.#solid;
     }
 
     // Only walls, openings and finishes change the light. Furniture just stands in it.
@@ -239,7 +247,7 @@ export class Inside {
       this.#ceiling.geometry.dispose();
       if (ceiling) this.#ceiling.geometry = ceiling;
       this.#ceiling.visible = ceiling !== undefined;
-      this.#twin(this.#ceiling, this.#casters, this.#stage);
+      this.#twin(this.#ceiling, this.#casters, this.#stage).material = this.#solid;
     }
     dressed?.();
     if (changed) {

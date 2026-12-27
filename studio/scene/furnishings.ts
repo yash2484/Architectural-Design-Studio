@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, type Group, type Material, Mesh, MeshStandardMaterial, type Texture, Vector4 } from "three";
 import { CLOTH, FEEL, type Finish, type Finishes, PALETTE, RUG, SKY_SHINE } from "./finishes.ts";
 import { type Halo, type Rug, rugShade } from "./floors.ts";
+import { leafMaterial } from "./leaves.ts";
 import { feelUniforms, reliefShader } from "./relief.ts";
 import { GRAIN_MEAN } from "./textures.ts";
 
@@ -8,7 +9,7 @@ import { GRAIN_MEAN } from "./textures.ts";
 export interface Shown {
   /** Where the item stands, with one mesh per part. They answer rays and carry the material, but are not drawn. */
   readonly object: Group;
-  readonly parts: readonly { readonly mesh: Mesh<BufferGeometry, Material> }[];
+  readonly parts: readonly { readonly mesh: Mesh<BufferGeometry, Material>; /** Its finish in the model, before any choice or warning. */ readonly part: Finish }[];
   /** Its sage and clay are cloth, not paint. */
   readonly upholstered?: boolean;
   readonly rug?: Rug;
@@ -107,10 +108,10 @@ function furnitureMaterial({ grain, relief }: { readonly grain: Texture; readonl
 interface Run { readonly geometry: BufferGeometry; readonly layer: number; readonly vertex: number; readonly vertices: number; readonly index: number; readonly indices: number }
 interface Placement { readonly runs: readonly Run[]; x: number; y: number; z: number; turn: number; hidden: boolean; finishes: string }
 
-/** Solid things throw a shadow. Rugs and glass do not. */
-const SOLID = 0, FLAT = 1, GLASS = 2, LAYERS = [SOLID, FLAT, GLASS] as const;
-/** The warning colour covers glass too. */
-const layerOf = ({ rug }: Shown, { material }: Mesh<BufferGeometry, Material>) => material.name === "glass" ? GLASS : rug ? FLAT : SOLID;
+/** Solid things and leaves throw a shadow. Rugs and glass do not. */
+const SOLID = 0, FLAT = 1, GLASS = 2, LEAVES = 3, LAYERS = [SOLID, FLAT, GLASS, LEAVES] as const;
+/** The warning colour covers glass too. Leaves keep their outline in it. */
+const layerOf = ({ rug }: Shown, { mesh: { material }, part }: Shown["parts"][number]) => part === "leaf" ? LEAVES : material.name === "glass" ? GLASS : rug ? FLAT : SOLID;
 
 /**
  * Draws all furniture in a few calls, however many items there are. Each item still has its own meshes in the building,
@@ -118,9 +119,11 @@ const layerOf = ({ rug }: Shown, { material }: Mesh<BufferGeometry, Material>) =
  * of them, and only another set of models lays them out again.
  */
 export class Furnishings {
-  /** Solid furniture, rugs, glass and the shade on rugs. */
+  /** Solid furniture, rugs, glass, leaves and the shade on rugs. */
   readonly meshes: readonly Mesh[];
   readonly #material: MeshStandardMaterial;
+  /** Drawing the texture takes a while, so there is none before the first plant. */
+  #leaves: Material | undefined;
   readonly #floor = { value: 0 };
   readonly #shade: Mesh;
   #placements: Placement[] = [];
@@ -131,12 +134,12 @@ export class Furnishings {
     this.#shade = new Mesh(new BufferGeometry(), shade);
     const drawn = LAYERS.map(layer => {
       const mesh = new Mesh(new BufferGeometry(), layer === GLASS ? finishes.glass : this.#material);
-      mesh.castShadow = layer === SOLID;
+      mesh.castShadow = layer === SOLID || layer === LEAVES;
       mesh.receiveShadow = true;
       return mesh;
     });
     this.meshes = [...drawn, this.#shade];
-    ["furniture", "rugs", "furniture-glass", "rug-shade"].forEach((name, i) => {
+    ["furniture", "rugs", "furniture-glass", "leaves", "rug-shade"].forEach((name, i) => {
       const mesh = this.meshes[i] as Mesh;
       mesh.name = name;
       mesh.visible = mesh.matrixAutoUpdate = false;
@@ -146,14 +149,14 @@ export class Furnishings {
     });
   }
 
-  get material(): Material { return this.#material; }
+  get materials(): readonly Material[] { return this.#leaves ? [this.#material, this.#leaves] : [this.#material]; }
 
   /** Draws these items and nothing else. Only what differs from the last time is written. */
   show(items: readonly Shown[], elevationMm: number) {
     this.#floor.value = elevationMm / 1000;
     const same = items.length === this.#placements.length && items.every((item, i) => {
       const { runs } = this.#placements[i] as Placement;
-      return runs.length === item.parts.length && item.parts.every(({ mesh }, k) => runs[k]?.geometry === mesh.geometry && runs[k]?.layer === layerOf(item, mesh));
+      return runs.length === item.parts.length && item.parts.every((part, k) => runs[k]?.geometry === part.mesh.geometry && runs[k]?.layer === layerOf(item, part));
     });
     if (!same) this.#layOut(items);
     items.forEach((item, i) => { this.#write(item, this.#placements[i] as Placement); });
@@ -165,8 +168,8 @@ export class Furnishings {
     let vertices = 0;
     this.#placements = items.map(item => ({
       x: NaN, y: NaN, z: NaN, turn: NaN, hidden: true, finishes: "",
-      runs: item.parts.map(({ mesh }) => {
-        const layer = layerOf(item, mesh), { geometry } = mesh, count = geometry.getAttribute("position").count, length = geometry.getIndex()?.count ?? 0;
+      runs: item.parts.map(part => {
+        const layer = layerOf(item, part), { geometry } = part.mesh, count = geometry.getAttribute("position").count, length = geometry.getIndex()?.count ?? 0;
         const run: Run = { geometry, layer, vertex: vertices, vertices: count, index: indices[layer] as number, indices: length };
         vertices += count;
         indices[layer] = run.index + length;
@@ -176,6 +179,7 @@ export class Furnishings {
     const position = new BufferAttribute(new Float32Array(vertices * 3), 3), normal = new BufferAttribute(new Float32Array(vertices * 3), 3);
     const uv = new BufferAttribute(new Float32Array(vertices * 2), 2), finish = new BufferAttribute(new Float32Array(vertices), 1);
     for (const { runs } of this.#placements) for (const { geometry, vertex } of runs) uv.array.set(geometry.getAttribute("uv").array, vertex * 2);
+    if (indices[LEAVES]) (this.meshes[LEAVES] as Mesh).material = this.#leaves ??= leafMaterial(INDEX.get("warning") as number);
     for (const layer of LAYERS) {
       const mesh = this.meshes[layer] as Mesh, length = indices[layer] as number;
       mesh.geometry.dispose();

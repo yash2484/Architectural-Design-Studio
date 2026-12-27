@@ -1,5 +1,5 @@
 import {
-  Color, CustomBlending, type Material, type MaterialParameters, MeshBasicMaterial, type MeshBasicMaterialParameters,
+  Color, CustomBlending, DoubleSide, type Material, type MaterialParameters, MeshBasicMaterial, type MeshBasicMaterialParameters,
   MeshPhysicalMaterial, MeshStandardMaterial, MinEquation, type Texture,
 } from "three";
 import type { FloorFinish, WallFinish } from "../../packages/plan/finishes.ts";
@@ -20,7 +20,9 @@ export const PALETTE = {
   // Metal needs something to reflect. The scene has no environment map, so a high metalness turns black.
   steel: { color: 0xc0c4c3, roughness: 0.35, metalness: 0.15 },
   graphite: { color: 0x33393b, roughness: 0.55 },
+  /** The colours of a leaf are in `leaves.ts`. This is the tone of a plant as a whole. */
   leaf: { color: 0x7f966f, roughness: 0.85 },
+  soil: { color: 0x75665a, roughness: 1 },
   /** A lampshade with its light on. */
   shade: { color: 0xfff3dd, roughness: 0.95, emissive: 0xffd9a3, emissiveIntensity: 0.32 },
   warning: { color: 0xa22e18, roughness: 0.82 },
@@ -38,7 +40,7 @@ export const FEEL: Readonly<Record<keyof typeof PALETTE, Feel>> = {
   painted: { relief: "plaster", deep: 0.4 }, sage: { relief: "plaster", deep: 0.4 }, clay: { relief: "plaster", deep: 0.5 }, graphite: { relief: "plaster", deep: 0.4 },
   linen: WOVEN, charcoal: WOVEN, blue: WOVEN, sheet: { relief: "weave", deep: 0.35, fine: 2, folds: 1.3, laid: true }, shade: { relief: "weave", deep: 0.35, laid: true },
   ceramic: { relief: "stone", deep: 0 }, stone: { relief: "stone", deep: 0.55 }, "dark-stone": { relief: "stone", deep: 0.9 },
-  steel: { relief: "brushed", deep: 1 }, leaf: { relief: "plaster", deep: 0 }, warning: { relief: "plaster", deep: 0 },
+  steel: { relief: "brushed", deep: 1 }, soil: { relief: "pile", deep: 0.9, laid: true }, leaf: { relief: "plaster", deep: 0 }, warning: { relief: "plaster", deep: 0 },
 };
 export const CLOTH = WOVEN;
 /** Rugs are flat, and knotted instead of woven. */
@@ -52,6 +54,8 @@ export function createFinishes(shared: MaterialParameters = {}): Finishes {
   const solid = {} as Record<keyof typeof PALETTE, Material>;
   for (const name of Object.keys(PALETTE) as (keyof typeof PALETTE)[])
     solid[name] = new MeshStandardMaterial({ name, ...PALETTE[name], ...shared });
+  // Rays meet both sides of a leaf, whatever its colour.
+  solid.leaf.side = solid.warning.side = DoubleSide;
   return {
     ...solid,
     glass: new MeshPhysicalMaterial({

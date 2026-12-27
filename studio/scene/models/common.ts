@@ -86,26 +86,13 @@ export function disc(m: Sculptor, finish: Finish, w: number, d: number, y: numbe
   m.loft(finish, [ring(edge, y, 0, -1), ring(edge, y, 1, -1), ring(0, y + edge, 1, 0), ring(0, y + h - 6, 1, 0), ring(2, y + h - 2, 0.7, 0.7), ring(7, y + h, 0, 1)], { round: 9 });
 }
 
-/** How wide a leaf is along its length: a thin stem, then a broad blade. */
-const BLADE = [[0, 0.07], [0.3, 0.07], [0.42, 0.72], [0.6, 1], [0.82, 0.7], [1, 0]] as const;
-const SMALL_BLADE = [[0, 0.12], [0.35, 0.7], [0.65, 1], [1, 0]] as const;
-/** Leaves that arch out of (`x`, `y`, `z`) and reach `w` by `d`. The longest point along the axes, so the plant fills its footprint. */
-export function foliage(m: Sculptor, x: number, y: number, z: number, w: number, d: number, height: number, many: boolean) {
-  const tiers = many
-    ? [{ n: 8, reach: 1, rise: 0.56, half: 0.25, turn: 0 }, { n: 7, reach: 0.8, rise: 0.84, half: 0.24, turn: 0.4 }, { n: 6, reach: 0.5, rise: 1.08, half: 0.2, turn: 0.7 }]
-    : [{ n: 8, reach: 1, rise: 0.8, half: 0.22, turn: 0 }, { n: 5, reach: 0.6, rise: 1.1, half: 0.2, turn: 0.4 }];
-  for (const { n, reach, rise, half, turn } of tiers) for (let i = 0; i < n; i++) {
-    const long = reach * (i % 2 ? 0.86 : 1), top = rise * (1 + 0.1 * Math.sin(i * 2.4 + n)), angle = (i + turn) / n * 2 * Math.PI, cos = Math.cos(angle), sin = Math.sin(angle);
-    m.leaf("leaf", (many ? BLADE : SMALL_BLADE).map(([t, wide]) => {
-      const r = long * t ** 1.25, side = half * wide;
-      return { x: x + cos * r * w / 2, y: y + Math.sin(t * 2.25) * top * height, z: z + sin * r * d / 2, sx: -sin * side * w / 2, sz: cos * side * d / 2 };
-    }));
-  }
-}
-
-/** A tapered pot with earth in it. */
-export function pot(m: Sculptor, x: number, z: number, y: number, w: number, d: number, h: number) {
-  const ring = (k: number, at: number, out: number, up: number) => ({ x, z, w: w * k, d: d * k, rx: w * k / 2, rz: d * k / 2, y: at, out, up });
-  m.loft("clay", [ring(0.72, y, 0, -1), ring(0.72, y, 1, -0.2), ring(1, y + h, 1, -0.2), ring(1, y + h, 0, 1), ring(0.88, y + h, 0, 1), ring(0.88, y + h, -1, 0), ring(0.86, y + h * 0.86, -1, 0)], { round: 4, open: "end" });
-  m.loft("walnut", [ring(0.87, y + h * 0.88, 0, 1)], { round: 4, open: "start", plank: false });
+/** How far the earth in a pot lies below its rim, as a share of its height, and how wide it is. */
+const EARTH = { deep: 0.13, wide: 0.86 };
+export const earthIn = (y: number, w: number, h: number) => ({ y: y + h * (1 - EARTH.deep), r: w * EARTH.wide / 2 });
+/** A tapered pot with a soft rim and earth in it. A `small` one has fewer sides. */
+export function pot(m: Sculptor, x: number, z: number, y: number, w: number, d: number, h: number, small = false) {
+  const ring = (k: number, at: number, out: number, up: number) => ({ x, z, w: w * k, d: d * k, rx: w * k / 2, rz: d * k / 2, y: y + h * at, out, up }), round = small ? 3 : 4;
+  const body = [ring(0.7, 0, 1, -0.2), ring(0.93, 0.8, 1, -0.2)], rim = [ring(1, 0.84, 1, -0.3), ring(1, 0.94, 1, 0.25), ring(0.96, 1, 0.3, 1), ring(0.9, 0.985, -0.7, 0.7), ring(EARTH.wide, 1 - EARTH.deep - 0.03, -1, 0)];
+  m.loft("clay", small ? [body[0], rim[0], rim[2], rim[4]].flatMap(each => each ?? []) : [...body, ...rim], { round, open: "both" });
+  m.loft("soil", [ring(EARTH.wide, 1 - EARTH.deep, 0.15, 1)], { round, open: "start", crown: h * 0.05, plank: false });
 }

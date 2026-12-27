@@ -2,6 +2,7 @@ import {
   Box3,
   DirectionalLight,
   Group,
+  type Material,
   MOUSE,
   Mesh,
   MeshBasicMaterial,
@@ -232,6 +233,15 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     const distance = camera.position.distanceTo(controls.target);
     camera.near = Math.max(0.02, Math.min(0.5, distance / 40));
   };
+  /** Starts all shaders of the outside together. Drawn one by one, each would wait for the one before it. */
+  let started = false;
+  const start = () => {
+    started = true;
+    const materials = new Map<Material, Mesh>();
+    // Meshes that only answer rays are not visible, and need no shader.
+    scene.traverseVisible(object => { if (object instanceof Mesh && !materials.has(object.material)) materials.set(object.material, object); });
+    for (const mesh of materials.values()) renderer.compile(mesh, camera, scene);
+  };
   const render = () => {
     frame = 0;
     if (lost || disposed) return;
@@ -239,6 +249,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     camera.far = camera.position.distanceTo(sphere.center) + groundReach(sphere.radius);
     camera.updateProjectionMatrix();
     if (within && interior?.prepare(renderer)) requestRender();
+    if (!started && !within) start();
     renderer.render(scene, camera);
     if (model.refine()) requestRender();
   };
