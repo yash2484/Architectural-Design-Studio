@@ -118,7 +118,7 @@ Lamps lampsAt(int room, vec3 place, vec3 level, vec3 facing, float gloss) {
     all.light += strong * turned * arrives;
     if (gloss > 0.01) {
       // The lamp in the mirror, with an edge that is softer on a rougher surface.
-      float blur = mix(0.3, 0.012, gloss), size = lamp.w / far, off = length(cross(mirrored, way));
+      float blur = mix(0.3, 0.012, gloss), size = 0.5 * lamp.w / far, off = length(cross(mirrored, way));
       if (dot(mirrored, way) > 0.0) all.shine += arrives * 3.4 * size * size / (size * size + blur * blur) * (1.0 - smoothstep(max(0.0, size - blur), size + blur * 2.0, off));
     }
   }
@@ -142,5 +142,6 @@ float lampsInAir(vec3 from, vec3 to) {
     float glow = (atan((far - along) / off) + atan(along / off)) / off - 1.9;
     sum += more.x * max(0.0, glow) * smoothstep(-0.12, 0.12, far - along) * smoothstep(0.0, 1.2, along);
   }
-  return 0.016 * sum;
+  // Many lamps in a row must not turn the room into fog.
+  return 0.095 * (1.0 - exp(-0.13 * sum));
 }`;

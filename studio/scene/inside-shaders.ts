@@ -309,7 +309,7 @@ void main() {
     if (room > 0) {
       float spot = min(1.0, lampsAt(room, vPlace, facing, facing, 0.97).shine * 0.5);
       gl_FragColor.a = max(gl_FragColor.a, 0.1);
-      gl_FragColor = mix(gl_FragColor, vec4(LAMPLIGHT, 1.0), spot * 0.7);
+      gl_FragColor = mix(gl_FragColor, vec4(LAMPLIGHT * vec3(1.0, 0.92, 0.75), 1.0), spot * 0.6);
     }
   #endif
   ${finish("vPlace")}

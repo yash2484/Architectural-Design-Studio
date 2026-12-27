@@ -328,7 +328,7 @@ const flux = ({ power, spread: [down, side, up] }: Lit) => power * PI * 2 / 3 * 
 const BASIC = 0.55;
 /** This much light on average makes a room look well lit. The eye makes up for only a part of what is missing. */
 const COSY = 0.34, BRIGHT = 0.58;
-const eased = (average: number) => BRIGHT * min(1.2, max(0.5, (average / COSY) ** 0.35));
+const eased = (average: number) => BRIGHT * min(1.15, max(0.6, (average / COSY) ** 0.35));
 /** Light of a lamp on a surface that faces it, at this distance to each side. */
 function shining({ power, spread: [down, side, up], radius }: Lit, dx: number, dy: number, dz: number): number {
   const far = dx * dx + dy * dy + dz * dz + radius * radius, slope = dy * dy / far;
@@ -338,9 +338,10 @@ function shining({ power, spread: [down, side, up], radius }: Lit, dx: number, d
 /** Works out the light in one room at dusk: what comes from its lamps and goes around in it, from other rooms and from the sky. The lamps themselves shine in the shaders. */
 function lamplit(room: Enclosure, shape: Shape, lamps: readonly Lit[], average: number, others: readonly number[]): RoomLight {
   const { low, size, high } = shape, nx = max(3, ceil(size[0] / STEP) + 1), nz = max(3, ceil(size[1] / STEP) + 1);
-  const gain = eased(average) / max(1e-4, average), through = (beyond: number) => min((others[beyond] ?? 0) * PALE, 1.4 * eased(others[beyond] ?? 0) / gain);
+  const about = eased(average) / max(1e-4, average), through = (beyond: number) => min((others[beyond] ?? 0) * PALE, 1.4 * eased(others[beyond] ?? 0) / about);
   const outside = room.gaps.filter(({ beyond }) => beyond === undefined), inside = room.gaps.filter(({ beyond }) => beyond !== undefined);
   const sky = inRow(openings(outside, 1.1, () => 0).map(source => ({ ...source, light: DUSK }))), doors = inRow(openings(inside, 0.7, through)), six = new Float64Array(6), patches = shape.patches();
+  let arriving = 0;
   for (const patch of patches) {
     const x = patch.x + patch.nx * 0.02, y = patch.y + patch.ny * 0.02, z = patch.z + patch.nz * 0.02;
     gather(six, x, y, z, seenFrom(doors, x, z, shape));
@@ -350,10 +351,13 @@ function lamplit(room: Enclosure, shape: Shape, lamps: readonly Lit[], average: 
       // A patch right beside a lamp stands for a whole square metre, so it counts as further away.
       if (facing > 0 && (!shape.bent || shape.sees(x, z, lamp.x, lamp.z))) light += shining({ ...lamp, radius: max(lamp.radius, 0.5) }, dx, dy, dz) * facing / sqrt(dx * dx + dy * dy + dz * dz);
     }
+    arriving += light * patch.area / shape.surface;
     patch.light = light * (patch.ny > 0 ? luminance(room.floor) : patch.ny < 0 ? 0.86 : luminance(room.walls));
   }
   const pale = luminance(room.walls) * 0.55 + luminance(room.floor) * 0.25 + 0.2 * 0.85, bounced = patches.reduce((sum, { light, area }) => sum + light * area, 0) / shape.surface;
   const rest = bounced * pale / (1 - min(0.85, pale)), basic = lamps.length ? 0 : BASIC * shape.area / shape.surface / (1 - PALE) * 0.8, back = inRow(patches);
+  // What the room really looks like: white walls make more of the same lamps than dark ones.
+  const seen = max(1e-4, arriving + bounced + rest + basic), gain = eased(seen) / seen;
   const values = new Float32Array(nx * nz * LEVELS * 3 * VALUES), block = nx * nz * LEVELS * VALUES, shade = (away: number) => 1 - 0.16 * exp(-away / 0.3);
   // Light that lamps throw at the walls changes slowly, so every second place is enough and the ones between take the middle.
   const cx = max(2, ceil(size[0] / 0.7) + 1), cz = max(2, ceil(size[1] / 0.7) + 1), cy = 4, coarse = new Float32Array(cx * cz * cy * 12);
