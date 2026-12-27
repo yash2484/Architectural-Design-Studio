@@ -21,7 +21,7 @@ function drawn(model: Model, name?: string): number {
     const { geometry, visible } = drawnBy(model, layer), index = geometry.getIndex(), finish = geometry.getAttribute("finish");
     if (!visible || !index) return sum;
     let count = 0;
-    for (let i = 0; i < index.count; i += 3) if (index.getX(i) !== index.getX(i + 1) && (!name || NAMES[finish.getX(index.getX(i))] === name)) count++;
+    for (let i = 0; i < index.count; i += 3) if (index.getX(i) !== index.getX(i + 1) && (!name || NAMES[Math.trunc(finish.getX(index.getX(i)))] === name)) count++;
     return sum + count;
   }, 0);
 }
@@ -42,7 +42,7 @@ function compare(model: Model, label: string) {
     for (let i = 0; i < from.count; i++) {
       worst = Math.max(worst, a.fromBufferAttribute(from, i).applyMatrix4(mesh.matrixWorld).distanceTo(b.fromBufferAttribute(position, vertex + i)),
         a.fromBufferAttribute(facing, i).transformDirection(mesh.matrixWorld).distanceTo(b.fromBufferAttribute(normal, vertex + i)));
-      if (layer !== "furniture-glass" && NAMES[finish.getX(vertex + i)] !== mesh.material.name) wrong++;
+      if (layer !== "furniture-glass" && NAMES[Math.trunc(finish.getX(vertex + i))] !== mesh.material.name) wrong++;
     }
     next.set(layer, start + index.count);
     vertex += from.count;

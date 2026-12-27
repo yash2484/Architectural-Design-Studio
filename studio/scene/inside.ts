@@ -4,9 +4,10 @@ import {
   RedFormat, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, type Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from "three";
 import { type BuildingModel, HEIGHTS_MM } from "./building.ts";
-import { isWall, PALETTE, type Surface } from "./finishes.ts";
-import { GRAIN, NAMES } from "./furnishings.ts";
-import { type RoomLight, RoomLights, LEVELS } from "./roomlight.ts";
+import { isPaint, isWall, PALETTE, type Surface } from "./finishes.ts";
+import { feelUniform, GRAIN, NAMES } from "./furnishings.ts";
+import { feelUniforms } from "./relief.ts";
+import { type Gap, type RoomLight, RoomLights, LEVELS, PANES } from "./roomlight.ts";
 import { ceilings, enclosures, type RoomMap, roomMap } from "./roommap.ts";
 import { backdropShader, glassShader, surfaceShader } from "./inside-shaders.ts";
 
@@ -21,8 +22,8 @@ const CLUTTER = 0.125;
 /** Milliseconds for new light in one frame, after a change while someone is inside. */
 const WORK_MS = 5;
 
-/** Finishes that are only ever cloth. The others are paint or clay as well. */
-const WOVEN = new Set<string>(["linen", "charcoal", "blue"]);
+/** What a roller leaves on a painted wall. It is too fine to see from outside. */
+const ROLLER = feelUniforms({ relief: "plaster", deep: 1, laid: true });
 
 /** A texture that keeps its place on the graphics card while its size stays the same. */
 class Slot {
@@ -143,6 +144,8 @@ export class Inside {
   #standing = "";
   /** Follows furniture that may have moved, one frame after everything else. */
   #moved: (() => void) | undefined;
+  /** The windows of each room, as the shaders read them. */
+  #panes: readonly (readonly number[])[] = [];
   /** The light that is in `#volume`. */
   #lit: readonly Float32Array[] = [];
 
@@ -154,7 +157,7 @@ export class Inside {
       uClutterLow: { value: new Vector3() }, uClutterSize: { value: new Vector3(1, 1, 1) },
       uSunShadow: { value: null }, uSunView: { value: new Matrix4() }, uSun: { value: LOW_SUN }, uSoft: { value: new Vector2() },
     };
-    this.#ceiling = new Mesh(undefined, this.#surface("ceiling", { CEILING: "" }, { uColor: { value: new Color(0xfffbf3) }, uGloss: { value: 0 } }));
+    this.#ceiling = new Mesh(undefined, this.#surface("ceiling", { CEILING: "", MATTE: "" }, { uColor: { value: new Color(0xfffbf3) }, uRough: { value: 1 } }));
     this.#ceiling.name = "ceiling";
     this.#ceiling.renderOrder = 2;
     this.#backdrop = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({ name: "backdrop", ...backdropShader, uniforms: this.#uniforms, side: DoubleSide, depthWrite: false }));
@@ -174,21 +177,21 @@ export class Inside {
   }
 
   /** How a surface looks from inside. It keeps the colour, pattern and offset it has from outside. */
-  #look(source: Material, grain: Texture): Material {
+  #look(source: Material, grain: Texture, relief: Texture): Material {
     let look = this.#looks.get(source.name);
     if (look) return look;
-    const { name } = source, { color, map, roughness } = source as MeshStandardMaterial, gloss = Math.max(0, 1 - (roughness ?? 1)) ** 1.5;
+    const { name } = source, { color, map, roughness } = source as MeshStandardMaterial, shape = source.userData.relief as Record<string, Uniform> | undefined, paint = isPaint(name as Surface);
     if (name === "contact") {
       look = source.clone();
       look.opacity = 0.7;
     } else if (name === "glazing" || name === "glass") look = new ShaderMaterial({ name, ...glassShader, uniforms: { ...this.#uniforms, uPane: { value: name === "glass" ? 1 : 0 } }, transparent: true, depthWrite: false });
-    else if (name === "furniture") look = this.#surface(name, { FURNITURE: "", KINDS: String(NAMES.length) }, {
+    else if (name === "furniture") look = this.#surface(name, { FURNITURE: "", POLISHED: "", KINDS: String(NAMES.length) }, {
       uGrain: { value: grain }, uGrainSize: { value: grain.repeat }, uTints: { value: NAMES.map(kind => new Color(PALETTE[kind].color)) },
-      uLooks: { value: NAMES.map(kind => { const { roughness, emissiveIntensity = 0 } = PALETTE[kind] as { roughness: number; emissiveIntensity?: number }; return new Vector4((1 - roughness) ** 1.5, WOVEN.has(kind) ? 0.35 : 0, GRAIN[kind] ?? 0, emissiveIntensity); }) },
-      uGlow: { value: new Color(PALETTE.shade.emissive) },
+      uLooks: { value: NAMES.map(kind => { const { roughness, emissiveIntensity = 0 } = PALETTE[kind] as { roughness: number; emissiveIntensity?: number }; return new Vector4(roughness, kind === "steel" ? 1 : 0, GRAIN[kind] ?? 0, emissiveIntensity); }) },
+      uGlow: { value: new Color(PALETTE.shade.emissive) }, uRelief: { value: relief }, ...feelUniform,
     });
-    else look = this.#surface(name, map ? { PATTERN: "", ...(map === grain ? { WOOD: "" } : {}), ...(name.endsWith("boards") ? { BOARDS: "" } : {}) } : {}, {
-      uColor: { value: color }, uGloss: { value: gloss }, ...(map ? { uMap: { value: map }, uRepeat: { value: map.repeat }, uGrain: { value: grain } } : {}),
+    else look = this.#surface(name, { ...(map ? { PATTERN: "", ...(map === grain ? { WOOD: "" } : {}), ...(name.endsWith("boards") ? { BOARDS: "" } : {}) } : {}), ...(shape ? { SHAPED: "" } : {}), ...(paint ? { PAINTED: "" } : {}), ...((roughness ?? 1) > 0.9 ? { MATTE: "" } : shape && map !== grain ? { POLISHED: "" } : {}) }, {
+      uColor: { value: color }, uRough: { value: roughness ?? 1 }, uRelief: { value: relief }, ...shape, ...(paint ? { uFeel: { value: ROLLER[0] }, uFine: { value: ROLLER[1] } } : {}), ...(map ? { uMap: { value: map }, uRepeat: { value: map.repeat }, uGrain: { value: grain } } : {}),
     });
     look.polygonOffset = source.polygonOffset;
     look.polygonOffsetFactor = source.polygonOffsetFactor;
@@ -223,7 +226,7 @@ export class Inside {
       const { name } = mesh;
       if (name === "ground") continue;
       const twin = this.#twin(mesh, this.#twins, this.group), wall = isWall(name as Surface);
-      if (mesh.visible) twin.material = this.#look(mesh.material as Material, model.grain);
+      if (mesh.visible) twin.material = this.#look(mesh.material as Material, model.grain, model.relief);
       // Walls first, because they hide most of the home.
       twin.renderOrder = wall ? 0 : 1;
       if (wall || ["cut", "trim", "joinery", "door", "furniture"].includes(name)) this.#twin(mesh, this.#casters, this.#stage);
@@ -243,7 +246,10 @@ export class Inside {
       this.#shape = shape;
       this.#cover(roomMap(view), floor, high);
       // At first all light is made at once. Later the walls move at once and the light of each room follows within a few frames.
-      this.#lights.plan(enclosures(plan, view), high, LOW_SUN);
+      const rooms = enclosures(plan, view), size = ({ lo, hi, sill, head }: Gap) => (hi - lo) * (head - sill);
+      this.#panes = rooms.map(({ gaps }) => gaps.filter(({ beyond }) => beyond === undefined).sort((a, b) => size(b) - size(a)).slice(0, PANES)
+        .flatMap(({ along, at, lo, hi, sill, head }) => [along ? 1 : 0, at, lo, hi, floor + sill, floor + head, 0, 0]));
+      this.#lights.plan(rooms, high, LOW_SUN);
       this.#dark = first ? !this.#lights.work() : true;
       this.#illuminate(this.#lights.rooms);
     }
@@ -274,14 +280,15 @@ export class Inside {
       x += nx;
       tall = Math.max(tall, nz);
     }
-    const height = Math.max(8, Math.ceil((y + tall) / 8) * 8), depth = 3 * LEVELS, all = new Uint16Array(same ? 0 : width * height * depth * 4), count = Math.max(1, rooms.length), table = new Float32Array(count * 4 * 4);
+    const height = Math.max(8, Math.ceil((y + tall) / 8) * 8), depth = 3 * LEVELS, all = new Uint16Array(same ? 0 : width * height * depth * 4), count = Math.max(1, rooms.length), across = 4 + 2 * PANES, table = new Float32Array(count * across * 4);
     rooms.forEach(({ nx, nz, values, low, size, tint, sunny }, i) => {
       const [u, v] = places[i] as readonly [number, number], light = same ? all : halved(values), row = nx * 4;
       for (let layer = 0; layer < depth && !same; layer++) for (let k = 0; k < nz; k++) {
         const from = (layer * nz + k) * row;
         all.set(light.subarray(from, from + row), ((layer * height + v + k) * width + u) * 4);
       }
-      table.set([...low, 1 / size[0], 1 / size[1], (u + 0.5) / width, (v + 0.5) / height, (nx - 1) / width, (nz - 1) / height, ...tint, sunny ? 1 : 0], i * 16);
+      table.set([...low, 1 / size[0], 1 / size[1], (u + 0.5) / width, (v + 0.5) / height, (nx - 1) / width, (nz - 1) / height, ...tint, sunny ? 1 : 0], i * across * 4);
+      table.set(this.#panes[i] ?? [], (i * across + 4) * 4);
     });
     if (!same) this.#volume.write(all, [width, height, depth], () => {
       const texture = flat(new Data3DTexture(all, width, height, depth), LinearFilter) as Data3DTexture;
@@ -289,7 +296,7 @@ export class Inside {
       texture.type = HalfFloatType;
       return texture;
     });
-    this.#table.write(table, [4, count], () => flat(new DataTexture(table, 4, count, RGBAFormat, FloatType), NearestFilter));
+    this.#table.write(table, [across, count], () => flat(new DataTexture(table, across, count, RGBAFormat, FloatType), NearestFilter));
   }
 
   /** Notes how much of the space around each place is taken up by furniture, which keeps light away from what is near it. */

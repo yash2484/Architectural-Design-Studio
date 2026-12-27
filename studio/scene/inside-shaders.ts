@@ -1,4 +1,6 @@
-import { LEVELS } from "./roomlight.ts";
+import { feelVertex } from "./furnishings.ts";
+import { reliefShader } from "./relief.ts";
+import { LEVELS, PANES } from "./roomlight.ts";
 
 /** What everything in a room needs to know about light. The numbers it reads were worked out when the plan changed. */
 const lighting = /* glsl */`
@@ -56,6 +58,27 @@ float sunlight(vec3 place, vec3 facing) {
   return sum;
 }
 
+/** The share of one window in what a surface mirrors. It is on a wall line at pane.y, from pane.z to pane.w along it. */
+float paneIn(vec4 pane, vec2 tall, vec3 place, vec3 way, float rough) {
+  vec2 from = mix(place.xz, place.zx, pane.x), to = mix(way.xz, way.zx, pane.x);
+  float far = (pane.y - from.x) / (abs(to.x) < 1e-5 ? 1e-5 : to.x), soft = 0.012 + abs(far) * rough * rough * 0.9;
+  vec2 hit = vec2(from.y, place.y) + vec2(to.y, way.y) * far, middle = vec2(pane.z + pane.w, tall.x + tall.y) * 0.5, wide = vec2(pane.w - pane.z, tall.y - tall.x);
+  // A window that blurs into its surroundings spreads the same light over more of them.
+  vec2 share = clamp((wide * 0.5 - abs(hit - middle)) / (2.0 * soft) + 0.5, 0.0, 1.0) * min(vec2(1.0), wide / (2.0 * soft));
+  return step(0.0, far) * share.x * share.y;
+}
+/** How much of the sky a polished surface shows, through the largest windows of its room. A rougher one blurs them with distance. */
+float windowsIn(int room, vec3 place, vec3 way, float rough) {
+  float seen = 0.0;
+  // Without branches, because drivers take long to compile those in a loop.
+  #pragma unroll_loop_start
+  for ( int i = 0; i < ${PANES}; i ++ ) {
+    seen += paneIn(texelFetch(uTable, ivec2(4 + 2 * UNROLLED_LOOP_INDEX, room - 1), 0), texelFetch(uTable, ivec2(5 + 2 * UNROLLED_LOOP_INDEX, room - 1), 0).xy, place, way, rough);
+  }
+  #pragma unroll_loop_end
+  return min(seen, 1.0);
+}
+
 /** Hides the steps between the few tones of a pale wall. */
 float noise() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5; }
 `;
@@ -73,7 +96,9 @@ varying vec3 vPlace, vFacing;
   uniform vec3 uTints[KINDS];
   uniform vec4 uLooks[KINDS];
   flat varying vec3 vTint;
-  flat varying vec4 vLook;
+  flat varying vec4 vLook, vFeel;
+  flat varying vec3 vFine;
+  ${feelVertex}
 #endif
 varying vec2 vPattern;
 void main() {
@@ -83,6 +108,8 @@ void main() {
   #ifdef FURNITURE
     vTint = uTints[int(finish)];
     vLook = uLooks[int(finish)];
+    vFeel = uFeels[feelOf(finish)];
+    vFine = uFines[feelOf(finish)];
   #endif
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
 }`,
@@ -93,10 +120,21 @@ varying vec2 vPattern;
   uniform vec2 uGrainSize;
   uniform vec3 uGlow;
   flat varying vec3 vTint;
-  flat varying vec4 vLook;
+  flat varying vec4 vLook, vFeel;
+  flat varying vec3 vFine;
 #else
   uniform vec3 uColor;
-  uniform float uGloss;
+  uniform float uRough;
+#endif
+#if defined(SHAPED) || defined(PAINTED)
+  uniform vec4 uFeel;
+  uniform vec3 uFine;
+#endif
+#ifdef SHAPED
+  uniform sampler2D uOwn;
+#endif
+#if defined(FURNITURE) || defined(SHAPED) || defined(PAINTED)
+  ${reliefShader}
 #endif
 #if defined(FURNITURE) || defined(PATTERN)
   uniform sampler2D uGrain;
@@ -109,16 +147,20 @@ varying vec2 vPattern;
 #endif
 ${lighting}
 void main() {
-  vec3 facing = normalize(vFacing), glow = vec3(0.0);
+  // The level is how the surface lies as a whole, and facing how it does here.
+  vec3 level = normalize(vFacing), facing = level, glow = vec3(0.0);
+  float metal = 0.0;
   #ifdef FURNITURE
     vec3 color = vTint * mix(1.0, wood(vPattern * uGrainSize), vLook.z);
-    // Threads that cross, which only show from near by.
-    color *= 1.0 + vLook.y * (texture(uGrain, vPattern * vec2(3.1, 11.0)).r + texture(uGrain, vPattern.yx * vec2(3.3, 12.0)).r - 1.7);
-    float gloss = vLook.x;
+    Touch felt = touch(vFeel, vFine, vPattern, vPlace, level, WHOLE);
+    color *= felt.open;
+    facing = felt.facing;
+    float rough = vLook.x + felt.rough * 0.5;
+    metal = vLook.y;
     glow = uGlow * vLook.w;
   #else
     vec3 color = uColor;
-    float gloss = uGloss;
+    float rough = uRough;
     #ifdef PATTERN
       #ifdef WOOD
         color *= wood(vPattern * uRepeat) * 0.85;
@@ -129,9 +171,21 @@ void main() {
         color *= 0.7 + 0.3 * texture(uGrain, vPattern * vec2(0.9, 4.3)).r / 0.85;
       #endif
     #endif
+    #if defined(SHAPED) || defined(PAINTED)
+      #ifdef SHAPED
+        vec4 own = texture(uOwn, vPattern * uRepeat);
+      #else
+        vec4 own = WHOLE;
+      #endif
+      Touch felt = touch(uFeel, uFine, vPattern, vPlace, level, own);
+      color *= felt.open;
+      facing = felt.facing;
+      rough += felt.rough * 0.5;
+    #endif
   #endif
+  float gloss = pow(1.0 - clamp(rough, 0.05, 1.0), 1.5);
 
-  int room = roomAt(vPlace, facing);
+  int room = roomAt(vPlace, level);
   vec3 light;
   vec3 shine = vec3(0.0);
   float direct = dot(facing, uSun);
@@ -139,19 +193,34 @@ void main() {
   if (room == 0) light = DAY * (0.78 + 0.1 * facing.y);
   else {
     Air air = airAt(room, vPlace);
-    float open = openness(vPlace, facing);
+    float open = openness(vPlace, level);
     #ifdef CEILING
       open *= 1.0 - 0.13 * textureLod(uWalls, (vPlace.xz - uPlan.xy) * uPlan.zw, 0.0).r;
     #endif
     light = coloured(air, towards(air, facing)) * open;
     sunny = air.sunny && vPlace.y < uLevels.z;
-    if (gloss > 0.0) {
+    #ifndef MATTE
+    if (gloss > 0.01) {
       vec3 view = normalize(vPlace - cameraPosition), way = reflect(view, facing);
-      shine = coloured(air, towards(air, way)) * open * gloss * (0.05 + 0.6 * pow(1.0 - max(0.0, -dot(view, facing)), 4.0));
+      // What it mirrors is the light some way off, which is brighter towards a window.
+      Air there = airAt(room, vPlace + way * 1.3);
+      float edge = pow(1.0 - max(0.0, -dot(view, facing)), 4.0);
+      vec3 seen = coloured(there, towards(there, way)) * open;
+      #ifdef POLISHED
+        seen += DAY * 2.2 * windowsIn(room, vPlace, way, rough) * openness(vPlace + way * 0.35, way);
+      #endif
+      shine = seen * gloss * (0.05 + 0.6 * edge);
+      if (metal > 0.0) shine = mix(shine, seen * color * (0.75 + 0.25 * edge), 0.65 * metal);
+      if (sunny) {
+        // The sun itself, as a spot that is smaller on a smoother surface.
+        float spot = max(0.0, dot(way, uSun));
+        if (spot > 0.5) shine += SUNLIGHT * gloss * 1.6 * pow(spot, mix(12.0, 220.0, gloss)) * sunlight(vPlace, level);
+      }
     }
+    #endif
   }
-  if (sunny && direct > 0.0) light += SUNLIGHT * 1.1 * direct * sunlight(vPlace, facing);
-  gl_FragColor = vec4(color * light + shine + glow, 1.0);
+  if (sunny && direct > 0.0) light += SUNLIGHT * 1.1 * direct * sunlight(vPlace, level);
+  gl_FragColor = vec4(color * light * (1.0 - 0.65 * metal) + shine + glow, 1.0);
   ${finish}
 }`,
 };

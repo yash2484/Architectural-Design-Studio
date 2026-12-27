@@ -17,6 +17,8 @@ export interface Gap {
   /** The room on the other side, or nothing where that is outside. */
   readonly beyond: number | undefined;
 }
+/** How many windows of a room its polished surfaces mirror, the largest ones first. */
+export const PANES = 3;
 /** Red, green and blue in linear light. */
 export type Tint = readonly [number, number, number];
 export interface Enclosure {

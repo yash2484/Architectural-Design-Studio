@@ -1,6 +1,6 @@
 import { Box3, type BufferGeometry, Group, type Intersection, type Material, Mesh, type Texture } from "three";
 import { analyze } from "../../packages/plan/engine.ts";
-import { type FloorFinish, floorFinish, wallFinish } from "../../packages/plan/finishes.ts";
+import { type FloorFinish, floorFinish, presentFinishes, wallFinish } from "../../packages/plan/finishes.ts";
 import type { Box, FurnitureKind, Item, Opening, Plan, Point } from "../../packages/plan/model.ts";
 import {DOOR_HEAD_MM,furnitureBounds,furnitureClashes,furnitureForm,furnitureHeights,furnitureHitsWall,furnitureObstacleBoxes,hangs,liesFlat,overlap} from '../../packages/plan/furniture.ts';
 import { dressing } from "./dressing.ts";
@@ -399,7 +399,7 @@ export class Building {
           mesh.userData=(object as Group).userData;(object as Group).add(mesh);
           return {mesh,part:finish};
         });
-        placed={item,object,parts:meshes,bounds:new Box3().setFromObject(object),height:elevation+lift,overlaps:false,shaded:new Map(),
+        placed={item,object,parts:meshes,upholstered:!!presentFinishes(kind).fabric,bounds:new Box3().setFromObject(object),height:elevation+lift,overlaps:false,shaded:new Map(),
           ...(flat?{rug:{box:bounds,height:lift+RUG_TOP_MM,round:kind==='round-rug'}}:hangs(item)?{}:{halo:haloOf(kind,bounds)})};
       }
       next.set(item.id,placed);
@@ -610,7 +610,7 @@ export class BuildingModel {
   // The offset keeps the item, and its warning, in front. A slope factor would pull edge-on legs and doors through thin tops.
   readonly #finishes = createFinishes({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
   /** Draws the furniture of the building. Add its meshes to the scene next to `root`, which only answers rays. */
-  readonly furnishings = new Furnishings(this.#finishes, this.#surfaces.grain, this.#surfaces.surfaces.contact);
+  readonly furnishings = new Furnishings(this.#finishes, this.#surfaces, this.#surfaces.surfaces.contact);
   /** Draws everything else of the building in the same way. */
   readonly shell = new Shell();
   #plan: Plan | undefined;
@@ -633,6 +633,9 @@ export class BuildingModel {
 
   /** The pattern of all wood. */
   get grain(): Texture { return this.#surfaces.grain; }
+  get relief(): Texture { return this.#surfaces.relief; }
+  /** Draws one more pattern of the surfaces. Returns whether any is left. They come after the first picture, which would wait for them otherwise. */
+  refine(): boolean { return this.#surfaces.refine(); }
 
   /** Every material the building has used so far, also those it does not show now. */
   get materials(): readonly Material[] { return [...this.#surfaces.made, ...Object.values(this.#finishes), this.furnishings.material]; }

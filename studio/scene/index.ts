@@ -240,6 +240,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     camera.updateProjectionMatrix();
     if (within && interior?.prepare(renderer)) requestRender();
     renderer.render(scene, camera);
+    if (model.refine()) requestRender();
   };
   const requestRender = () => {
     if (frame || lost || disposed) return;
