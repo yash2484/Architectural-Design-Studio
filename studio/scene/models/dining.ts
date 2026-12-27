@@ -1,10 +1,11 @@
+import { tableCorner } from "../../../packages/plan/furniture.ts";
 import { ENDS, GAP, legs } from "./common.ts";
 import type { Sculptor } from "./shapes.ts";
 
 const { min, max } = Math;
 
 export function dining(m: Sculptor, w: number, d: number) {
-  const corner = min(300, min(w, d) * 0.224), inset = max(corner * 0.42, min(w, d) * 0.1), size = min(76, min(w, d) * 0.16);
+  const corner = tableCorner(w, d), inset = max(corner * 0.42, min(w, d) * 0.1), size = min(76, min(w, d) * 0.16);
   m.block("oak", { y: 704, w, h: 36, d }, { corner, edge: 8, under: 16, round: 7, bevel: 2 });
   legs(m, w, d, inset, 706, size, size * 0.62);
   for (const s of ENDS) {

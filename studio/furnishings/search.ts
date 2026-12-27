@@ -31,8 +31,9 @@ export function groupFurniture(entries: readonly FurnitureCatalogEntry[]): { gro
 /**
  * Pixels per millimetre for a picture of at most 100 by 64 pixels.
  * One scale for all would shrink a stool to a dot beside a rug. The exponent keeps small objects smaller, but readable.
+ * A wall light is so small that it is shown as large as a stool.
  */
 export function pictureScale(width: number, height: number): number {
   const long = Math.max(width, height);
-  return Math.min((100 * Math.min(1, long / 2400) ** 0.6) / long, 100 / width, 64 / height);
+  return Math.min((100 * Math.min(1, Math.max(400, long) / 2400) ** 0.6) / long, 100 / width, 64 / height);
 }

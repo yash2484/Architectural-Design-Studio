@@ -400,8 +400,8 @@ test("a place is a room, a doorway between two or outside", () => {
 });
 
 test("only the heights that furniture has anyway decide what is in the way", () => {
-  // Nothing in the catalog hangs above a head today, so this only holds the rule for each kind.
-  for (const kind of ["bed", "fridge", "wall-cabinet", "round-rug", "rug", "plant"] as FurnitureKind[]) {
+  // Lights above a head let people pass. A pendant hangs lower and expects a table below it.
+  for (const kind of ["bed", "fridge", "wall-cabinet", "round-rug", "rug", "plant", "ceiling-light", "chandelier", "bar-pendants", "mirror-light", "pendant", "wall-light", "table-lamp"] as FurnitureKind[]) {
     const item = { ...piece(kind, around(2000, 2000, 600)), id: "one" }, { free } = prepare({ ...pair(), items: [item] });
     assert.equal(free({ x: 2000, y: 2000 }), liesFlat(item) || furnitureHeights(item)[0] >= BODY_MM.head, kind);
   }

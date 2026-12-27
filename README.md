@@ -52,7 +52,7 @@ The studio is made for a desktop first. On a small screen you can still view, ed
 | --- | --- |
 | Suggested layouts | Enter the size of a home with two or three bedrooms, and compare up to three furnished plans with their areas and drawbacks |
 | Plan | Start with a room by its size, draw and move walls, add doors, windows and passages, name rooms, and set clear room sizes in millimetres |
-| Furniture | Place 34 kinds of object, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
+| Furniture | Place 41 kinds of object, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
 | 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
 | Walk | Explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home, and a small plan to find your way |
 | Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |

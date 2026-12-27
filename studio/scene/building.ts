@@ -2,7 +2,7 @@ import { Box3, type BufferGeometry, Group, type Intersection, type Material, Mes
 import { analyze } from "../../packages/plan/engine.ts";
 import { type FloorFinish, floorFinish, presentFinishes, wallFinish } from "../../packages/plan/finishes.ts";
 import type { Box, FurnitureKind, Item, Opening, Plan, Point } from "../../packages/plan/model.ts";
-import {DOOR_HEAD_MM,furnitureBounds,furnitureClashes,furnitureForm,furnitureHeights,furnitureHitsWall,furnitureObstacleBoxes,hangs,liesFlat,overlap} from '../../packages/plan/furniture.ts';
+import {CEILING_MM,DOOR_HEAD_MM,furnitureBounds,furnitureClashes,furnitureForm,furnitureHeights,furnitureHitsWall,furnitureObstacleBoxes,hangs,hangsFromCeiling,liesFlat,overlap,restingHeight,rests} from '../../packages/plan/furniture.ts';
 import { dressing } from "./dressing.ts";
 import { Edges, type Exposure } from "./edges.ts";
 import { createFinishes, createSurfaces, type Finish, type Finishes, GROUND, isPaint, isWall, type Surfaces, type WallSurface, wallSurface } from "./finishes.ts";
@@ -19,7 +19,7 @@ import { type Apart, type Clear, type Drawn, drawn, type Heights, type Side, sli
  * so every level, wall and opening of a kind shares these until the document stores them.
  */
 export const HEIGHTS_MM = {
-  wall: 2700,
+  wall: CEILING_MM,
   /** Slab depth below finished floor. Walls and thresholds reach down to the ground plane. */
   slab: 150,
   doorHead: DOOR_HEAD_MM,
@@ -30,9 +30,9 @@ export const HEIGHTS_MM = {
 
 /** How far the shading reaches around what stands on legs or one foot. Light comes in under it, so the shading is fainter. */
 const ON_LEGS:Partial<Record<FurnitureKind,number>>={'dining-table':420,'coffee-table':420,desk:420,console:220,bench:220,'side-table':180,
-  'dining-chair':180,'office-chair':220,'bar-stool':150,'floor-lamp':130,plant:200};
+  'dining-chair':180,'office-chair':220,'bar-stool':150,'floor-lamp':130,'table-lamp':80,plant:200};
 /** What is round seen from above. A box of shading would show its corners. */
-const ROUND=new Set<FurnitureKind|undefined>(['coffee-table','side-table','bar-stool','floor-lamp','plant']);
+const ROUND=new Set<FurnitureKind|undefined>(['coffee-table','side-table','bar-stool','floor-lamp','table-lamp','plant']);
 /** The shading around something that stands on the floor. That of a round thing starts further in and has rounder corners. */
 function haloOf(kind:FurnitureKind|undefined,box:Box):Halo{
   const under=kind&&ON_LEGS[kind],[x,y,w,d]=box,inset=ROUND.has(kind)?Math.min(w,d)*0.4:0;
@@ -168,6 +168,8 @@ interface Placed extends Shown {
   readonly parts: readonly { readonly mesh: Mesh<BufferGeometry, Material>; readonly part: Finish }[];
   readonly bounds: Box3;
   readonly height: number;
+  /** A lamp stands on it, in the place of what lies there otherwise. */
+  readonly bare: boolean;
   readonly halo?: Halo;
   /** The shading around it as drawn before. */
   readonly shaded: Map<string, Drawing>;
@@ -213,6 +215,9 @@ export class Building {
   readonly #furnitureOwners=new Map<Mesh,number>();
   /** What hangs on an outside wall, by side, and how high it reaches. */
   #hung:{readonly object:Group;readonly side:number;readonly high:number}[]=[];
+  /** What hangs from the ceiling would cover the rooms from above. It shows to someone inside, and while it is chosen or overlaps. */
+  #inside=false;
+  #chosen="";
   readonly #ownedGeometry=new Set<BufferGeometry>();
   /** Item geometry by kind and size. */
   readonly models=new Map<string,readonly Part[]>();
@@ -361,6 +366,7 @@ export class Building {
     this.#shell.copy(this.bounds);
     this.#furnish(plan, owners, previous);
     if (heights.some(height => height < top)) this.lower(heights);
+    else this.#hide();
     this.group.updateMatrixWorld(true);
   }
 
@@ -371,6 +377,7 @@ export class Building {
     this.#items=plan.items;
     const collisions=new Set(plan.items.filter(item=>this.#clashing.has(item.id)||furnitureHitsWall(item,this.#obstacles)).map(({id})=>id));
     const rugs:{bounds:Box;lift:number}[]=[];
+    const lamps=plan.items.filter(item=>rests(item)&&restingHeight(plan,item)>0).map(furnitureBounds);
     const earlier=previous?previous.#placed:undefined,next=new Map<string,Placed>(),shade=this.#shade,elevation=this.#elevation,finishes=this.#finishes;
     this.#hung=[];
     this.#furnitureOwners.clear();
@@ -378,13 +385,13 @@ export class Building {
     this.bounds.copy(this.#shell);
     for(const item of plan.items){
       const {kind,rotation,footprint}=furnitureForm(item),[x,y,w,d]=footprint,owner=owners.get(item.id) as number,flat=liesFlat(item);
-      const key=`${kind} ${w} ${d}`,bounds=furnitureBounds(item);
-      const parts=this.models.get(key)??previous?.models.get(key)??furnitureModel(kind,w,d);
+      const bounds=furnitureBounds(item),bare=(kind==='console'||kind==='chest-of-drawers')&&lamps.some(lamp=>overlap(lamp,bounds)),key=`${kind} ${w} ${d}${bare?' bare':''}`;
+      const parts=this.models.get(key)??previous?.models.get(key)??furnitureModel(kind,w,d,bare);
       this.models.set(key,parts);
       // Each rug lies on the ones it crosses, so their patterns never share a plane.
-      const lift=flat?Math.max(0,...rugs.filter(rug=>overlap(rug.bounds,bounds)).map(rug=>rug.lift+RUG_MM)):0;
+      const lift=flat?Math.max(0,...rugs.filter(rug=>overlap(rug.bounds,bounds)).map(rug=>rug.lift+RUG_MM)):restingHeight(plan,item);
       if(flat)rugs.push({bounds,lift});
-      const old=earlier?.get(item.id),kept=old&&old.height===elevation+lift&&sameItem(old.item,item)?old:undefined;
+      const old=earlier?.get(item.id),kept=old&&old.height===elevation+lift&&old.bare===bare&&sameItem(old.item,item)?old:undefined;
       let object=kept?.object,placed=kept;
       if(!object||!placed){
         object=new Group();
@@ -399,13 +406,13 @@ export class Building {
           mesh.userData=(object as Group).userData;(object as Group).add(mesh);
           return {mesh,part:finish};
         });
-        placed={item,object,parts:meshes,upholstered:!!presentFinishes(kind).fabric,bounds:new Box3().setFromObject(object),height:elevation+lift,overlaps:false,shaded:new Map(),
-          ...(flat?{rug:{box:bounds,height:lift+RUG_TOP_MM,round:kind==='round-rug'}}:hangs(item)?{}:{halo:haloOf(kind,bounds)})};
+        placed={item,object,parts:meshes,upholstered:!!presentFinishes(kind).fabric,bounds:new Box3().setFromObject(object),height:elevation+lift,bare,overlaps:false,shaded:new Map(),
+          ...(flat?{rug:{box:bounds,height:lift+RUG_TOP_MM,round:kind==='round-rug'}}:hangs(item)||lift?{}:{halo:haloOf(kind,bounds)})};
       }
       next.set(item.id,placed);
       for(const {mesh} of placed.parts)this.#furnitureOwners.set(mesh,owner);
       this.bounds.union(placed.bounds);
-      if(hangs(item)){
+      if(hangs(item)&&!hangsFromCeiling(item)){
         // Its own back comes first, so a cabinet in a corner stays while the wall beside it is lowered.
         const [bx,by,bw,bd]=bounds,near:readonly Box[]=[[bx,by-ON_WALL_MM,bw,ON_WALL_MM],[bx+bw,by,ON_WALL_MM,bd],[bx,by+bd,bw,ON_WALL_MM],[bx-ON_WALL_MM,by,ON_WALL_MM,bd]];
         const wall=[rotation/90,0,1,2,3].flatMap(turn=>this.#backing.filter(({box,side})=>(side===undefined||side===turn)&&overlap(box,near[turn] as Box)))[0];
@@ -517,12 +524,21 @@ export class Building {
     this.#hide();
   }
 
-  /** Takes what hangs on a lowered wall away with it. */
-  #hide() {
+  /** Tells whether someone is inside and which element is chosen. Returns whether that shows or hides anything. */
+  reveal(inside: boolean, chosen: string): boolean {
+    this.#inside = inside;
+    this.#chosen = chosen;
+    return this.#hide();
+  }
+
+  /** Takes what hangs on a lowered wall away with it, and what hangs from the ceiling with the ceiling. Returns whether anything came or went. */
+  #hide(): boolean {
+    let changed=false;
     // Rays ignore `visible` but respect layers, as drawing and shadows do.
-    for(const {object,side,high} of this.#hung)for(const mesh of object.children){
-      if((this.#heights[side] as number)<high)mesh.layers.disableAll();else mesh.layers.set(0);
-    }
+    const show=(object:Group,on:boolean)=>{for(const mesh of object.children)if(mesh.layers.isEnabled(0)!==on){changed=true;if(on)mesh.layers.set(0);else mesh.layers.disableAll();}};
+    for(const {object,side,high} of this.#hung)show(object,(this.#heights[side] as number)>=high);
+    for(const {item,object,overlaps} of this.#placed.values())if(hangsFromCeiling(item))show(object,this.#inside||overlaps||item.id===this.#chosen);
+    return changed;
   }
 
   /** Everything but the furniture, in lists that share their vertices. */
@@ -538,7 +554,7 @@ export class Building {
   /** Every item, in the order of the plan. */
   get items(): readonly Shown[] { return [...this.#placed.values()]; }
 
-  /** The space an item takes up, or nothing without such an item. `hidden` tells that it went with a lowered wall. */
+  /** The space an item takes up, or nothing without such an item. `hidden` tells that it went with a lowered wall or with the ceiling. */
   stand(id: string): Stand | undefined {
     const placed = this.#placed.get(id);
     return placed && { box: furnitureBounds(placed.item), low: placed.bounds.min.y, high: placed.bounds.max.y, floor: placed.height / 1000, hidden: !placed.parts[0]?.mesh.layers.isEnabled(0) };
@@ -617,6 +633,8 @@ export class BuildingModel {
   #view: View | undefined;
   #building: Building | undefined;
   #heights = FULL;
+  #inside = false;
+  #chosen = "";
 
   constructor() {
     this.root.name = "plan";
@@ -664,6 +682,7 @@ export class BuildingModel {
       return true;
     }
     const next = new Building(plan, view, this.#surfaces.surfaces, this.#finishes, this.#heights, previous);
+    next.reveal(this.#inside, this.#chosen);
     this.root.add(next.group);
     this.#building = next;
     this.#plan = plan;
@@ -679,6 +698,18 @@ export class BuildingModel {
     this.#building?.lower(heights);
     // What hangs on a wall comes and goes with it.
     this.#show();
+  }
+
+  /** Shows what hangs from the ceiling to someone inside. From above it would cover the rooms. */
+  enter(inside: boolean): boolean { return this.#reveal(inside, this.#chosen); }
+  /** Shows the chosen element, also when it hangs from the ceiling. Like `enter`, it returns whether the picture changed. */
+  choose(id: string): boolean { return this.#reveal(this.#inside, id); }
+  #reveal(inside: boolean, chosen: string): boolean {
+    this.#inside = inside;
+    this.#chosen = chosen;
+    const changed = this.#building?.reveal(inside, chosen) ?? false;
+    if (changed) this.#show();
+    return changed;
   }
 
   pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {

@@ -24,7 +24,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     assert.equal(await focused(),'furniture-search');
     assert.deepEqual(await p.locator('nav [aria-pressed=true]').allInnerTexts(),['Furnish']);
     assert.ok(!await at('areas').isVisible(),'the panel takes the place of Properties');
-    assert.deepEqual(await at('catalog').locator('h3').allTextContents(),['Sleeping','Living','Dining','Kitchen','Bath','Work']);
+    assert.deepEqual(await at('catalog').locator('h3').allTextContents(),['Sleeping','Living','Dining','Kitchen','Bath','Work','Lighting']);
     const small=await p.locator('nav button,#furniture-panel button:visible,#furniture-search').evaluateAll(all=>all.filter(node=>{const box=node.getBoundingClientRect();return box.width<24||box.height<24;}).length);
     assert.equal(small,0,'every control is at least 24 px');
     assert.ok(await at('catalog').evaluate(list=>list.scrollHeight>list.clientHeight&&list.getBoundingClientRect().bottom<=innerHeight),'the list scrolls inside the panel');
@@ -33,8 +33,8 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await search.fill('  TABLE  coffee');assert.equal(await shown().count(),1);assert.match(await status.innerText(),/^1 object\b/);
     await search.fill('grand piano');assert.equal(await shown().count(),0);assert.match(await status.innerText(),/^0 objects/);
     assert.match(await at('furniture-empty').innerText(),/Nothing matches “grand piano”/);assert.equal(await focused(),'furniture-search');
-    await click('furniture-all');assert.equal(await shown().count(),34);assert.equal(await focused(),'furniture-search');
-    await search.fill('rug');await press('Escape');assert.equal(await search.inputValue(),'');assert.equal(await shown().count(),34);
+    await click('furniture-all');assert.equal(await shown().count(),41);assert.equal(await focused(),'furniture-search');
+    await search.fill('rug');await press('Escape');assert.equal(await search.inputValue(),'');assert.equal(await shown().count(),41);
 
     // With the mouse: entry, room, Apply. The object keeps its fields while the list waits for the next one.
     await p.locator('#catalog button[data-kind="office-chair"]').click();
@@ -45,7 +45,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     // Playwright waits for an entry marked as disabled, but a person can still press it and is told why nothing happens.
     await p.locator('#catalog button[data-kind="office-chair"]').click({force:true});
     assert.match(await at('hint').innerText(),/is not saved yet\. Choose Apply change or Cancel first/);assert.equal(await furniture().count(),before+1);
-    assert.equal(await p.locator('#catalog [aria-disabled=true]').count(),34);
+    assert.equal(await p.locator('#catalog [aria-disabled=true]').count(),41);
     await click('cancel');assert.equal(await focused(),'drawing');assert.equal(await p.locator('#catalog [aria-disabled]').count(),0);
     await p.locator('#catalog button[data-kind="office-chair"]').click();await p.mouse.click(...await point(6000,4000));await apply();
     assert.ok(await at('itemWidth').isVisible());assert.ok(await at('furniture-panel').isVisible());
@@ -95,9 +95,9 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
   try{
     await p.goto(url);await ready(p);
     await opened();
-    assert.equal(await at('catalog').locator('button').count(),34);
-    assert.equal(await at('element').locator('option').count(),70);
-    assert.equal(await furniture().count(),45);
+    assert.equal(await at('catalog').locator('button').count(),41);
+    assert.equal(await at('element').locator('option').count(),77);
+    assert.equal(await furniture().count(),52);
     assert.equal(await at('art').isVisible(),false,'a furnished plan has no reference to switch');
     await panelJourney();await click('Furnish');
     // Follow every outline, because the box around a turned leaf is larger than the leaf.
@@ -163,16 +163,16 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await p.locator('#catalog button[data-kind="desk"]').click();
     await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());
     await p.locator('#catalog button[data-kind="desk"]').focus();await p.keyboard.press('Enter');
-    await p.keyboard.press('ArrowRight');await p.keyboard.press('Enter');assert.equal(await furniture().count(),46);
-    await p.keyboard.press('Escape');assert.equal(await furniture().count(),45);
+    await p.keyboard.press('ArrowRight');await p.keyboard.press('Enter');assert.equal(await furniture().count(),53);
+    await p.keyboard.press('Escape');assert.equal(await furniture().count(),52);
     await p.locator('#catalog button[data-kind="desk"]').click();await p.mouse.click(...await point(2600,2800));
-    assert.equal(await furniture().count(),46);
+    assert.equal(await furniture().count(),53);
     assert.equal(await at('warnings').innerText(),'');
     const deskId=await p.locator('.furniture.selected').getAttribute('data-id');
     assert.match(deskId,/^item-/);
-    await at('itemWidth').fill('');assert.equal(await furniture().count(),46);assert.ok(await at('apply').isDisabled());
+    await at('itemWidth').fill('');assert.equal(await furniture().count(),53);assert.ok(await at('apply').isDisabled());
     await p.keyboard.press('Enter');assert.ok(await at('undo').isDisabled());
-    await at('itemWidth').fill('1400');assert.equal(await furniture().count(),46);
+    await at('itemWidth').fill('1400');assert.equal(await furniture().count(),53);
     await apply();await saved();
     await at('drawing').focus();
     const beforeMove=await p.locator(`[data-id="${deskId}"]`).getAttribute('transform');
@@ -219,16 +219,16 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     assert.equal(await p.locator('.furniture.selected').getAttribute('class').then(value=>value.includes('colliding')),true);
     assert.ok(await at('apply').isEnabled());
     await click('cancel');assert.ok(await at('apply').isDisabled());
-    assert.equal(await furniture().count(),46);
+    assert.equal(await furniture().count(),53);
 
     await p.reload();await ready(p);
     assert.equal(await p.locator(`[data-id="${deskId}"]`).getAttribute('transform'),afterMove);
     await opened();
-    assert.equal(await furniture().count(),46);
+    assert.equal(await furniture().count(),53);
 
     // The plan remembers whether its companions are items or fixed illustrations, whatever happens to the furniture.
     const illustrated=async()=>(await fixed())!=='';
-    // The page's own controls, without a mouse click and a drawn frame for each of the 45 pieces.
+    // The page's own controls, without a mouse click and a drawn frame for each of the 52 pieces.
     const empty=async()=>{
       await p.evaluate(()=>{
         const element=document.querySelector('#element');

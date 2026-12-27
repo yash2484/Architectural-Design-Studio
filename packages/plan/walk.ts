@@ -405,7 +405,8 @@ export function walkable(plan: Plan, view: View): Walkable {
     if (!door && views.has(face)) return views.get(face);
     const found = place(face), inside = within(face), { turns, towards } = LEVEL;
     const things = [
-      ...plan.items.map(item => ({ box: furnitureBounds(item), heights: furnitureHeights(item), flat: liesFlat(item), share: liesFlat(item) ? 0.3 : 1 })),
+      // A light above a head is not what a visitor comes to see, and it does not stand in their way.
+      ...plan.items.filter(item => furnitureHeights(item)[0] < BODY_MM.head).map(item => ({ box: furnitureBounds(item), heights: furnitureHeights(item), flat: liesFlat(item), share: liesFlat(item) ? 0.3 : 1 })),
       ...plan.openings.flatMap(({ kind, id }) => { const box = view.cuts.get(id); return kind === "window" && box ? [{ box, heights: [900, 2100] as const, flat: false, share: 1 }] : []; }),
       // Nobody comes to see an open door, but it can stand in the way.
       ...leaves.map(box => ({ box, heights: [0, DOOR_HEAD_MM] as const, flat: false, share: 0 })),
@@ -484,7 +485,9 @@ export function walkable(plan: Plan, view: View): Walkable {
   const start = (selected: string): Stand | undefined => {
     // A wall belongs to several rooms and says little about where to be.
     const item = plan.items.find(({ id }) => id === selected), box = item ? furnitureBounds(item) : view.cuts.get(selected);
-    const own = rooms.has(selected) ? spot(selected) : box && facing(box, item && Math.min(BODY_MM.eye, furnitureHeights(item).reduce((sum, value) => sum + value / 2, 0)));
+    // Nobody looks up at a tall cabinet, but a light above their head would be out of sight.
+    const [low, high] = item ? furnitureHeights(item) : [0, 0], half = (low + high) / 2;
+    const own = rooms.has(selected) ? spot(selected) : box && facing(box, item && (low < BODY_MM.head ? Math.min(BODY_MM.eye, half) : half));
     if (own) return own;
     const instead = rooms.has(selected) || box ? { instead: true } as const : {};
     for (const kind of ["door", "passage"]) for (const opening of plan.openings) {
