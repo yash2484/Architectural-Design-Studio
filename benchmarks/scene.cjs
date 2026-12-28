@@ -1,6 +1,6 @@
 // Selecting and editing in the 3D view with real mouse and keyboard input. Each action has to save the same plan as in Plan.
 const assert=require('node:assert/strict'),{mkdirSync,writeFileSync}=require('node:fs'),{join}=require('node:path');
-const {opened,planMenu}=require('./visitor.cjs');
+const {opened,planMenu}=require('./visitor.cjs'),{difference,same}=require('./pictures.cjs');
 const {viewOf}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{banyanPlan}=require('../fixtures/banyan.ts');
 const {furnitureBounds}=require('../packages/plan/furniture.ts');
 const KEPT=join(__dirname,'../test-results');
@@ -16,22 +16,23 @@ function count(){
   let gl;const draw=P.drawElements;P.drawElements=function(...args){window.draws++;gl=this;return draw.apply(this,args);};
   // Software takes a second or more for a picture, and the page would run up to half a minute ahead of it. Reading a point makes each frame wait for its picture.
   const ask=window.requestAnimationFrame.bind(window),point=new Uint8Array(4);
-  window.requestAnimationFrame=work=>ask(time=>{const before=window.draws;work(time);if(window.draws>before)window.pictures++;gl?.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,point);});
-  /** Resolves when nothing was drawn for a time in which the browser could show pictures. */
+  let asked=0;window.requestAnimationFrame=work=>ask(time=>{asked++;const before=window.draws;work(time);if(window.draws>before)window.pictures++;gl?.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,point);});
+  /** Resolves when nothing was drawn for a time in which the browser could show pictures. While the page still asks for frames it gets five such times, because its patterns are drawn before their picture. Someone who pushes against a wall asks for ever. */
   window.rest=async wait=>{
-    for(let last=-1;last!==window.draws;){
-      last=window.draws;await new Promise(done=>setTimeout(done,wait));
-      for(let i=0;i<2;i++)await new Promise(done=>requestAnimationFrame(done));
+    for(let last=-1,frames=-1,calm=0;last!==window.draws||frames!==asked&&calm<5;){
+      calm=last===window.draws?calm+1:0;last=window.draws;frames=asked;await new Promise(done=>setTimeout(done,wait));
+      for(let i=0;i<2;i++)await new Promise(done=>ask(done));
     }
   };
 }
 
 /** Both pictures are the same. If not, they are kept in test-results, from where GitHub offers them for download. */
 function alike(one,other,message='the same picture'){
-  if(one.equals(other))return;
+  if(same(one,other))return;
   const name=`${message.replace(/\W+/g,'-')}-${process.pid}`;mkdirSync(KEPT,{recursive:true});
   writeFileSync(join(KEPT,`${name}-1.png`),one);writeFileSync(join(KEPT,`${name}-2.png`),other);
-  assert.fail(`${message}: compare ${name}-1.png and ${name}-2.png in test-results`);
+  const {count,most}=difference(one,other);
+  assert.fail(`${message}: ${count} pixels differ by up to ${most}. Compare ${name}-1.png and ${name}-2.png in test-results`);
 }
 
 /** A plan without its revision and the random part of new IDs. */
@@ -179,6 +180,16 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       const [a,b]=[seen,drawn].map(({items})=>items.at(-1));
       assert.ok(Math.hypot(a.footprint[0]-b.footprint[0],a.footprint[1]-b.footprint[1])<60,`${a.footprint} and ${b.footprint}`);
       assert.deepEqual({...seen,items:[...seen.items.slice(0,-1),{...a,footprint:b.footprint}]},drawn);
+      if(home==='willow'){
+        // A click on a wall hangs a mirror flat on it, and a drag takes it to the next one.
+        await click('Furnish');await p.locator('#catalog button[data-kind="mirror"]').click();assert.match(await hint(),/^Click a wall for Mirror/);
+        await p.mouse.click(...to3d(3350,0,1500));assert.equal(await at('error').innerText(),'');
+        const fresh=await chosen(),where=async()=>{await press('Enter');await saved();return (await plan()).items.at(-1);},first=await where();
+        assert.deepEqual([first.kind,first.rotation,first.footprint[1]],['mirror',0,0]);assert.equal(await chosen(),fresh);
+        const x=first.footprint[0]+350;await drag(to3d(x,40,1500),to3d(40,2600,1500));await p.mouse.up();
+        const next=await where();assert.equal(next.rotation,270);assert.equal(next.footprint[0]+330,0);
+        await push('undo');await push('undo');await click('furniture-close');assert.deepEqual(await plan(),untouched);
+      }
       // By keyboard both choose the same spot.
       await both('placing by keyboard',async app=>{await app.click('Furnish');await app.p.keyboard.type('plant');await app.press('Enter','ArrowRight','Enter','Enter');await app.click('furniture-close');});
       assert.ok(await canvas.isVisible());

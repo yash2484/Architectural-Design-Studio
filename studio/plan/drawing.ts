@@ -1,7 +1,7 @@
 import type {analyze} from '../../packages/plan/engine.ts';
 import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
-import {blocksDoors,furnitureBounds,furnitureClashes,furnitureHitsWall,furnitureKind,furnitureLayer,furnitureObstacleBoxes,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
+import {blocksDoors,furnitureBounds,furnitureClashes,furnitureHitsWall,furnitureKind,furnitureLayer,furnitureObstacleBoxes,hangsFromCeiling,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
 import {earlierCounterSymbol,furnitureSymbol} from '../furnishings.ts';
 import {dressSymbol} from '../furnishings/dressing.ts';
 import {floorParts} from './floors.ts';
@@ -29,6 +29,16 @@ export function clearSize(face:View['faces'][number]){
   return {minX,minY,width,height};
 }
 
+/** What a ceiling light is caught by, at most. Beside that a click reaches the table under a chandelier. */
+const CAUGHT_MM=540;
+/** What anything is caught by, at least. A mirror is thinner than that. Once it is selected it is easier to hold. */
+const LEAST_MM=90,HELD_MM=240;
+/** What of an item a click meets: its footprint, or the middle of a wide light at the ceiling. */
+function reach(item:Item,selected:boolean):Box{
+  const [,,w,h]=item.footprint,share=hangsFromCeiling(item)?Math.min(1,CAUGHT_MM/Math.min(w,h)):1;
+  const least=selected?HELD_MM:LEAST_MM,wide=Math.max(least,w*share),deep=Math.max(least,h*share);
+  return [-wide/2,-deep/2,wide,deep];
+}
 interface Measure {field:string;length:number;vertical:boolean;along:number;sides:number[]}
 
 // Lay out the selected dimensions in plan coordinates so zooming cannot move a badge.
@@ -202,7 +212,8 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
     const kind=furnitureKind(item),earlier=isEarlierCounter(item);
     const display=furnitureBounds(item),[dx,dy,displayW,displayH]=display;
     const collision=colliding.has(item);
-    const round=kind==='coffee-table'||kind==='side-table'||kind==='round-rug'||kind==='floor-lamp'||kind==='bar-stool';
+    const round=kind==='coffee-table'||kind==='side-table'||kind==='round-rug'||kind==='bar-stool'||kind==='floor-lamp'||kind==='table-lamp'||kind==='ceiling-light'||kind==='pendant'||kind==='chandelier';
+    const [hitX,hitY,hitW,hitH]=reach(item,selectedItem);
     const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
     if(selectedItem&&!item.locked){
        measures.push({field:'itemWidth',length:displayW,vertical:false,along:dx+displayW/2,sides:[dy-300,dy+displayH+300]});
@@ -214,7 +225,7 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
     // Earlier counters sit below the fixed sink and cooktop illustrations.
     if(earlier)floors.push(`<g transform="${transform}">${symbol}</g>`);
     (liesFlat(item)?rugs:lines).push(`<g class="furniture${selectedItem?' selected':''}${collision?' colliding':''}" data-id="${escapeText(item.id)}" data-furniture="${escapeText(item.id)}" transform="translate(${x+w/2} ${y+h/2}) rotate(${rotation})">
-      <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="transparent" stroke="none" pointer-events="all"/>
+      <rect x="${hitX}" y="${hitY}" width="${hitW}" height="${hitH}" fill="transparent" stroke="none" pointer-events="all"/>
       ${earlier?'':symbol}
       <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${round?w/2:40}" ry="${round?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);
   }

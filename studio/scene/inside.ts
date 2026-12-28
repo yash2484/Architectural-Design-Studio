@@ -1,28 +1,36 @@
 import {
   type BufferGeometry, ClampToEdgeWrapping, Color, Data3DTexture, DataTexture, DepthTexture, DoubleSide, FloatType, Group, HalfFloatType, LessEqualCompare,
-  LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial, type MeshStandardMaterial, NearestFilter, OrthographicCamera, Matrix4,
+  LinearFilter, LinearMipmapLinearFilter, type Material, Mesh, MeshBasicMaterial, type MeshStandardMaterial, NearestFilter, OrthographicCamera, Matrix4, type PerspectiveCamera,
   RedFormat, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, type Texture, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from "three";
+import { BEAMS, type Beam, beamsOf, nearest } from "./beams.ts";
 import { type BuildingModel, HEIGHTS_MM } from "./building.ts";
-import { isWall, PALETTE, type Surface } from "./finishes.ts";
-import { GRAIN, NAMES } from "./furnishings.ts";
-import { type RoomLight, RoomLights, LEVELS } from "./roomlight.ts";
+import { isPaint, isWall, PALETTE, type Surface } from "./finishes.ts";
+import { feelUniform, GRAIN, NAMES } from "./furnishings.ts";
+import { leafColours } from "./leaves.ts";
+import { feelUniforms } from "./relief.ts";
+import { glowing, GLOWS, LAMP_ROW, LAMPS_AT, lampsSeen, lightsOf, writeLamps } from "./glow.ts";
+import { Mirrors } from "./mirrors.ts";
+import { type Enclosure, type Gap, type Lit, type RoomLight, RoomLights, LEVELS, PANES } from "./roomlight.ts";
 import { ceilings, enclosures, type RoomMap, roomMap } from "./roommap.ts";
-import { backdropShader, glassShader, surfaceShader } from "./inside-shaders.ts";
+import { backdropShader, glassShader, leafShader, surfaceShader } from "./inside-shaders.ts";
 
 /** Lower than over the model from outside, so it reaches a good way into the rooms. */
-export const LOW_SUN = new Vector3(-0.5, 0.86, 0.74).normalize();
+export const LOW_SUN = new Vector3(-0.5, 0.68, 0.74).normalize();
 /** Metres in one texel of the sun's shadow, the most texels along a side, and room for its soft edge in metres. */
 const TEXEL_M = 0.024, SHADOW = 2048, SOFT_M = 0.4;
 /** Sun falls into a room, so none of it lands above the highest opening. */
 const HIGHEST = Math.max(HEIGHTS_MM.windowHead, HEIGHTS_MM.doorHead, HEIGHTS_MM.passageHead) / 1000;
 /** Metres between the places that know how much furniture is around them. */
 const CLUTTER = 0.125;
+/** Shade on the floor, then glass, from the far one to the near one. */
+const SEEN_THROUGH = ["contact", "rug-shade", "glazing", "furniture-glass"];
 /** Milliseconds for new light in one frame, after a change while someone is inside. */
 const WORK_MS = 5;
+const DAYTIME = JSON.stringify("day");
 
-/** Finishes that are only ever cloth. The others are paint or clay as well. */
-const WOVEN = new Set<string>(["linen", "charcoal", "blue"]);
+/** What a roller leaves on a painted wall. It is too fine to see from outside. */
+const ROLLER = feelUniforms({ relief: "plaster", deep: 1, laid: true });
 
 /** A texture that keeps its place on the graphics card while its size stays the same. */
 class Slot {
@@ -114,16 +122,22 @@ interface Uniform { value: unknown }
 /**
  * The home for someone standing in it: the same walls, floors and furniture as from outside, with a ceiling over every
  * room, light that comes in at the windows, and a horizon behind the glass. The light is worked out once for each
- * change of the plan and looked up from then on, so a frame costs no more than from outside.
+ * change of the plan and looked up from then on, so a frame costs no more than from outside. In the `evening` it comes
+ * from the lamps instead. That has shaders of its own, so neither time of day pays for the other.
  */
 export class Inside {
   readonly group = new Group();
   readonly #twins = new Map<Mesh, Mesh>();
   readonly #casters = new Map<Mesh, Mesh>();
   readonly #looks = new Map<string, Material>();
+  /** Whether it is evening from the next `show` on. */
+  evening = false;
+  readonly #mirrors = new Mirrors(this.group);
   readonly #ceiling: Mesh;
   readonly #backdrop: Mesh;
-  readonly #lights = new RoomLights();
+  /** Each time of day keeps its light, so that it is there at once when it comes back. */
+  readonly #daylight = new RoomLights();
+  readonly #lamplight = new RoomLights();
   readonly #map = new Slot();
   readonly #walls = new Slot();
   readonly #table = new Slot();
@@ -140,9 +154,17 @@ export class Inside {
   /** Whether some room still shows the light it had before a change. */
   #dark = false;
   #shape = "";
+  /** The lamps that the light was made for. */
+  #hour = DAYTIME;
+  #rooms: readonly Enclosure[] = [];
+  #where: RoomMap | undefined;
   #standing = "";
   /** Follows furniture that may have moved, one frame after everything else. */
   #moved: (() => void) | undefined;
+  /** The windows of each room, as the shaders read them. */
+  #panes: readonly (readonly number[])[] = [];
+  /** The sunlit air of all rooms. */
+  #beams: readonly Beam[] = [];
   /** The light that is in `#volume`. */
   #lit: readonly Float32Array[] = [];
 
@@ -153,11 +175,13 @@ export class Inside {
       uPlan: { value: new Vector4() }, uAcross: { value: new Vector2() }, uLevels: { value: new Vector3() },
       uClutterLow: { value: new Vector3() }, uClutterSize: { value: new Vector3(1, 1, 1) },
       uSunShadow: { value: null }, uSunView: { value: new Matrix4() }, uSun: { value: LOW_SUN }, uSoft: { value: new Vector2() },
+      uBeams: { value: Array.from({ length: 3 * BEAMS }, () => new Vector4()) }, uBeamCount: { value: 0 },
+      uGlows: { value: Array.from({ length: 2 * GLOWS }, () => new Vector4()) }, uGlowCount: { value: 0 },
     };
-    this.#ceiling = new Mesh(undefined, this.#surface("ceiling", { CEILING: "" }, { uColor: { value: new Color(0xfffbf3) }, uGloss: { value: 0 } }));
+    this.#ceiling = new Mesh(undefined, this.#ceilingLook());
     this.#ceiling.name = "ceiling";
     this.#ceiling.renderOrder = 2;
-    this.#backdrop = new Mesh(new SphereGeometry(1, 32, 24), new ShaderMaterial({ name: "backdrop", ...backdropShader, uniforms: this.#uniforms, side: DoubleSide, depthWrite: false }));
+    this.#backdrop = new Mesh(new SphereGeometry(1, 32, 24), this.#backdropLook());
     this.#backdrop.name = "backdrop";
     this.#backdrop.renderOrder = 3;
     for (const mesh of [this.#ceiling, this.#backdrop]) {
@@ -165,36 +189,66 @@ export class Inside {
       mesh.raycast = () => {};
       this.group.add(mesh);
     }
-    this.#stage.overrideMaterial = this.#solid;
     this.#stage.matrixWorldAutoUpdate = false;
   }
 
+  /** A look for the time of day. It is made once and kept. */
+  #kept(name: string, make: () => Material): Material {
+    const key = this.evening ? `${name} in the evening` : name, look = this.#looks.get(key) ?? make();
+    this.#looks.set(key, look);
+    return look;
+  }
+  #shader(name: string, shader: { readonly vertexShader: string; readonly fragmentShader: string }, own: Record<string, Uniform> = {}, defines: Record<string, string> = {}): ShaderMaterial {
+    return new ShaderMaterial({ name, ...shader, defines: this.evening ? { ...defines, EVENING: "" } : defines, uniforms: { ...this.#uniforms, ...own } });
+  }
   #surface(name: string, defines: Record<string, string>, own: Record<string, Uniform>): ShaderMaterial {
-    return new ShaderMaterial({ name, ...surfaceShader, defines, uniforms: { ...this.#uniforms, ...own } });
+    return this.#shader(name, surfaceShader, own, defines);
+  }
+  #ceilingLook() { return this.#kept("ceiling", () => this.#surface("ceiling", { CEILING: "", MATTE: "" }, { uColor: { value: new Color(0xfffbf3) }, uRough: { value: 1 } })); }
+  #backdropLook() {
+    return this.#kept("backdrop", () => { const look = this.#shader("backdrop", backdropShader); look.side = DoubleSide; look.depthWrite = false; return look; });
   }
 
   /** How a surface looks from inside. It keeps the colour, pattern and offset it has from outside. */
-  #look(source: Material, grain: Texture): Material {
-    let look = this.#looks.get(source.name);
-    if (look) return look;
-    const { name } = source, { color, map, roughness } = source as MeshStandardMaterial, gloss = Math.max(0, 1 - (roughness ?? 1)) ** 1.5;
+  #look(source: Material, grain: Texture, relief: Texture): Material {
+    return this.#kept(source.name, () => this.#like(source, grain, relief));
+  }
+  #like(source: Material, grain: Texture, relief: Texture): Material {
+    let look: Material;
+    const { name } = source, { color, map, roughness } = source as MeshStandardMaterial, shape = source.userData.relief as Record<string, Uniform> | undefined, paint = isPaint(name as Surface);
     if (name === "contact") {
       look = source.clone();
       look.opacity = 0.7;
-    } else if (name === "glazing" || name === "glass") look = new ShaderMaterial({ name, ...glassShader, uniforms: { ...this.#uniforms, uPane: { value: name === "glass" ? 1 : 0 } }, transparent: true, depthWrite: false });
-    else if (name === "furniture") look = this.#surface(name, { FURNITURE: "", KINDS: String(NAMES.length) }, {
+      // In a mirror it is seen the other way round.
+      look.side = DoubleSide;
+    } else if (name === "leaves") {
+      look = this.#shader(name, leafShader, { ...leafColours(), uLeaves: { value: map } });
+      look.side = DoubleSide;
+      look.alphaToCoverage = true;
+    } else if (name === "glazing" || name === "glass") {
+      look = this.#shader(name, glassShader, { uPane: { value: name === "glass" ? 1 : 0 } });
+      look.transparent = true;
+      look.depthWrite = false;
+    }
+    else if (name === "furniture") look = this.#surface(name, { FURNITURE: "", POLISHED: "", KINDS: String(NAMES.length) }, {
       uGrain: { value: grain }, uGrainSize: { value: grain.repeat }, uTints: { value: NAMES.map(kind => new Color(PALETTE[kind].color)) },
-      uLooks: { value: NAMES.map(kind => { const { roughness, emissiveIntensity = 0 } = PALETTE[kind] as { roughness: number; emissiveIntensity?: number }; return new Vector4((1 - roughness) ** 1.5, WOVEN.has(kind) ? 0.35 : 0, GRAIN[kind] ?? 0, emissiveIntensity); }) },
-      uGlow: { value: new Color(PALETTE.shade.emissive) },
+      uLooks: { value: NAMES.map(kind => { const { roughness, emissiveIntensity = 0 } = PALETTE[kind] as { roughness: number; emissiveIntensity?: number }; return new Vector4(roughness, kind === "steel" || kind === "silver" ? 1 : 0, GRAIN[kind] ?? 0, emissiveIntensity); }) },
+      uGlow: { value: new Color(PALETTE.shade.emissive) }, uRelief: { value: relief }, ...feelUniform,
     });
-    else look = this.#surface(name, map ? { PATTERN: "", ...(map === grain ? { WOOD: "" } : {}), ...(name.endsWith("boards") ? { BOARDS: "" } : {}) } : {}, {
-      uColor: { value: color }, uGloss: { value: gloss }, ...(map ? { uMap: { value: map }, uRepeat: { value: map.repeat }, uGrain: { value: grain } } : {}),
+    else look = this.#surface(name, { ...(map ? { PATTERN: "", ...(map === grain ? { WOOD: "" } : {}), ...(name.endsWith("boards") ? { BOARDS: "" } : {}) } : {}), ...(shape ? { SHAPED: "" } : {}), ...(paint ? { PAINTED: "" } : {}), ...((roughness ?? 1) > 0.9 ? { MATTE: "" } : shape && map !== grain ? { POLISHED: "" } : {}) }, {
+      uColor: { value: color }, uRough: { value: roughness ?? 1 }, uRelief: { value: relief }, ...shape, ...(paint ? { uFeel: { value: ROLLER[0] }, uFine: { value: ROLLER[1] } } : {}), ...(map ? { uMap: { value: map }, uRepeat: { value: map.repeat }, uGrain: { value: grain } } : {}),
     });
     look.polygonOffset = source.polygonOffset;
     look.polygonOffsetFactor = source.polygonOffsetFactor;
     look.polygonOffsetUnits = source.polygonOffsetUnits;
-    this.#looks.set(name, look);
     return look;
+  }
+
+  /** What the sun sees of leaves, with the gaps in them. */
+  #cut({ map }: Material & { map?: Texture | null }): Material {
+    const cut = this.#looks.get("cut leaves") ?? new MeshBasicMaterial({ map: map ?? null, alphaTest: 0.5, colorWrite: false, side: DoubleSide });
+    this.#looks.set("cut leaves", cut);
+    return cut;
   }
 
   /** A mesh on the same vertices, which follows what the model shows. */
@@ -214,43 +268,93 @@ export class Inside {
     return twin;
   }
 
+  /** Gives everything its look for the time of day. */
+  #dress(model: BuildingModel) {
+    for (const mesh of [...model.shell.group.children, ...model.furnishings.meshes] as Mesh[]) {
+      if (mesh.name === "ground") continue;
+      const twin = this.#twin(mesh, this.#twins, this.group);
+      if (mesh.visible) twin.material = this.#look(mesh.material as Material, model.grain, model.relief);
+    }
+    this.#ceiling.material = this.#ceilingLook();
+    this.#backdrop.material = this.#backdropLook();
+  }
+
+  /** Lets `compile` start the shaders of a time of day that nobody looks at yet, so that nobody has to wait for them later. */
+  ahead(model: BuildingModel, evening: boolean, compile: () => void) {
+    const now = this.evening;
+    this.evening = evening;
+    this.#dress(model);
+    compile();
+    this.evening = now;
+    this.#dress(model);
+  }
+
   /** Follows the building after any change. `dressed` runs once every mesh has its material, before the light is worked out. */
   show(model: BuildingModel, dressed?: () => void) {
     const { shown } = model;
     if (!shown) return;
     const { plan, view } = shown, elevation = plan.level.elevation, floor = elevation / 1000, high = HEIGHTS_MM.wall / 1000;
-    for (const mesh of [...model.shell.group.children, ...model.furnishings.meshes] as Mesh[]) {
-      const { name } = mesh;
-      if (name === "ground") continue;
-      const twin = this.#twin(mesh, this.#twins, this.group), wall = isWall(name as Surface);
-      if (mesh.visible) twin.material = this.#look(mesh.material as Material, model.grain);
-      // Walls first, because they hide most of the home.
-      twin.renderOrder = wall ? 0 : 1;
-      if (wall || ["cut", "trim", "joinery", "door", "furniture"].includes(name)) this.#twin(mesh, this.#casters, this.#stage);
+    this.#dress(model);
+    for (const [mesh, twin] of this.#twins) {
+      const { name } = mesh, wall = isWall(name as Surface);
+      // Walls first, because they hide most of the home. What one can see through has an order of its own, which would change with the furniture otherwise.
+      twin.renderOrder = wall ? 0 : 1 + Math.max(0, SEEN_THROUGH.indexOf(name));
+      if (wall || ["cut", "trim", "joinery", "door", "furniture", "leaves"].includes(name)) this.#twin(mesh, this.#casters, this.#stage).material = name === "leaves" && mesh.visible ? this.#cut(mesh.material as Material) : this.#solid;
     }
 
-    // Only walls, openings and finishes change the light. Furniture just stands in it.
+    // Only walls, openings and finishes change the light. Furniture just stands in it, except for lamps in the evening.
     const shape = JSON.stringify([elevation, plan.walls, plan.openings, plan.rooms]), first = !this.#shape, changed = shape !== this.#shape;
+    const lamps = this.evening ? lightsOf(model.building?.items ?? []) : undefined, hour = JSON.stringify(lamps ?? "day"), turned = !!lamps !== (this.#hour !== DAYTIME), other = hour !== this.#hour;
+    this.#hour = hour;
     if (changed) {
       const ceiling = ceilings(view.faces.map(({ outline }) => outline), elevation + HEIGHTS_MM.wall);
       this.#ceiling.geometry.dispose();
       if (ceiling) this.#ceiling.geometry = ceiling;
       this.#ceiling.visible = ceiling !== undefined;
-      this.#twin(this.#ceiling, this.#casters, this.#stage);
+      this.#twin(this.#ceiling, this.#casters, this.#stage).material = this.#solid;
     }
     dressed?.();
     if (changed) {
       this.#shape = shape;
-      this.#cover(roomMap(view), floor, high);
-      // At first all light is made at once. Later the walls move at once and the light of each room follows within a few frames.
-      this.#lights.plan(enclosures(plan, view), high, LOW_SUN);
-      this.#dark = first ? !this.#lights.work() : true;
+      this.#where = roomMap(view);
+      this.#cover(this.#where, floor, high);
+      const rooms = enclosures(plan, view), size = ({ lo, hi, sill, head }: Gap) => (hi - lo) * (head - sill);
+      this.#panes = rooms.map(({ gaps }) => gaps.filter(({ beyond }) => beyond === undefined).sort((a, b) => size(b) - size(a)).slice(0, PANES)
+        .flatMap(({ along, at, lo, hi, sill, head }) => [along ? 1 : 0, at, lo, hi, floor + sill, floor + head, 0, 0]));
+      this.#beams = beamsOf(rooms, floor, LOW_SUN);
+      this.#rooms = rooms;
+    }
+    if (changed || other) {
+      this.#lights.plan(this.#rooms, high, LOW_SUN, lamps && this.#sorted(lamps, floor));
+      // At first all light is made at once, and when it gets evening. Later the walls move at once and the light of each room follows within a few frames.
+      this.#dark = first || turned ? !this.#lights.work() : true;
       this.#illuminate(this.#lights.rooms);
     }
     if (first) this.#furnish(model, floor, high);
     else this.#moved = () => this.#furnish(model, floor, high);
     this.#aim(model);
     this.#stale = true;
+    if (model.building) this.#mirrors.show(model.building, model.furnishings, [...view.solids.values()].flat());
+  }
+
+  /** Lets the mirrors in the picture that `camera` has just taken show the room. */
+  mirror(renderer: WebGLRenderer, camera: PerspectiveCamera) {
+    const air = [this.#uniforms.uBeamCount, this.#uniforms.uGlowCount] as { value: number }[], before = air.map(({ value }) => value);
+    // Bright air is measured from the eye on, which is behind the wall for a mirror.
+    for (const count of air) count.value = 0;
+    this.#mirrors.draw(renderer, camera);
+    air.forEach((count, i) => { count.value = before[i] as number; });
+  }
+
+  get #lights() { return this.evening ? this.#lamplight : this.#daylight; }
+  /** The lamps of each room, with the height above its floor. */
+  #sorted(lamps: readonly Lit[], floor: number): Lit[][] {
+    const rooms: Lit[][] = this.#rooms.map(() => []), map = this.#where;
+    if (map) for (const lamp of lamps) {
+      const across = Math.floor((lamp.x * 1000 - map.x) / map.cell), down = Math.floor((lamp.z * 1000 - map.y) / map.cell);
+      if (across >= 0 && across < map.width && down >= 0) rooms[(map.rooms[down * map.width + across] ?? 0) - 1]?.push({ ...lamp, y: lamp.y - floor });
+    }
+    return rooms;
   }
 
   #cover(map: RoomMap, floor: number, high: number) {
@@ -274,14 +378,18 @@ export class Inside {
       x += nx;
       tall = Math.max(tall, nz);
     }
-    const height = Math.max(8, Math.ceil((y + tall) / 8) * 8), depth = 3 * LEVELS, all = new Uint16Array(same ? 0 : width * height * depth * 4), count = Math.max(1, rooms.length), table = new Float32Array(count * 4 * 4);
-    rooms.forEach(({ nx, nz, values, low, size, tint, sunny }, i) => {
+    const height = Math.max(8, Math.ceil((y + tall) / 8) * 8), depth = 3 * LEVELS, all = new Uint16Array(same ? 0 : width * height * depth * 4), count = Math.max(1, rooms.length), across = this.evening ? LAMP_ROW : LAMPS_AT, table = new Float32Array(count * across * 4);
+    const lamps = this.evening ? lampsSeen(this.#rooms, rooms) : undefined, floor = (this.#uniforms.uLevels as { value: Vector3 }).value.x;
+    rooms.forEach((room, i) => {
+      const { nx, nz, values, low, size, tint, sunny } = room;
       const [u, v] = places[i] as readonly [number, number], light = same ? all : halved(values), row = nx * 4;
       for (let layer = 0; layer < depth && !same; layer++) for (let k = 0; k < nz; k++) {
         const from = (layer * nz + k) * row;
         all.set(light.subarray(from, from + row), ((layer * height + v + k) * width + u) * 4);
       }
-      table.set([...low, 1 / size[0], 1 / size[1], (u + 0.5) / width, (v + 0.5) / height, (nx - 1) / width, (nz - 1) / height, ...tint, sunny ? 1 : 0], i * 16);
+      table.set([...low, 1 / size[0], 1 / size[1], (u + 0.5) / width, (v + 0.5) / height, (nx - 1) / width, (nz - 1) / height, ...tint, sunny ? 1 : 0], i * across * 4);
+      table.set(this.#panes[i] ?? [], (i * across + 4) * 4);
+      if (lamps) writeLamps(table, i * across * 4, lamps[i] ?? [], room, floor);
     });
     if (!same) this.#volume.write(all, [width, height, depth], () => {
       const texture = flat(new Data3DTexture(all, width, height, depth), LinearFilter) as Data3DTexture;
@@ -289,7 +397,7 @@ export class Inside {
       texture.type = HalfFloatType;
       return texture;
     });
-    this.#table.write(table, [4, count], () => flat(new DataTexture(table, 4, count, RGBAFormat, FloatType), NearestFilter));
+    this.#table.write(table, [across, count], () => flat(new DataTexture(table, across, count, RGBAFormat, FloatType), NearestFilter));
   }
 
   /** Notes how much of the space around each place is taken up by furniture, which keeps light away from what is near it. */
@@ -357,9 +465,11 @@ export class Inside {
     this.#texels = [across, up];
   }
 
-  /** Gets ready for a frame after a change. Returns whether another frame has to follow, because some light or shade is still missing. */
-  prepare(renderer: WebGLRenderer): boolean {
-    if (this.#stale) this.#cast(renderer);
+  /** Gets ready for a frame after a change. Returns whether another frame has to follow, because some light or shade is still missing. `eye` is where the visitor stands. */
+  prepare(renderer: WebGLRenderer, eye = new Vector3()): boolean {
+    if (this.evening) (this.#uniforms.uGlowCount as { value: number }).value = glowing(this.#lights.rooms, (this.#uniforms.uLevels as { value: Vector3 }).value.x, eye, (this.#uniforms.uGlows as { value: Vector4[] }).value);
+    else (this.#uniforms.uBeamCount as { value: number }).value = nearest(this.#beams, eye, (this.#uniforms.uBeams as { value: Vector4[] }).value);
+    if (this.#stale && !this.evening) this.#cast(renderer);
     else if (this.#moved) {
       this.#moved();
       this.#moved = undefined;
@@ -401,7 +511,10 @@ export class Inside {
     this.#dropShadow();
     this.#ceiling.geometry.dispose();
     this.#backdrop.geometry.dispose();
-    this.#lights.clear();
+    this.#mirrors.leave();
+    this.#daylight.clear();
+    this.#lamplight.clear();
+    this.#hour = DAYTIME;
     this.#shape = this.#standing = "";
     this.#lit = [];
     this.#moved = undefined;
@@ -416,7 +529,8 @@ export class Inside {
   }
 
   #release() {
-    for (const look of [...this.#looks.values(), this.#ceiling.material as Material, this.#backdrop.material as Material, this.#solid]) look.dispose();
+    for (const look of [...this.#looks.values(), this.#solid]) look.dispose();
+    this.#mirrors.release();
   }
 
   dispose() {

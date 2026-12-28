@@ -21,6 +21,9 @@ Realistic still images stay in a later phase. The [order of the next features](.
 | 5. Select and edit in 3D | A click selects the same object, wall, door, window or room as in the plan. Selected furniture can be dragged across the floor, turned and removed, with the plan's snapping, overlap warning, locks and single-step undo. Duplicating furniture is new and comes to both views | Each action gives the same saved plan as the same action in Plan. Dragging the background still orbits, and Escape cancels a drag. Every action also works from the keyboard |
 | 6. Eye level | Stand in a room, walk with keys or by clicking the floor, press Escape to return to orbit | Every Willow door and passage can be walked through. Walls, closed gaps and furniture cannot |
 | 7. Independent verification | A reviewer who wrote none of it checks each step on the real page | PASS recorded in PROGRESS.md |
+| 8. Surfaces and plants | Fabric, wood, plaster, tile, stone and metal have a relief and a shine of their own, drawn in code. Polished things reflect the windows of their room. Plants have leaves cut out of a texture | Yash compares pictures from before and after. The limits below still hold |
+| 9. Daylight in the walk | Color grading, and soft sunbeams only where sun comes in | An effect that does not fit the limits is simplified or left out. Built, and waits for Yash |
+| 10. Evening in the walk | An Evening switch in the walk. All lamps are on, light their rooms and glow, and a soft light helps where there is none. Seven new lights: ceiling light, mirror light, bar pendants, pendant lamp, chandelier, wall light and table lamp. Both example homes get lights | Approved by Yash on 2026-12-27. Steps 8 to 10 share one independent check and one merge |
 
 ## Finishes planned for step 3
 
@@ -31,6 +34,20 @@ Realistic still images stay in a later phase. The [order of the next features](.
 | Fabrics | Linen, sage | Clay, charcoal, soft blue |
 | Wood | Oak, walnut | Painted white, black |
 | Worktops | Pale stone | Oak, dark stone |
+
+## Lights as objects
+
+Yash approved seven new lights on 2026-12-27. With the floor lamp they are the group Lighting, so the catalog had 41 objects. The mirror made it 42.
+
+| Question | Decision |
+| --- | --- |
+| Heights | A ceiling light fills 2590 to 2700 mm, a chandelier 2120 to 2700, bar pendants 1750 to 2700, a pendant 1600 to 2700, a mirror light 1950 to 2010 and a wall light 1500 to 1720. Lights overlap each other like any furniture |
+| Who can pass | People pass under everything from 1750 mm up. A door is higher than a person, so only ceiling lights and chandeliers are clear of its swing. A pendant hangs lower because it belongs over a table. With nothing below, people walk around it, and no warning appears |
+| Table lamp | It stands on a desk, dining table, coffee table, console, chest of drawers, counter, island or TV unit if its whole foot has room there. The foot is half as wide as the shade. Otherwise it stands on the floor and overlaps what is there. It keeps clear of a television, a sink and a hob. Nightstands and side tables have a lamp already, so a second one overlaps |
+| What lay there | In 3D, a console or a chest of drawers clears its vases and books while a lamp stands on it. The plan symbol only covers them |
+| 3D from above | Lights at the ceiling are hidden, also for clicks, unless they are selected, being placed or in an overlap. In Walk they always show. Wall and mirror lights come and go with their wall |
+| Plan | What hangs is dashed and see-through. A chandelier is caught by the pointer only in its middle, so the table under it can be clicked beside that |
+| First view in Walk | Lights above a head do not count. A walk that starts at a selected light above a head looks up at it |
 
 ## How the walk works in step 6
 
@@ -63,6 +80,21 @@ The walk only changes the view. It saves nothing in the plan.
 - **Near walls are lowered while orbiting.** Yash chose this on 2026-12-24 over full-height walls with a steeper view. It changes only the drawing.
 - **Washing machine and cabinets.** Yash asked for these on 2026-12-24. Cabinets are a wall cabinet and a tall cabinet.
 - **Models are generated in code.** The approved brief asks for simple original objects whose outlines match their meshes. Generating them from the footprint keeps resized furniture in proportion, needs no downloads or licences, and lets tests check every size. Files such as GLB can be added later for detailed pieces.
+- **Relief is drawn in code, not from photos.** `studio/scene/relief.ts` holds one small texture with seven patterns, which start flat and are drawn after the first picture. Yash accepted generated textures for now and may ask for photographed ones later.
+- **Polished surfaces reflect only windows.** The walk mirrors the three largest outside windows of a room. Reflecting the whole room would need extra drawing for every picture.
+- **A mirror draws the room again, only in its own pixels.** `studio/scene/mirrors.ts` marks what is visible of the glass and draws the room there from behind the wall. It is as sharp as the room and needs no shaders of its own. Mirrors on one wall share one drawing. It works for the three nearest walls with mirrors within 7 m, with only the furniture they can show. A home pays nothing while no mirror is in view.
+- **What hangs belongs to a wall.** `studio/plan/hang.ts` finds the nearest free stretch of wall in the room of the pointer, for mirrors, mirror lights, wall lights and wall cabinets. It stops at every opening, also at one that begins right at a corner. With a new size it stays on its own stretch of wall, or overlaps with a note. The plan itself stores only the place and the turn, so a wall that moves later leaves them behind with the usual note.
+- **A mirror hangs from 1080 to 1930 mm.** It may share its place with a console, whose vases stand in front of the glass. A walk that starts at something on a wall stands in front of it and looks at it.
+- **Each surface works out the sunbeams in front of it.** `studio/scene/beams.ts` knows the sunny air under every window as a slanted box. A pixel adds up its way through the two longest boxes, with eight looks at the sun's shadow. This needs no extra drawing pass, and rooms without sun pay almost nothing.
+- **Color grading happens in the same shaders.** It adds some contrast, warm light and cool shade. Greys and whites hardly change, so finishes still match their swatches.
+- **The sun in the walk stands lower than before,** at 37 instead of 44 degrees, so it reaches about half a metre further into a room.
+- **The evening has shaders of its own.** Neither time of day pays for the other. Both are made in quiet moments, the walk's while someone looks at 3D and the other time of day during the walk.
+- **Every pixel asks the lamps of its room.** `studio/scene/glow.ts` draws up to eight lamps for each room, including those that shine in through an opening. Furniture throws soft shadows, which come from the same coarse volume that darkens corners. Light that goes from wall to wall is worked out once per change in `roomlight.ts`.
+- **The eye gets used to a dim room, but only partly.** One bedside lamp gives a readable room that is still darker than a kitchen.
+- **The glow needs no extra pass.** A formula gives the lit air between the eye and a surface for the six nearest lamps.
+- **Lamps have no switches yet.** They are all on in the evening. Yash wants switches later, together with switchboards and sockets. The evening is a way to look and is not saved in the plan.
+- **The 3D view gets no glow or sunbeams.** From above they would look like fog over the plan.
+- **Leaves are cut out of a texture.** `studio/scene/leaves.ts` draws a split, a young and a pointed leaf in code, once a home has a plant. `studio/scene/models/foliage.ts` bends flat cards of them into plants. All leaves are one draw call, and their shadow has the same gaps.
 - **Materials are shared by name.** `studio/scene/finishes.ts` lists every material once. Rooms, openings and furniture refer to names, so a colour changes in one place.
 - **Moving objects in 3D.** Yash asked for this on 2026-12-25, together with selecting. Walls, doors and windows can be selected in 3D and are still moved in the plan or by typing a size, because dragging a wall in perspective is hard to aim.
 - **Only selected furniture is dragged.** A first click selects and a drag then moves it. A drag on anything else turns the view, so looking around never moves an object by accident.

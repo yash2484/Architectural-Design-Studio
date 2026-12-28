@@ -34,7 +34,7 @@ export function shapeOf(building: Building, id: string): Shape | undefined {
   if (stand) {
     const [x, y, w, d] = stand.box.map(value => value / 1000) as [number, number, number, number], { floor, hidden } = stand;
     const low = stand.low - floor, high = stand.high - floor, foot = boxEdges(w, d, 0, 0);
-    // What went with a lowered wall leaves its outline on the floor, and so does what hangs.
+    // What went with a lowered wall or the ceiling leaves its outline on the floor, and so does what hangs.
     const lines = hidden || high < FLAT_M ? foot : low > FLAT_M ? [...foot, ...boxEdges(w, d, low, high)] : boxEdges(w, d, 0, high);
     return { key: [w, d, low, high, hidden].join(), lines, faces: [], at: [x + w / 2, floor, y + d / 2] };
   }

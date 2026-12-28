@@ -220,6 +220,32 @@ const items: readonly Placed[] = [
   piece("shower", [16550, 15700, 900, 900], 180),
   ...styled({ wood: "walnut", worktop: "dark-stone" }, piece("vanity", [14650, 14200, 1600, 520], 270)),
   piece("toilet", [15400, 15920, 400, 680], 180),
+  // Lights came last, so everything before them keeps its ID.
+  // Foyer, hall, utility, store and dressing
+  ...[[9600, 1250], [12000, 1250], [15600, 1250], [18100, 1250], [18100, 4400], [18100, 7600], [18100, 10800], [14650, 3900], [16800, 3700], [15600, 13400]]
+    .map(([x = 0, y = 0]) => piece("ceiling-light", around(x, y, 400))),
+  // Living, dining and kitchen
+  piece("chandelier", [1900, 4850, 900, 800]),
+  ...[5000, 6200].map((y) => piece("pendant", around(8100, y, 500))),
+  piece("bar-pendants", [11455, 4875, 240, 1400], 90),
+  piece("ceiling-light", around(11900, 3300, 400)),
+  // Baths, with a light over each washbasin
+  ...[[7150, 1250], [15300, 6700], [22300, 4350], [19700, 4600], [15500, 15400]].map(([x = 0, y = 0]) => piece("ceiling-light", around(x, y, 400))),
+  piece("mirror-light", [6150, 1175, 90, 600], 270),
+  piece("mirror-light", [16250, 7960, 600, 90], 180),
+  ...[[23310, 3775], [20960, 4725]].map(([x = 0, y = 0]) => piece("mirror-light", [x, y, 90, 600], 90)),
+  piece("mirror-light", [15050, 14200, 800, 90]),
+  // The lamps on the desks, where their symbol shows one, and a reading light at the guest bed
+  piece("table-lamp", around(23220, 3210, 260)),
+  piece("table-lamp", around(23210, 11470, 260)),
+  piece("wall-light", [20150, 9200, 160, 140]),
+  // A mirror over each washbasin, and one in the foyer
+  piece("mirror", [6150, 1125, 40, 700], 270),
+  ...styled(walnut, piece("mirror", [16050, 8010, 1000, 40], 180)),
+  ...styled(black, piece("mirror", [23360, 3725, 40, 700], 90)),
+  ...styled(walnut, piece("mirror", [21010, 4675, 40, 700], 90)),
+  ...styled(walnut, piece("mirror", [14850, 14200, 1200, 40])),
+  ...styled(walnut, piece("mirror", [11850, 2285, 800, 40], 180)),
 ];
 
 /** A furnished apartment on one level of a building: five bedrooms, a foyer, living and dining rooms and a kitchen. */

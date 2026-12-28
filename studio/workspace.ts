@@ -8,13 +8,14 @@ import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
 import {roomId} from '../packages/plan/walk.ts';
-import type {Opening,Plan,Point,Wall} from '../packages/plan/model.ts';
+import type {Item,Opening,Plan,Point,Wall} from '../packages/plan/model.ts';
 import {type FurnitureCatalogEntry,furnitureArtDefinitions,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
 import {randomId} from './id.ts';
 import {leftBehind} from './plan/against.ts';
 import {clearSize,draw,extent,openingMark,type View} from './plan/drawing.ts';
 import {mountFinishes} from './plan/finishes.ts';
+import {centres,hang,hangAgain,hangOnNext,hangsOnWall,isHung,slides} from './plan/hang.ts';
 import {partsIn} from './plan/parts.ts';
 import {caption,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {explain,FieldError,heldBy,type How,inTheWay,noLongerTouches,type Removal,removal,summary,unanswered} from './plan/messages.ts';
@@ -393,6 +394,7 @@ async function startWalk(){
   fromPlan=plan;
   if(furniture.open||placing){furniture.hide();setTool('Select');}
   error('');here='';el('walk-note').textContent='';listRooms();showWalk(true);
+  scene.evening(evening);
   const began=scene.walk(selected,walker);
   if(!began){
     showWalk(false);if(plan)showPlan();
@@ -424,6 +426,16 @@ function askBeforeWalk(){
 }
 button('walk').onclick=()=>void startWalk();
 button('walk-end').onclick=leaveWalk;
+/** Evening or day. It is a way to look at the home and no part of the plan, so it lasts until the page is closed. */
+let evening=false;
+button('walk-evening').onclick=event=>{
+  evening=!evening;
+  button('walk-evening').setAttribute('aria-pressed',String(evening));
+  scene?.evening(evening);
+  tell('');hint(evening?'It is evening and all lamps are on.':'It is day.');
+  // After a click the letters walk again.
+  if(event.detail)focusDrawing();
+};
 /** Who has looked around or walked knows how. In a small window that makes the bar smaller. */
 sceneBox.addEventListener('pointerup',()=>el('walk-bar').classList.toggle('known',walking));
 walkRoom.onchange=()=>{
@@ -547,7 +559,7 @@ function inspect(){
           const width=mm('itemWidth'),depth=mm('itemHeight');
           if(width<=0||depth<=0)throw new FieldError('Enter a width and a depth above zero.');
           const resized=resizeFurniture(editableItem,width,depth);
-          previewItemChange(resized);
+          previewItemChange(onWall(editableItem)&&hangAgain(resized,editableItem,saved())||resized);
           return;
       }
       propose(edits,how);
@@ -558,7 +570,7 @@ function inspect(){
   };
   fields.querySelector<HTMLButtonElement>('[data-rotate]')?.addEventListener('click',()=>{
     const item=current().items.find(candidate=>candidate.id===selected);
-    if(item&&!item.locked){previewItemChange(rotateFurniture(item));inspect();el('fields').querySelector<HTMLButtonElement>('[data-rotate]')?.focus();}
+    if(item&&!item.locked){previewItemChange(turned(item));inspect();el('fields').querySelector<HTMLButtonElement>('[data-rotate]')?.focus();}
   });
   button('lock').onclick=()=>{
     if(pending){remind();return;}
@@ -744,7 +756,10 @@ const furniture=mountFurniturePanel(entry=>{
   roomIndex=0;
   hintPlacing(entry);focusDrawing();
 },hint);
-function hintPlacing(entry:FurnitureCatalogEntry){hint(`Click ${model?'a floor':'inside a room'} for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels${model?' · Drag to orbit':''}`);}
+const newItem=({kind,width,height}:FurnitureCatalogEntry,{x,y}:Point):Item=>({id:nextId('item'),kind,footprint:[x-width/2,y-height/2,width,height],rotation:0});
+/** Whether the object being placed belongs on a wall. */
+const forWall=(entry:FurnitureCatalogEntry)=>hangsOnWall(newItem(entry,{x:0,y:0}));
+function hintPlacing(entry:FurnitureCatalogEntry){hint(`Click ${forWall(entry)?'a wall':model?'a floor':'inside a room'} for ${entry.name} · Arrows choose a room · Enter previews · Esc cancels${model?' · Drag to orbit':''}`);}
 function arm(entry?:FurnitureCatalogEntry){placing=entry;furniture.mark(entry);markScene();}
 function openFurniture(){
   if(pending){remind();return;}
@@ -758,10 +773,16 @@ button('furniture-close').onclick=closeFurniture;
 let roomIndex=0;
 function placeFurniture(anchor:Point){
   if(!placing)return;
-  if(!base.faces.some(face=>contains(face.outline,anchor))){error('Click inside a room to place it. A room has walls on every side.');return;}
-  const {kind,width,height}=placing;
-  previewNew({id:nextId('item'),kind,footprint:[anchor.x-width/2,anchor.y-height/2,width,height],rotation:0});
+  const item=newItem(placing,anchor),onto=hangsOnWall(item)&&input('snap').checked?hang(item,anchor,saved(),{catches:centres(item)?150:0}):undefined;
+  if(!onto&&!base.faces.some(face=>contains(face.outline,anchor))){error('Click inside a room to place it. A room has walls on every side.');return;}
+  previewNew(onto??item);
 }
+/** The plan without the open change. */
+const saved=()=>({plan:doc.plan,view:base});
+/** Whether an item hangs on a wall and stays there while it is changed. */
+const onWall=(item:Item)=>hangsOnWall(item)&&input('snap').checked&&isHung(item,saved());
+/** A quarter turn. What hangs on a wall goes to the next wall instead, because a turn would push it into its own. */
+const turned=(item:Item)=>onWall(item)&&hangOnNext(item,saved())||rotateFurniture(item);
 function world(e:MouseEvent){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM()?.inverse());}
 function snap(e:MouseEvent,free=e.altKey){
   wallPointer=e;
@@ -977,8 +998,16 @@ function dragItem(to:Point,free:boolean){
   if(!drag?.item)return;
   const {item,origin}=drag,source=current().items.find(({id})=>id===item.id)??item;
   if(!drag.moved&&Math.hypot(to.x-origin.x,to.y-origin.y)<=2)return;
-  const step=free||!input('snap').checked?1:50,[x,y]=item.footprint,[,,w,h]=source.footprint;
+  const freely=free||!input('snap').checked,step=freely?1:50,[x,y,width,depth]=item.footprint,[,,w,h]=source.footprint;
   const nx=x+Math.round((to.x-origin.x)/step)*step,ny=y+Math.round((to.y-origin.y)/step)*step;
+  if(!freely&&hangsOnWall(item)){
+    // It follows the pointer along its wall and from wall to wall.
+    const onto=hang(item,to,saved(),{centre:{x:nx+width/2,y:ny+depth/2},catches:centres(item)?40:0});
+    if(onto){
+      if(drag.moved&&!invalidFurniture&&onto.rotation===source.rotation&&onto.footprint.every((v,i)=>v===source.footprint[i]))return;
+      drag.moved=true;previewItemChange(onto);return;
+    }
+  }
   // Between two steps of the grid there is nothing new to show.
   if(drag.moved&&!invalidFurniture&&nx===source.footprint[0]&&ny===source.footprint[1])return;
   drag.moved=true;
@@ -991,11 +1020,13 @@ function dropItem(){
   if(invalidFurniture&&item)previewItemChange(item);
   inspect();
 }
+/** What of a wall can be clicked in 3D. */
+const onWalls=(kind:string)=>kind==='wall'||kind==='skirting';
 /** Clicks and drags in the 3D view do what they do in Plan. */
 const hands:SceneApp={
   over(target){
     if(tool==='Pan')return {cursor:'grab'};
-    if(placing)return target?.kind==='floor'?{cursor:'copy',mark:target.id}:{cursor:target?.kind==='furniture'?'copy':'default'};
+    if(placing)return target?.kind==='floor'?{cursor:'copy',mark:target.id}:{cursor:target?.kind==='furniture'||target&&onWalls(target.kind)&&forWall(placing)?'copy':'default'};
     if(target&&target.id===selected)return {cursor:movable()?'move':'pointer'};
     if(pending)return {cursor:'default'};
     return target&&!target.id.startsWith('face:')?{cursor:'pointer',mark:target.id}:{cursor:'grab'};
@@ -1003,8 +1034,9 @@ const hands:SceneApp={
   click(target){
     if(tool==='Pan')return;
     if(placing){
-      if(target?.kind==='floor'||target?.kind==='furniture')placeFurniture({x:Math.round(target.at.x),y:Math.round(target.at.y)});
-      else error('Click a floor to place the furniture there.');
+      const wall=forWall(placing);
+      if(target?.kind==='floor'||target?.kind==='furniture'||target&&wall&&onWalls(target.kind))placeFurniture({x:Math.round(target.at.x),y:Math.round(target.at.y)});
+      else error(wall?'Click a wall to hang it there.':'Click a floor to place the furniture there.');
       return;
     }
     if(pending){if(target?.id!==selected)remind();return;}
@@ -1069,8 +1101,8 @@ document.addEventListener('keydown',e=>{
     else if(furniture.open&&!pending&&!invalidFurniture&&!el('error').textContent)closeFurniture();
     else if((model||tool==='Select')&&!unfinished()&&!el('error').textContent)select('');
     else cancel();
-    // The field that was in use may be gone. The list of elements above it stays.
-    if(e.target instanceof HTMLElement&&e.target!==document.body&&document.activeElement===document.body)element.focus({preventScroll:true});
+    // The field that was in use may be gone. The keys then act on what is selected, as after Cancel.
+    if(e.target instanceof HTMLElement&&e.target!==document.body&&document.activeElement===document.body)focusDrawing();
     return;
   }
   const onView=e.target===svg||model&&e.target===sceneBox.querySelector('canvas');
@@ -1099,7 +1131,7 @@ document.addEventListener('keydown',e=>{
       if(item&&turn&&item.locked){e.preventDefault();hint('This furniture is locked. Unlock it to rotate it.');return;}
       if(item&&turn){
         e.preventDefault();
-        previewItemChange(rotateFurniture(item));
+        previewItemChange(turned(item));
         inspect();
        return;
      }
@@ -1120,7 +1152,12 @@ document.addEventListener('keydown',e=>{
         e.preventDefault();const step=e.shiftKey?100:10,[x,y,w,h]=item.footprint;
         // In 3D an arrow moves the item the way it points on screen.
         const [dx,dy]=(model?scene?.direction(e.key):PLAN_STEPS[e.key])??[0,0];
-        previewItemChange({...item,footprint:[x+dx*step,y+dy*step,w,h]});inspect();return;
+        const wall=onWall(item),slide=wall?slides(item):undefined;
+        if(slide&&!(slide==='x'?dx:dy)){hint('It hangs on this wall. The other arrows slide it along, R hangs it on the next wall, and a drag takes it to any wall.');return;}
+        const moved={...item,footprint:[x+dx*step,y+dy*step,w,h] as const};
+        const next=wall?hangAgain(moved,item,saved()):moved;
+        if(!next){hint('This stretch of wall is too short for it. Make it narrower, press R for the next wall, or drag it.');return;}
+        previewItemChange(next);inspect();return;
      }
    // Everything else moves in Plan or by its numbers, and in 3D the arrows move the camera.
    if(model||!e.key.startsWith('Arrow'))return;

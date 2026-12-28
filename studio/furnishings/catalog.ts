@@ -1,8 +1,8 @@
 import { FITTED_COUNTER_MM, TWO_PILLOWS_MM } from "../../packages/plan/furniture.ts";
 import type { FurnitureKind } from "../../packages/plan/model.ts";
 import {
-  armchair, at, bathtub, bed, bench, bookshelf, CLAY, chair, coffeeTable, console, desk, diningTable, drawers, fridge, hobCounter, islandSymbol, lamp,
-  nightstand, OAT, plant, roundRug, rug, SAGE, shower, sideTable, sinkCounter, sofa, stool, tallCabinet, taskChair, toilet, tvUnit, vanity, wallCabinet, wardrobe, washingMachine, worktop,
+  armchair, at, barPendants, bathtub, bed, bench, bookshelf, CLAY, ceilingLight, chair, chandelier, coffeeTable, console, desk, diningTable, drawers, fridge, hobCounter, islandSymbol, lamp,
+  mirror, mirrorLight, nightstand, OAT, pendant, plant, roundRug, rug, SAGE, shower, sideTable, sinkCounter, sofa, stool, tableLamp, tallCabinet, taskChair, toilet, tvUnit, vanity, wallCabinet, wallLight, wardrobe, washingMachine, worktop,
 } from "./art.ts";
 
 /** Art drawn at one size and scaled to another. */
@@ -31,7 +31,6 @@ const SYMBOLS: Readonly<Record<FurnitureKind, (w: number, h: number, variant: bo
     return w >= h ? across(w, h) : at(w, 0, across(h, w), 90);
   },
   "round-rug": scaled(roundRug(560, 560, 560, "weave-linen", "weave-clay"), 1120, 1120),
-  "floor-lamp": scaled(lamp(160, 160, 160), 320, 320),
   plant: scaled(plant(300, 300, 300, 1), 600, 600),
   "dining-table": scaled(diningTable([0, 0, 1340, 1800]), 1340, 1800),
   "dining-chair": scaled(at(210, 224, chair(0, 0, 0, OAT)), 420, 500),
@@ -49,8 +48,17 @@ const SYMBOLS: Readonly<Record<FurnitureKind, (w: number, h: number, variant: bo
   "washing-machine": washingMachine,
   toilet: scaled(at(250, 0, toilet()), 500, 740),
   vanity: scaled(vanity([0, 0, 700, 1200]), 700, 1200),
+  mirror: (w, h) => scaled(mirror(w * 40 / h, 40), w * 40 / h, 40)(w, h),
   desk: scaled(desk([0, 0, 1400, 700], 0), 1400, 700),
   "office-chair": scaled(at(345, 298, taskChair(0, 0, 0, SAGE)), 690, 660),
+  "floor-lamp": scaled(lamp(160, 160, 160), 320, 320),
+  "table-lamp": scaled(tableLamp(130), 260, 260),
+  "ceiling-light": scaled(ceilingLight(200), 400, 400),
+  pendant: scaled(pendant(250), 500, 500),
+  "bar-pendants": barPendants,
+  chandelier: scaled(chandelier(900, 800), 900, 800),
+  "wall-light": scaled(wallLight(160, 140), 160, 140),
+  "mirror-light": (w, h) => scaled(mirrorLight(w * 90 / h, 90), w * 90 / h, 90)(w, h),
 };
 
 export function furnitureSymbol(kind: FurnitureKind | undefined, width: number, height: number, id = ""): string {
@@ -58,9 +66,9 @@ export function furnitureSymbol(kind: FurnitureKind | undefined, width: number, 
 }
 
 /** A kind as people say it, in the middle of a sentence. */
-export const furnitureName = (kind: FurnitureKind | undefined) => kind?.replaceAll("-", " ").replace(/^tv/, "TV");
+export const furnitureName = (kind: FurnitureKind | undefined) => kind?.replaceAll("-", " ").replace(/^tv/, "TV").replace(/^pendant$/, "pendant lamp");
 
-export const FURNITURE_GROUPS = ["Sleeping", "Living", "Dining", "Kitchen", "Bath", "Work"] as const;
+export const FURNITURE_GROUPS = ["Sleeping", "Living", "Dining", "Kitchen", "Bath", "Work", "Lighting"] as const;
 export type FurnitureGroup = (typeof FURNITURE_GROUPS)[number];
 export interface FurnitureCatalogEntry {
   /** Unique, unlike `kind`: a kind can be offered in more than one size. */
@@ -93,7 +101,6 @@ const OFFERED: readonly (readonly [group: FurnitureGroup, id: string, kind: Furn
   ["Living", "bench", "bench", "Bench", 1200, 340, "hall entry hallway seat shoes"],
   ["Living", "rug", "rug", "Rug", 2400, 1700, "carpet mat runner"],
   ["Living", "round-rug", "round-rug", "Round rug", 1600, 1600, "carpet mat circle"],
-  ["Living", "floor-lamp", "floor-lamp", "Floor lamp", 400, 400, "light standing reading"],
   ["Living", "plant", "plant", "Plant", 600, 600, "pot green leaves"],
   ["Dining", "dining-table", "dining-table", "Dining table", 1340, 1800, "eat kitchen"],
   ["Dining", "dining-chair", "dining-chair", "Dining chair", 420, 500, "seat kitchen"],
@@ -109,9 +116,18 @@ const OFFERED: readonly (readonly [group: FurnitureGroup, id: string, kind: Furn
   ["Bath", "shower", "shower", "Shower", 900, 900, "glass cubicle tray bathroom"],
   ["Bath", "toilet", "toilet", "Toilet", 400, 680, "wc loo lavatory bathroom"],
   ["Bath", "vanity", "vanity", "Vanity", 550, 950, "washbasin sink bathroom basin tap"],
+  ["Bath", "mirror", "mirror", "Mirror", 700, 40, "looking glass wall bathroom washbasin hall hallway dressing bedroom"],
   ["Bath", "washing-machine", "washing-machine", "Washing machine", 600, 600, "washer laundry utility appliance"],
   ["Work", "desk", "desk", "Work desk", 1400, 700, "office study computer table"],
   ["Work", "office-chair", "office-chair", "Office chair", 690, 660, "swivel task desk study seat"],
+  ["Lighting", "ceiling-light", "ceiling-light", "Ceiling light", 400, 400, "lamp bulb flush round overhead bathroom hall hallway bedroom kitchen"],
+  ["Lighting", "pendant", "pendant", "Pendant lamp", 500, 500, "light bulb hanging overhead ceiling dining"],
+  ["Lighting", "bar-pendants", "bar-pendants", "Bar pendants", 1400, 240, "lamps lights bulbs hanging overhead ceiling rail island kitchen breakfast"],
+  ["Lighting", "chandelier", "chandelier", "Chandelier", 900, 800, "lamp light bulbs hanging overhead ceiling arms living dining"],
+  ["Lighting", "wall-light", "wall-light", "Wall light", 160, 140, "lamp bulb sconce bedside bedroom hall hallway reading"],
+  ["Lighting", "mirror-light", "mirror-light", "Mirror light", 600, 90, "lamp bulb wall bar vanity bathroom washbasin"],
+  ["Lighting", "table-lamp", "table-lamp", "Table lamp", 260, 260, "light bulb desk bedside reading"],
+  ["Lighting", "floor-lamp", "floor-lamp", "Floor lamp", 400, 400, "light bulb standing reading"],
 ];
 
 /** Everything a person can place, in the order of `FURNITURE_GROUPS`. */

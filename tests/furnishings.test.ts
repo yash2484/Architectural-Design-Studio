@@ -14,14 +14,16 @@ import { built, load, meshes } from "./building.ts";
 type Model = ReturnType<typeof load>;
 const NAMES = Object.keys(PALETTE), edit = (plan: Plan, change: Edit) => applyEdit(plan, change, plan.revision);
 const drawnBy = (model: Model, name: string) => model.furnishings.meshes.find(mesh => mesh.name === name) as Mesh<BufferGeometry, Material>;
-const LAYERS = ["furniture", "rugs", "furniture-glass"] as const;
+const LAYERS = ["furniture", "rugs", "furniture-glass", "leaves"] as const;
+/** The leaves in the model of an item, if it has any. */
+const furnitureLeaves = (model: Model, id: string) => built(model).items.find(({ object }) => object.userData.id === id)?.parts.find(({ part }) => part === "leaf")?.mesh.geometry;
 /** How many triangles of a finish the shared buffers draw. */
 function drawn(model: Model, name?: string): number {
   return LAYERS.reduce((sum, layer) => {
     const { geometry, visible } = drawnBy(model, layer), index = geometry.getIndex(), finish = geometry.getAttribute("finish");
     if (!visible || !index) return sum;
     let count = 0;
-    for (let i = 0; i < index.count; i += 3) if (index.getX(i) !== index.getX(i + 1) && (!name || NAMES[finish.getX(index.getX(i))] === name)) count++;
+    for (let i = 0; i < index.count; i += 3) if (index.getX(i) !== index.getX(i + 1) && (!name || NAMES[Math.trunc(finish.getX(index.getX(i)))] === name)) count++;
     return sum + count;
   }, 0);
 }
@@ -33,7 +35,9 @@ function compare(model: Model, label: string) {
     const mesh = child as Mesh<BufferGeometry, Material>, index = mesh.geometry.getIndex(), from = mesh.geometry.getAttribute("position"), facing = mesh.geometry.getAttribute("normal");
     assert.ok(index);
     const kind = willowPlan.items.find(({ id }) => id === object.userData.id)?.kind;
-    const layer = mesh.material.name === "glass" ? "furniture-glass" : kind === "rug" || kind === "round-rug" ? "rugs" : "furniture";
+    // Leaves are cut out of a texture, so they have a layer of their own, also in the colour of a warning.
+    const leaves = mesh.geometry === furnitureLeaves(model, object.userData.id);
+    const layer = leaves ? "leaves" : mesh.material.name === "glass" ? "furniture-glass" : kind === "rug" || kind === "round-rug" ? "rugs" : "furniture";
     const { geometry } = drawnBy(model, layer), target = geometry.getIndex(), start = next.get(layer) ?? 0, position = geometry.getAttribute("position"), normal = geometry.getAttribute("normal"), finish = geometry.getAttribute("finish");
     assert.ok(target);
     mesh.updateWorldMatrix(true, false);
@@ -42,7 +46,7 @@ function compare(model: Model, label: string) {
     for (let i = 0; i < from.count; i++) {
       worst = Math.max(worst, a.fromBufferAttribute(from, i).applyMatrix4(mesh.matrixWorld).distanceTo(b.fromBufferAttribute(position, vertex + i)),
         a.fromBufferAttribute(facing, i).transformDirection(mesh.matrixWorld).distanceTo(b.fromBufferAttribute(normal, vertex + i)));
-      if (layer !== "furniture-glass" && NAMES[finish.getX(vertex + i)] !== mesh.material.name) wrong++;
+      if (layer !== "furniture-glass" && NAMES[Math.trunc(finish.getX(vertex + i))] !== mesh.material.name) wrong++;
     }
     next.set(layer, start + index.count);
     vertex += from.count;

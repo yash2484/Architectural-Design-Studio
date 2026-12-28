@@ -1,4 +1,4 @@
-import { HOB_BESIDE_MM } from '../../packages/plan/furniture.ts';
+import { chandelierArms, HOB_BESIDE_MM, pendantsAlong } from '../../packages/plan/furniture.ts';
 import type { Box } from '../../packages/plan/model.ts';
 
 // Top-down furnishing art for the plan editor, in absolute mm from the upper-left inside corner.
@@ -400,6 +400,9 @@ export function washingMachine(w: number, h: number): string {
     part(path(d`M${w * 0.24} ${h - 44}Q${w / 2} ${h - 2} ${w * 0.76} ${h - 44}Z`), C.metal, 12);
 }
 
+/** A frame at the wall with its glass in front. */
+export const mirror = (w: number, h: number, edge = Math.min(3, w / 4, h / 4)) => part(rect(edge, edge, w - 2 * edge, h - 2 * edge, 3), GRAIN, 7) + finish(rect(w * 0.03, h * 0.58, w * 0.94, h * 0.28, 0, { fill: C.water })) + fine(path(d`M${w * 0.03} ${h * 0.56}H${w * 0.97}`), 5);
+
 export function tallCabinet(w: number, h: number): string {
   const n = Math.max(1, Math.round(w / 480));
   return part(rect(0, 0, w, h, 8), C.sage, 15) + fine(path(d`M0 0L${w} ${h}M${w} 0L0 ${h}M0 ${h - 36}H${w}`), 9) +
@@ -412,3 +415,51 @@ export function wallCabinet(w: number, h: number): string {
   return finish(rect(0, 0, w, h, 0, { fill: C.sage, "fill-opacity": 0.35 })) + ink(rect(0, 0, w, h), 16, INK, "70 46") +
     fine(path(d`M0 ${h - 34}H${w}` + Array.from({ length: n - 1 }, (_, i) => d`M${w * (i + 1) / n} 0V${h}`).join("")), 9, "46 34");
 }
+
+// Lights ------------------------------------------------------------------------------------------
+// What hangs from the ceiling or on a wall is dashed and see-through, like a wall cabinet. The middle of each light is solid.
+
+const glow = (s: string) => finish(paint(s, C.shade).replaceAll("/>", ' fill-opacity="0.6"/>'));
+const hung = (s: string, w: number, dash: string) => glow(s) + ink(s, w, INK, dash);
+/** Four short rays between two rings, as drawings mark a light. */
+const rays = (cx: number, cy: number, from: number, to: number, turn = 0.25) => path(Array.from({ length: 4 }, (_, i) => {
+  const a = (i / 2 + turn) * Math.PI;
+  return d`M${cx + Math.cos(a) * from} ${cy + Math.sin(a) * from}L${cx + Math.cos(a) * to} ${cy + Math.sin(a) * to}`;
+}).join(""));
+
+/** A ring with a cross through it. */
+export const ceilingLight = (r: number) => {
+  const e = r - 7;
+  return hung(circle(r, r, e), 14, "46 30") + ink(rays(r, r, 0, e * 0.62), 12) + fine(circle(r, r, e * 0.62), 10);
+};
+
+/** Its cord is the solid point in the middle of a wide shade. */
+export const pendant = (r: number) => {
+  const e = r - 8;
+  return hung(circle(r, r, e), 16, "56 36") + fine(circle(r, r, e * 0.55), 10) + part(circle(r, r, e * 0.2), C.metal, 12);
+};
+
+export function barPendants(w: number, h: number): string {
+  const along = pendantsAlong(w), r = Math.min(h, w / along.length * 0.8) / 2, e = Math.max(r * 0.9, r - 7), y = h / 2;
+  return ink(path(d`M${w * 0.01 + 7} ${y}H${w * 0.99 - 7}`), 14) +
+    along.map((x) => hung(circle(w / 2 + x, y, e), 13, "38 26") + part(circle(w / 2 + x, y, e * 0.26), C.metal, 11)).join("");
+}
+
+export function chandelier(w: number, h: number): string {
+  const globe = Math.min(130, Math.min(w, h) * 0.15) / 2, x = w / 2, y = h / 2;
+  const spots = chandelierArms.map(({ across, along }) => [x + across * (x - globe - 8), y + along * (y - globe - 8)] as const);
+  return ink(path(spots.map(([u, v]) => d`M${x} ${y}L${u} ${v}`).join("")), 13) + hung(spots.map(([u, v]) => circle(u, v, globe)).join(""), 13, "28 18") + part(circle(x, y, globe * 0.8), C.metal, 14);
+}
+
+/** Half a ring with its flat side at the wall. */
+export function wallLight(w: number, h: number): string {
+  const b = 5, plate = h * 0.16, r = w / 2 - b;
+  return hung(path(d`M${b} ${plate}H${w - b}A${r} ${h - b - plate} 0 0 1 ${b} ${plate}Z`), 8, "20 13") + part(rect(w * 0.18, b * 0.8, w * 0.64, plate, 3), C.metal, 7);
+}
+
+/** A long bar on a short plate at the wall. */
+export const mirrorLight = (w: number, h: number) => part(rect(w * 0.35, 5, w * 0.3, h * 0.24, 4), C.metal, 8) + hung(rect(6, h * 0.36, w - 12, h * 0.64 - 6, Math.min(w, h) * 0.2), 10, "34 20") +
+  fine(path(d`M${w * 0.05} ${h * 0.66}H${w * 0.95}`), 7);
+
+/** A shade with an open top above its foot. */
+export const tableLamp = (r: number) => part(circle(r, r, r - 6), C.shade, 11) + fine(circle(r, r, r * 0.68), 7) + part(circle(r, r, r * 0.2), C.metal, 8);

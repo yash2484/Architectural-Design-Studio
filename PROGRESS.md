@@ -1,5 +1,227 @@
 # Project progress
 
+**Now:** The realism phase is in pull request 15 and passed its third independent check. It is not merged.
+**Next:** The merge, once GitHub's tests are green and Yash says so. Then the outside.
+**Waiting on you:** Your word for the merge, and your ideas for the outside. Nothing of it is built before we agree.
+
+## 2026-12-28 — Third review of the realism phase: PASS
+
+**Verdict: PASS** for `b3c5bb3`, by the same reviewer, who did not write the code (Opus 5.6, medium). It checked only the changes since `f9844b3`. No blocking faults.
+
+**Evidence:** 96 of 96 cases with arrow keys in the app were right, in Plan and in 3D. In 88,198 generated homes, 30.2 million arrow steps left nothing off its wall. Mirrors showed the same picture after edits, a new walk and a lost graphics context. Lint, types, build, 584 unit tests, 6 speed limits and 7 of the 16 journey parts passed there. All 16 passed in the check before it. No expectation was loosened.
+
+**Small fault left open:** with mirrors on all four walls of a small room, a wall right beside the visitor that is not in the picture can take one of the three drawings. A visible wall then shows plain silver. The reviewer calculated this for 0.2 to 2.8 % of views in such rooms. Neither example home has one. The cause is in `inSight`, which tests a sphere around each mirror.
+
+**Said by the reviewer about the second review:** the fault with the arrow keys was already in `e0d3f33`, and the first review missed it.
+
+**Not checked:** speed was not measured again. A real phone, other browsers, a weaker graphics card, flicker in motion, and mirrors of different depths on one wall are still open. The reviewer did not try a browser without a graphics card, but GitHub's tests run in one.
+
+## 2026-12-28 — Second review of the realism phase: FAIL by one fault, and what was fixed
+
+**Verdict: FAIL** for `f9844b3`, by the same reviewer, who did not write the code (Opus 5.6, medium). The faults of the first review are fixed. GitHub's tests passed on that version.
+
+| Fault | Now |
+| --- | --- |
+| Shift and an arrow move something 100 mm. That pushed a wall light, or anything narrower than 200 mm, into a doorway or through a wall into the next room | It stays on its stretch of wall, however long the step is |
+| Walking past very many mirrors took more and more graphics memory: 5.7 MB with 26 mirrors in one room | It stays level: 1.4 MB in the same test |
+
+**Also changed:** where a stretch of wall is too short for what hangs there, an arrow no longer pushes it off. The app says why it stays.
+
+**Checked after the fixes:** lint, types, 584 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. The new unit test and the new journey step fail on the old code.
+
+**Speed facing a mirror in the evening,** measured by the reviewer on `f9844b3`: p95 per picture was 25.3 ms in the master bath and 30.2 ms in the shared bath, with a limit of 33.4 ms. The laptop went onto battery at some time in that run. One noisy run on mains power went over the limit, at 44.7 ms, and so did the older version in it.
+
+**Known limit:** in a room with mirrors on three or four walls, one run took 48 to 50 ms per picture at p95 and another 26.9 ms. That is not reliably fast enough. Neither example home has such a room.
+
+**Not checked:** a real phone, other browsers, a weaker graphics card, flicker in motion, and mirrors of different depths on one wall.
+
+## 2026-12-28 — First review of the realism phase: FAIL, and what was fixed
+
+**Verdict: FAIL** for `e0d3f33`, by a reviewer that did not write the code (Opus 5.6, medium). The rest of what it tried held up: 581 unit tests, 6 speed limits, all 16 journeys, about 91,500 generated homes, plans saved on `main`, and graphics memory after many walks.
+
+| Fault | Now |
+| --- | --- |
+| A cabinet or mirror could hang through a door, window or passage that begins right at a corner | It stops at the opening |
+| Something that got too wide for its wall jumped to another wall without a word | It stays and says that it overlaps |
+| The third mirror in view was a plain grey panel | Mirrors on one wall share one drawing, and up to three walls with mirrors show the room |
+| A mirror 1 mm wide put an error in the browser's log | Fixed |
+
+**GitHub's tests also failed,** and found two faults that do not show on a laptop with a graphics card. Their machines have none.
+
+- Shaders made ahead of time stopped the page there. They now wait until they are needed.
+- After the first 3D picture the app drew everything again for each of seven patterns. The first picture of a walk took 18.8 s in a browser without a graphics card, on four processor threads. Now all patterns share one new picture, and it takes 6.8 to 7.5 s. `main` takes 6.1 to 6.7 s. A journey now counts these pictures.
+
+**Checked after the fixes:** lint, types, 583 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. The two new tests for things on walls fail on the old code.
+
+**Speed facing a mirror** in the apartment, measured by the reviewer on mains power at 1440 by 900 on `e0d3f33`: p95 per picture was 23 to 30 ms by day and 29 to 33.2 ms in the evening. The limit is 33.4 ms, so the shared bath in the evening has almost nothing to spare.
+
+**Not checked:** a real phone, other browsers, a weaker graphics card, and flicker in motion.
+
+## 2026-12-27 — The outside, second vision
+
+**Pictures only. Nothing is built into the studio.** Yash found the first ones too basic. The new ones show a gated house in a real street and an apartment building of the size of the apartment that opens at the home. [The vision](design/OUTSIDE.md) has the pictures, the techniques, the limits and the order.
+
+**Decided by Yash:** the building has the size of the apartment for now, with no other plans in it. Furniture on the floor stays free to place and does not snap to walls.
+
+**Not solved yet:** the pictures are slower to draw and to prepare than the studio allows.
+
+## 2026-12-27 — What hangs goes onto the wall by itself
+
+**Built on `feat/3d-surfaces`, local only.** Yash had to place a mirror with a gap, and it then overlapped the wall. No independent review yet. It joins the one check for the whole phase.
+
+**What is new.** Mirrors, mirror lights, wall lights and wall cabinets attach to the nearest wall of the room and turn to face it, in Plan and in 3D. A click may be on the wall or near it. A mirror or a light finds the middle of what stands below. A drag slides it along or takes it to another wall, arrows slide it along, R hangs it on the next wall, and a new size keeps its back on the wall. It never covers a door or a window. Alt during a drag, or the snap setting turned off, puts it anywhere. A selected mirror is also easier to grab.
+
+**Checked:** lint, types, 581 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. One test tries spots all over every room of both homes. New journey steps place, slide and drag a mirror in Plan and in 3D.
+
+**Weak point:** furniture that stands on the floor against a wall, such as a wardrobe or toilet, still follows only the 50 mm grid.
+
+**Not checked:** a real phone and other browsers.
+
+## 2026-12-27 — A mirror as an object
+
+**Built on `feat/3d-surfaces`, local only.** Yash asked for it after seeing the evening. No independent review yet. It joins the one check for the whole phase.
+
+**What is new.** The catalog has a mirror with an oak, walnut, white or black frame. It hangs on a wall, 1080 to 1930 mm high, and in the walk it shows the real room, by day and in the evening. Willow's bathroom has one. The apartment has one over each of its five washbasins and one in the foyer. Plans that were saved before keep what they had.
+
+**Checked:** lint, types, 570 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. A new part of the walk journeys looks into a mirror.
+
+**Speed** in the apartment at 1440 by 900, facing a mirror, against the build before it. The laptop ran on battery, so these numbers are higher than those of the evening below. The limit of 33.4 ms at p95 counts on mains power and was not measured there.
+
+| Room | p50 without | p50 with | p95 without | p95 with |
+| --- | --- | --- | --- | --- |
+| Master bath, day | 13.3 ms | 18.1 ms | 27.6 ms | 26.7 ms |
+| Master bath, evening | 16.0 ms | 29.6 ms | 41.8 ms | 41.8 ms |
+| Shared bath, day | 19.9 ms | 32.6 ms | 47.7 ms | 47.9 ms |
+
+**Found on the way:** the first version drew the furniture of the whole home twice. A mirror now draws only the furniture it can show, and only inside its own frame.
+
+**Weak points:**
+
+- The visitor does not appear in the mirror.
+- A mirror seen in a mirror is plain silver. So are mirrors more than 7 m away, and those on all but the three nearest walls with mirrors.
+- The mirror in the foyer shows the empty outside through an open front door.
+
+**Not checked:** speed on mains power, a real phone, other browsers, and a weaker graphics card.
+
+**Next:** Yash decides about the outside from concept pictures of an apartment and a house. They were drawn outside the project, and nothing of them is in the studio.
+
+## 2026-12-27 — Evening in the walk
+
+**Built on `feat/3d-surfaces`, local only.** Yash approved it together with the seven lights below. This is the last step of the phase. One independent check for surfaces, plants, daylight, evening and lights follows after Yash's feedback.
+
+**What is new.** The walk has an Evening button. It turns all lamps on and shows dusk outside. Lamps light their own room and shine through openings, furniture throws soft shade, shades glow, and windows mirror the lamps. A room without a lamp gets a soft light. The choice lasts until the page is closed and saves nothing in the plan.
+
+**The walk opens faster.** Its shaders are now made while someone looks at 3D, and those of the evening during the walk.
+
+**Checked:** lint, types, 559 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. The walk journeys, one of them new for the evening, ran again after the last change to the light. Day pictures of four rooms were equal to those before the evening, pixel for pixel, until the example homes got their lights.
+
+**Speed** in the apartment at 1440 by 900 on mains power, as p95 per picture. The limit is 33.4 ms. The laptop's own speed changed by a factor of up to three between runs, so day and evening were measured in turn.
+
+| Room | Day | Evening |
+| --- | --- | --- |
+| Living room | 22 to 25 ms | 22 to 23 ms |
+| Kitchen | 19 to 22 ms | 24 to 25 ms |
+| Master bedroom | 23 to 26 ms | 23 to 26 ms |
+
+| What | Before | Now |
+| --- | --- | --- |
+| Opening the walk from 3D in a new browser | 0.62 to 0.64 s | 0.28 to 0.30 s |
+| Switching to the evening | | 0.2 to 0.5 s, up to 2 s within the first second of a walk |
+| Dragging the sofa in 3D, p95 of four runs each | 37 to 58 ms | 32 to 53 ms |
+
+**Found on the way:**
+
+- The first version of the evening came to 27 to 33 ms in the kitchen. Lamps that hardly light a place now do less work there.
+- Willow's living room has five lamps between pale walls and was overexposed. Brightness now follows what the walls really throw back.
+
+**Weak points:**
+
+- Dragging a sofa in 3D goes over the 50 ms limit when the laptop slows down, before and after this step.
+- The six globes of a chandelier shine and mirror as one lamp.
+- At most eight lamps light a room.
+
+**Not checked:** a real phone, other browsers, and a weaker graphics card.
+
+**Next:** Yash looks at the evening and says what to change, also about the sunbeams by day. Then the independent check and the merge.
+
+## 2026-12-27 — Seven lights as objects
+
+**Built by a helper and merged into `feat/3d-surfaces`, local only.** No independent review yet.
+
+**What is new.** The catalog has a group Lighting with a ceiling light, pendant lamp, bar pendants, chandelier, wall light, mirror light and table lamp, and the floor lamp moved there. Both example homes use them, so Willow has 52 objects and every room of both homes has a light. The [decisions](design/FURNISHED-3D.md#lights-as-objects) say how they behave.
+
+**Checked:** lint, types and 548 unit tests pass, and so do all 16 journeys.
+
+**Weak points:**
+
+- The name of a room partly covers a ceiling light in the middle of that room in the plan.
+- The vanity has no mirror, so a mirror light hangs over a bare wall. Solved by the entry above.
+- A chandelier has 928 triangles, a little over the 900 it was meant to have.
+
+**Not checked:** a real phone and other browsers. The entry above has the speed.
+
+## 2026-12-27 — Daylight in the walk
+
+**Built on `feat/3d-surfaces`, local only,** after Yash had seen the surfaces and asked for daylight next. The independent check still comes once, after the evening mode.
+
+**What is new.** Sun falls into rooms brighter and warmer, and reaches about half a metre further. Soft beams stand under windows on the sunny side, with the shadow of the window frame in them. The picture has more contrast, warm light and cool shade.
+
+**Checked:** lint, types, 517 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. In both homes the beams meet the floor exactly where a separate calculation finds sun.
+
+**Speed** on the same laptop with mains power, in the apartment at 1440 by 900. Times are p95 per picture from two runs, before and after this step. The limit is 33.4 ms.
+
+| Room | Before | After |
+| --- | --- | --- |
+| Living room | 15 to 16 ms | 17 to 18 ms |
+| Kitchen | 10 to 11 ms | 11 to 14 ms |
+| Master bedroom | 11 ms | 13 ms |
+
+The first walk in a new browser opens in about 0.65 instead of 0.45 seconds.
+
+**Found on the way:**
+
+- Two layers of soft shade could swap their order after an edit. They now have a fixed one.
+- The graphics driver of this laptop changes one pixel in a million by one step after some use, with the same input and without any edit. The journeys demanded equal pictures and failed on it. They now accept up to three such pixels. The floor without its joints from the step before had 921 and still fails.
+
+**Weak points:** beams are subtle, and only rooms on the sunny side have them. The walk opens later again.
+
+**Not checked:** a real phone, other browsers, and a weaker graphics card.
+
+**Next:** Yash looks at the daylight and decides on the lamps for the evening mode.
+
+## 2026-12-27 — Surfaces and plants in 3D and the walk
+
+**Built on `feat/3d-surfaces`, local only.** Yash approved a plan for textures, plants, glow, light beams and color grading, and asked for the surfaces and plants first. The rest waits until Yash has seen them. Nothing is pushed, and no independent reviewer has checked it. That check comes once, after the last step of the phase.
+
+**Surfaces.** Fabric has a weave, rugs a pile, wood a grain that catches light, and tiles have joints. Stone, plaster and metal vary in shine. Everything is drawn in code. In the walk, polished things reflect the windows of their room. The chosen colors are the same as before.
+
+**Plants.** Leaves are cut out of a texture, with gaps in their shadow too. One delegate built them in a worktree of its own, and the integrator merged them.
+
+**Escape** in a field gives the keys back to the drawing. This was a small finding of the last review.
+
+**Found on the way:**
+
+- The last pattern was drawn without a new picture after it, so a tiled floor stayed flat until the next movement. The journey of the walk found it. The unit test had expected the wrong answer and is corrected.
+- Shaders of the 3D view were made one after another. They now start together, as in the walk.
+
+**Checked:** lint, types, 509 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop.
+
+**Speed** in the apartment at 1440 by 900 on the same laptop with mains power, in Chromium with its Intel graphics. Times are p95 per picture with the work of the graphics card, except for opening. Opening is the middle one of three in a new browser.
+
+| | Before | After | Limit |
+| --- | --- | --- | --- |
+| Orbiting in 3D | 12 to 15 ms | 10 to 12 ms | 33.4 ms |
+| Looking around in the walk | 15 to 16 ms | 12 to 17 ms | 33.4 ms |
+| Dragging the sofa in 3D | 31 to 35 ms | 35 to 37 ms | 50 ms |
+| Opening 3D | 0.95 s | 0.79 s | |
+| Opening the walk | 0.30 s | 0.52 s | |
+
+Each number comes from one or two runs, so small differences mean little. On battery at 14 to 28 percent, pictures took 21 to 25 ms.
+
+**Weak points:** the walk opens later than before. The rim of a pot shows its corners from a metre away, because rounder pots went over the limit for triangles. From above, with the whole home in sight, the new surfaces are hardly visible.
+
+**Not checked:** a real phone, other browsers, and a computer with a weaker graphics card.
+
 ## 2026-12-26 — Suggested layouts, and the rest of easier to use
 
 **Built on `feat/suggested-layouts`.** Yash asked for both in one pull request with one review. The integrator wrote the rules in [packages/layout/README.md](packages/layout/README.md), the interface and the work for phones. One delegate built the search and another the test set with its checker, each in a worktree of its own and without seeing the other's work.
@@ -18,12 +240,12 @@
 
 **Checked on the combined code.** Lint and types are clean, 487 unit tests and 6 speed tests pass, and all 16 browser journeys pass, three of them new. In Banyan, a wall drag took 31 to 32 ms at the 95th percentile (25 to 30 ms on `main`), a sofa drag 22 to 24 ms (22 ms) and the walk 17 ms per frame. Measured in visible Chromium at 1440 × 900 on Yash's laptop on battery, 90 moves twice each.
 
-**Second independent review, of `86d07e2`: PASS.** The three blocking faults are fixed, and it found no new one. It checked 236 further layouts from 14 requests with two checkers: all are valid and none comes twice. Projects saved by `main` open unchanged. Its smaller findings are fixed after that revision, and the pull request has the check of these changes:
+**Second independent review, of `86d07e2`: PASS.** The three blocking faults are fixed, and it found no new one. It checked 236 layouts from 14 requests with two checkers: all are valid and none comes twice. Projects saved by `main` open unchanged. Its smaller findings are fixed after that revision, and the pull request has the check of these changes:
 
 - The journey for the pinch did not test the fix, because it moved the wrong finger. It now fails without the fix.
 - "The search has no other layouts" could be wrong: in 7 of 32 requests a later page still had some. The message now says that there may be others. Trying every arrangement instead took up to 16 s for a page on a slowed laptop, so the limit stays.
 - In a low window the answer to a change could cover the field in use. The field now moves out from under it.
-- Escape in a property field lost the focus of the keyboard. It now goes to the list of elements.
+- Escape in a property field lost the focus of the keyboard. It now goes to the drawing or the 3D picture, so R, Delete and the arrows act on what is selected.
 
 **Independent review of `a86ef83`: FAIL.** Three faults blocked it, and all of them are fixed.
 

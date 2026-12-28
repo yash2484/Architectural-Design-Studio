@@ -53,7 +53,9 @@ Sizes are in millimetres. Click a blue measurement on the plan to edit its value
 
 ## Furniture
 
-Choose **Furnish** to open 34 objects in six groups: Sleeping, Living, Dining, Kitchen, Bath and Work. Search by name, group or a common word such as couch. Pick an object, click a floor in Plan or in 3D, and apply it.
+Choose **Furnish** to open 42 objects in seven groups: Sleeping, Living, Dining, Kitchen, Bath, Work and Lighting. Search by name, group or a common word such as couch. Pick an object, click a floor in Plan or in 3D, and apply it.
+
+Mirrors, wall lights and wall cabinets go onto a wall by themselves. Click a wall, or a spot near it, and they turn to face the room. A mirror or a light also finds the middle of what stands below it. Drag one to slide it along or to take it to another wall, and press R for the next wall. Hold Alt during a drag, or turn off **Snap to walls & 50 mm grid**, to put it anywhere.
 
 Drag a selected object to move it. Type its width and depth to resize it around its centre. **Lock** keeps it in place. A warning tells when the object overlaps walls, doors or other furniture, and you can still keep the change. Select a line under Properties to go to an object that overlaps something. When you move a wall, the furniture stays in place, and a note names each piece that no longer touches the wall.
 
@@ -102,7 +104,7 @@ Use **Files** to download a JSON backup or add the plans of a downloaded project
 | Delete or Backspace | Plan and 3D | Ask before deleting what is selected. Enter deletes it, Escape keeps it |
 | Ctrl+D, or Cmd+D on a Mac | Plan and 3D | Copy the selected furniture |
 | F | Plan, with Furnish open | Go back to the furniture search |
-| Alt | Plan, while drawing | Turn off snapping |
+| Alt | While drawing or dragging | Turn off snapping |
 | Ctrl+Z | Everywhere | Undo. With Shift, redo |
 | Space | Plan | Hold it and drag to move the view |
 | Backspace | Plan, while drawing walls | Take the last new wall back |

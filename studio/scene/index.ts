@@ -2,6 +2,7 @@ import {
   Box3,
   DirectionalLight,
   Group,
+  type Material,
   MOUSE,
   Mesh,
   MeshBasicMaterial,
@@ -60,6 +61,8 @@ export interface SceneHandle {
   standAt(p: Point): boolean;
   /** Walks as far as a stick is pushed forward and to the right, at most 1 each. Zeros stop. */
   push(forward: number, right: number): void;
+  /** Shows walks in the evening, with all lamps on, or by day. It can be chosen before a walk as well. */
+  evening(on: boolean): void;
   /** Ends a walk. The view of the whole home comes back as it was. */
   leave(): void;
 }
@@ -111,7 +114,8 @@ function webgl2(canvas: HTMLCanvasElement): WebGL2RenderingContext {
       alpha: false,
       antialias: true,
       depth: true,
-      stencil: false,
+      // Mirrors in a walk mark their pixels in it.
+      stencil: true,
       powerPreference: "high-performance",
       preserveDrawingBuffer: false,
     });
@@ -232,14 +236,36 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     const distance = camera.position.distanceTo(controls.target);
     camera.near = Math.max(0.02, Math.min(0.5, distance / 40));
   };
+  /** Starts all shaders of the outside together. Drawn one by one, each would wait for the one before it. */
+  let started = false;
+  const start = () => {
+    started = true;
+    const materials = new Map<Material, Mesh>();
+    // Meshes that only answer rays are not visible, and need no shader.
+    scene.traverseVisible(object => { if (object instanceof Mesh && !materials.has(object.material)) materials.set(object.material, object); });
+    for (const mesh of materials.values()) renderer.compile(mesh, camera, scene);
+  };
+  /** Draws the patterns that are still missing, one between two frames, and takes one new picture at the end. A picture for each of them takes many seconds without a graphics card. */
+  let finishing = 0;
+  const finish = () => {
+    const more = model.refine();
+    if (more) finishing = win.requestAnimationFrame(finish);
+    else if (finishing) {
+      finishing = 0;
+      requestRender();
+    }
+  };
   const render = () => {
     frame = 0;
     if (lost || disposed) return;
     if (!walk.on) orbit();
     camera.far = camera.position.distanceTo(sphere.center) + groundReach(sphere.radius);
     camera.updateProjectionMatrix();
-    if (within && interior?.prepare(renderer)) requestRender();
+    if (within && interior?.prepare(renderer, camera.position)) requestRender();
+    if (!started && !within) start();
     renderer.render(scene, camera);
+    if (within) interior?.mirror(renderer, camera);
+    if (!finishing) finish();
   };
   const requestRender = () => {
     if (frame || lost || disposed) return;
@@ -253,20 +279,41 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   /** The home as someone standing in it sees it. Nothing of it exists before the first walk. */
   let interior: Inside | undefined;
   let within = false;
+  let evening = false;
   /** Shows the inside with all of its shaders started together, so they are made while the light is worked out. */
   const furnish = (rooms: Inside) => rooms.show(model, () => renderer.compile(rooms.group, camera, scene));
+  /** Makes the shaders that may be needed next while nothing else happens: those of a walk, then those of the evening. */
+  let quiet = 0;
+  const ahead = (hour: boolean) => {
+    win.clearTimeout(quiet);
+    // Without this extension a browser makes shaders while the page stands still, so there they wait until they are needed. GitHub's test machines are like that.
+    if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
+    quiet = win.setTimeout(() => {
+      if (disposed || lost) return;
+      interior ??= new Inside();
+      const rooms = interior, { visible } = outside;
+      // A shader is made for the lights around it, and those of the outside are off during a walk.
+      outside.visible = false;
+      // The browser only finishes shaders when something asks for them, which `compileAsync` does now and then.
+      rooms.ahead(model, hour, () => void renderer.compileAsync(rooms.group, camera, scene));
+      outside.visible = visible;
+    }, 900);
+  };
   /** Called once when a walk starts and once when it ends. */
   const inside = (on: boolean) => {
     if (disposed || on === within) return;
     within = on;
     outside.visible = marks.group.visible = !on;
     // Walls stand at full height at once, and come back as they were drawn before.
+    model.enter(on);
     if (cutaway) model.lower(on ? FULL : cutaway.heights);
     marks.refresh(model.building);
     if (on) {
       interior ??= new Inside();
+      interior.evening = evening;
       scene.add(interior.group);
       furnish(interior);
+      ahead(!evening);
     } else if (interior) {
       interior.group.removeFromParent();
       interior.leave();
@@ -405,13 +452,15 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     sun.shadow.map = sun.shadow.mapPass = null;
     interior?.lost();
     if (frame) win.cancelAnimationFrame(frame);
-    frame = 0;
+    win.cancelAnimationFrame(finishing);
+    frame = finishing = 0;
     announce("lost");
   };
   const onRestored = () => {
     lost = false;
     renderer.shadowMap.needsUpdate = true;
     if (within && interior) furnish(interior);
+    ahead(within ? !evening : evening);
     announce("ready");
     requestRender();
   };
@@ -422,6 +471,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   container.append(canvas);
   resize();
   observer.observe(container);
+  ahead(evening);
   win.addEventListener("resize", resize);
   fit();
 
@@ -444,6 +494,10 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
         steering = steers;
         if (steers) controls.stopListenToKeyEvents();
         else controls.listenToKeyEvents(canvas);
+      }
+      if (model.choose(id)) {
+        renderer.shadowMap.needsUpdate = true;
+        requestRender();
       }
       mark({ selected: id });
       hands.refresh();
@@ -476,6 +530,16 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     goTo: room => walk.on && walk.go(room),
     standAt: p => walk.on && walk.drop(p),
     push: (forward, right) => walk.push(forward, right),
+    evening(on) {
+      if (disposed || on === evening) return;
+      evening = on;
+      // Nothing may be drawn with half of each time of day. Without a graphics context the new one comes with the next.
+      if (!within || !interior) return;
+      interior.evening = on;
+      if (lost) return;
+      furnish(interior);
+      requestRender();
+    },
     leave() {
       if (disposed || !walk.on) return;
       walk.stop();
@@ -492,9 +556,11 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     dispose() {
       if (disposed) return;
       disposed = true;
+      win.clearTimeout(quiet);
       walk.stop();
       if (frame) win.cancelAnimationFrame(frame);
-      frame = 0;
+      win.cancelAnimationFrame(finishing);
+      frame = finishing = 0;
       observer.disconnect();
       hands.dispose();
       win.removeEventListener("resize", resize);

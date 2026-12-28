@@ -111,6 +111,14 @@ export const willowPlan: Plan = {
     piece("armchair",[10245,5160,770,820],270),
     piece("side-table",around(10880,6290,430)),
     piece("plant",around(10790,7160,720)),
+    // Lights came last, so everything before them keeps its ID.
+    piece("mirror-light",[11110,1900,90,600],90),
+    piece("ceiling-light",around(9600,1700,400)),
+    ...[1900,5600,9300].map(x=>piece("ceiling-light",around(x,4050,400))),
+    piece("bar-pendants",[1600,5315,1400,240]),
+    piece("pendant",around(5600,6060,500)),
+    // Then a mirror over the washbasin
+    piece("mirror",[11160,1850,40,700],90),
   ].map((item,i)=>({...item,id:`item-${i}`})),
 };
 
