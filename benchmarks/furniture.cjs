@@ -65,6 +65,12 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await p.mouse.move(...await point(10000,1000));await press('Escape');
     // Without snapping it goes where the pointer is.
     await at('snap').evaluate(box=>box.click());glass=await mirror(9800,2000);assert.match(await stands(glass),/^translate\(9[78]\d\d(\.5)? (19|20)\d\d(\.5)?\)/);await press('Escape');await at('snap').evaluate(box=>box.click());
+    // Something narrower than one long step stops at the end of its wall, and does not go through the next one.
+    await p.locator('#catalog button[data-kind="wall-light"]').click();await p.mouse.click(...await point(3200,260));
+    const light=await p.locator('#drawing .furniture.selected').getAttribute('data-id'),went=[await stands(light)];
+    for(let i=0;i<8;i++){await press('Shift+ArrowRight');went.push(await stands(light));}
+    assert.notEqual(went[1],went[0]);assert.equal(went[8],went[7],`it stops: ${went.join(' ')}`);assert.equal(await at('warnings').innerText(),'');
+    assert.ok(Number(/translate\(([\d.]+)/.exec(went[8])?.[1])<4000,`it is still in Bedroom 1: ${went[8]}`);await press('Escape');
     await click('undo');await saved();assert.equal(await stands('item-52'),hung);await at('drawing').focus();
 
     // With the keyboard alone, from the object just placed to the next one, and back to an unchanged plan.

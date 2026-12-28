@@ -1155,7 +1155,9 @@ document.addEventListener('keydown',e=>{
         const wall=onWall(item),slide=wall?slides(item):undefined;
         if(slide&&!(slide==='x'?dx:dy)){hint('It hangs on this wall. The other arrows slide it along, R hangs it on the next wall, and a drag takes it to any wall.');return;}
         const moved={...item,footprint:[x+dx*step,y+dy*step,w,h] as const};
-        previewItemChange(wall&&hangAgain(moved,item,saved())||moved);inspect();return;
+        const next=wall?hangAgain(moved,item,saved()):moved;
+        if(!next){hint('This stretch of wall is too short for it. Make it narrower, press R for the next wall, or drag it.');return;}
+        previewItemChange(next);inspect();return;
      }
    // Everything else moves in Plan or by its numbers, and in 3D the arrows move the camera.
    if(model||!e.key.startsWith('Arrow'))return;

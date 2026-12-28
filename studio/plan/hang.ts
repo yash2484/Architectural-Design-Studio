@@ -65,34 +65,41 @@ function facesOf(state:State,depth:number):readonly Face[]{
   return found;
 }
 
+/** The item with its back at a face, and its middle `along` it. */
+function backTo(face:Face,item:Item,along:number):Item{
+  const [,,width,depth]=item.footprint,way=lengthwise(face.turn),at={x:0,y:0,[way]:along,[way==='x'?'y':'x']:face.at+outward(face.turn)*depth/2};
+  // The plan keeps whole millimetres, or halves where a turn needs them.
+  return {...item,rotation:face.turn,footprint:[Math.round((at.x-width/2)*2)/2,Math.round((at.y-depth/2)*2)/2,width,depth]};
+}
+/** The place on a face nearest to the wanted one where all of the item has wall behind it. */
+const within=(face:Face,width:number,wanted:number)=>Math.max(face.from+width/2,Math.min(face.to-width/2,wanted));
+
 interface Wish {
   /** Where the middle of the item should be while its turn stays the same. On another wall it goes to the point itself. */
   readonly centre?:Point;
   /** Only walls that need this turn. */
   readonly turn?:Turn;
-  /** Only the stretch of wall that this item hangs on. */
-  readonly like?:Item;
   /** How close the middle of something at the same wall catches it, in millimetres. */
   readonly catches?:number;
 }
 /** The item on the wall nearest to a point, in the room of that point. Without a wall that is wide enough there is none. */
-export function hang(item:Item,point:Point,state:State,{centre,turn,like,catches=0}:Wish={}):Item|undefined{
+export function hang(item:Item,point:Point,state:State,{centre,turn,catches=0}:Wish={}):Item|undefined{
   const [,,width,depth]=item.footprint,outlineAt=(at:Point)=>state.view.faces.find(({outline})=>contains(outline,at))?.outline;
   const room=outlineAt({x:Math.round(point.x),y:Math.round(point.y)});
   let best:{readonly face:Face;readonly along:number;readonly far:number}|undefined;
   for(const face of facesOf(state,depth)){
-    if(turn!==undefined&&face.turn!==turn||like&&!backOn(face,like)||face.to-face.from<width)continue;
+    if(turn!==undefined&&face.turn!==turn||face.to-face.from<width)continue;
     const way=lengthwise(face.turn),across=way==='x'?'y':'x',front=(point[across]-face.at)*outward(face.turn);
     if(front<-BEHIND_MM||!room&&front>0)continue;
     const wanted=(centre&&face.turn===(item.rotation??0)?centre:point)[way];
-    const along=Math.max(face.from+width/2,Math.min(face.to-width/2,wanted));
+    const along=within(face,width,wanted);
     const far=Math.hypot(front,Math.max(0,face.from-point[way],point[way]-face.to));
     if(best&&best.far<=far)continue;
     const spot={x:0,y:0,[way]:Math.round(along),[across]:face.at+outward(face.turn)};
     if(room?contains(room,spot):outlineAt(spot))best={face,along,far};
   }
   if(!best)return undefined;
-  const {face}=best,way=lengthwise(face.turn),across=way==='x'?'y':'x';
+  const {face}=best,way=lengthwise(face.turn);
   let {along}=best,nearest=catches;
   for(const other of state.plan.items){
     if(!catches||other.id===item.id||liesFlat(other)||hangsFromCeiling(other))continue;
@@ -101,10 +108,7 @@ export function hang(item:Item,point:Point,state:State,{centre,turn,like,catches
     if(near>face.at+100||far<face.at-100||off>nearest||start+size/2<face.from+width/2||start+size/2>face.to-width/2)continue;
     nearest=off;along=start+size/2;
   }
-  const at={x:0,y:0,[way]:along,[across]:face.at+outward(face.turn)*depth/2};
-  // The plan keeps whole millimetres, or halves where a turn needs them.
-  const left=(at.x-width/2)*2,top=(at.y-depth/2)*2;
-  return {...item,rotation:face.turn,footprint:[Math.round(left)/2,Math.round(top)/2,width,depth]};
+  return backTo(face,item,along);
 }
 
 /** Whether the back of an item is on a wall now. */
@@ -119,9 +123,10 @@ export function hangOnNext(item:Item,state:State):Item|undefined{
   }
   return undefined;
 }
-/** An item with another size or a step further, with its back still on the wall where it hung `before`. Where that is too short there is none. */
+/** An item with another size or a step further, on the stretch of wall where it hung `before`, however far the step goes. Where that is too short there is none. */
 export function hangAgain(item:Item,before:Item,state:State):Item|undefined{
-  return hang(item,middle(item),state,{like:before});
+  const [,,width,depth]=item.footprint,face=facesOf(state,depth).find(each=>each.to-each.from>=width&&backOn(each,before));
+  return face&&backTo(face,item,within(face,width,middle(item)[lengthwise(face.turn)]));
 }
 /** Whether lights and mirrors go to the middle of what is below them. Cabinets stand in rows instead. */
 export const centres=(item:Item)=>furnitureKind(item)!=='wall-cabinet';

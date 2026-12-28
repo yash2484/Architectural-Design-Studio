@@ -1,8 +1,27 @@
 # Project progress
 
-**Now:** The realism phase is in pull request 15. The first independent review failed it with three faults. All three are fixed and wait for the second check.
-**Next:** The second check and green tests on GitHub, then the merge on Yash's word, then the outside.
+**Now:** The realism phase is in pull request 15. The second independent review failed it with one narrow fault. That is fixed and waits for the third check.
+**Next:** The third check and green tests on GitHub, then the merge on Yash's word, then the outside.
 **Waiting on you:** Your ideas for the outside. Nothing of it is built before we agree.
+
+## 2026-12-28 — Second review of the realism phase: FAIL by one fault, and what was fixed
+
+**Verdict: FAIL** for `f9844b3`, by the same reviewer, who did not write the code (Opus 5.6, medium). The faults of the first review are fixed. GitHub's tests passed on that version.
+
+| Fault | Now |
+| --- | --- |
+| Shift and an arrow move something 100 mm. That pushed a wall light, or anything narrower than 200 mm, into a doorway or through a wall into the next room | It stays on its stretch of wall, however long the step is |
+| Walking past very many mirrors took more and more graphics memory: 5.7 MB with 26 mirrors in one room | It stays level: 1.4 MB in the same test |
+
+**Also changed:** where a stretch of wall is too short for what hangs there, an arrow no longer pushes it off. The app says why it stays.
+
+**Checked after the fixes:** lint, types, 584 unit tests, 6 speed limits and all 16 journeys pass on Yash's laptop. The new unit test and the new journey step fail on the old code.
+
+**Speed facing a mirror in the evening,** measured by the reviewer on `f9844b3`: p95 per picture was 25.3 ms in the master bath and 30.2 ms in the shared bath, with a limit of 33.4 ms. The laptop went onto battery at some time in that run. One noisy run on mains power went over the limit, at 44.7 ms, and so did the older version in it.
+
+**Known limit:** in a room with mirrors on three or four walls, one run took 48 to 50 ms per picture at p95 and another 26.9 ms. That is not reliably fast enough. Neither example home has such a room.
+
+**Not checked:** a real phone, other browsers, a weaker graphics card, flicker in motion, and mirrors of different depths on one wall.
 
 ## 2026-12-28 — First review of the realism phase: FAIL, and what was fixed
 

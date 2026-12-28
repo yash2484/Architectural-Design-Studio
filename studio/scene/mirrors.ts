@@ -9,6 +9,8 @@ import type { Furnishings } from "./furnishings.ts";
 
 /** The most walls whose mirrors show the room in one picture, the nearest ones first. Each draws the home once more, in the pixels of its mirrors only. */
 export const MIRRORS = 3;
+/** How many drawings of mirrors keep their furniture ready. Someone who walks past many mirrors sees ever new ones together. */
+const READY = 12;
 /** Metres from which a mirror is so small that plain silver does. */
 const FAR = 7;
 /** Metres that a mirror is drawn in front of its glass. */
@@ -117,6 +119,14 @@ void main() {
 /** Turns front faces into back faces and leaves everything else to the camera. The shaders of the walk read no such matrix. */
 const TURNED = new Matrix4().makeScale(-1, 1, 1), AS_IT_IS = new Matrix4();
 
+function free(view: ReadonlyMap<string, BufferGeometry>) {
+  for (const part of view.values()) {
+    // The vertices belong to the furniture, which still needs them.
+    for (const name of Object.keys(part.attributes)) part.deleteAttribute(name);
+    part.dispose();
+  }
+}
+
 /**
  * Draws what mirrors show, after the picture itself. A mirror marks its pixels, empties their depth, and the home is drawn
  * into them once more as seen from behind the mirror. So a mirror costs nothing while none is in the picture, it is as sharp
@@ -186,17 +196,20 @@ void main() {
         Object.assign(part.attributes, meshes.get(name)?.attributes);
         return [name, part];
       }));
-      this.#views.set(key, view);
+      const [oldest] = this.#views;
+      if (oldest && this.#views.size >= READY) {
+        free(oldest[1]);
+        this.#views.delete(oldest[0]);
+      }
     }
+    // The one that was used last goes to the end, so the first is the one to give up.
+    this.#views.delete(key);
+    this.#views.set(key, view);
     return view;
   }
 
   #forget() {
-    for (const view of this.#views.values()) for (const part of view.values()) {
-      // The vertices belong to the furniture, which still needs them.
-      for (const name of Object.keys(part.attributes)) part.deleteAttribute(name);
-      part.dispose();
-    }
+    for (const view of this.#views.values()) free(view);
     this.#views.clear();
   }
 

@@ -101,6 +101,26 @@ describe("what hangs", () => {
     assert.deepEqual([wide.rotation, furnitureBounds(wide)[1], furnitureBounds(wide)[2]], [0, 2100, 1200]);
     assert.equal(hangAgain(resizeFurniture(on, 1600, h), on, notch), undefined);
   });
+  test("never leaves its stretch of wall, however long a step is", () => {
+    for (const home of [willowPlan, banyanPlan]) {
+      const all = state(home), walls = [...all.view.solids.values()].flat(), solid = furnitureObstacleBoxes(home, walls, all.view.cuts), roomOf = (item: Item) => {
+        const [x, y, w, h] = furnitureBounds(item);
+        return all.view.faces.findIndex(({ outline }) => contains(outline, { x: Math.round(x + w / 2), y: Math.round(y + h / 2) }));
+      };
+      for (const [room, { outline }] of all.view.faces.entries()) for (const item of [mirror, make("wall-light", 160, 141), make("wall-light", 40, 141)]) for (const { x, y } of outline) for (const [dx, dy] of [[200, 200], [-200, 200], [200, -200], [-200, -200]] as const) {
+        const start = contains(outline, { x: x + dx, y: y + dy }) ? hang(item, { x: x + dx, y: y + dy }, all) : undefined;
+        if (!start) continue;
+        for (const step of [-1000, -100, -10, 10, 100, 1000]) {
+          let now = start;
+          for (let i = 0; i < 40; i++) {
+            const [u, v, w, h] = now.footprint, moved: Item = { ...now, footprint: (now.rotation ?? 0) % 180 ? [u, v + step, w, h] : [u + step, v, w, h] };
+            now = found(hangAgain(moved, now, all));
+            assert.ok(roomOf(now) === room && isHung(now, all) && now.rotation === start.rotation && !furnitureHitsWall(now, solid), `${item.kind} ${step} mm at a time from ${start.footprint} came to ${now.footprint}`);
+          }
+        }
+      }
+    }
+  });
   test("is told from what was put down freely", () => {
     const [x, y, w, d] = hung.footprint;
     assert.ok(isHung(hung, bare));
