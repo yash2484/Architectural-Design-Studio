@@ -1,8 +1,8 @@
 # Project progress
 
-**Now:** The realism phase is in pull request 15 and passed its third independent check. It is not merged.
-**Next:** The merge, once GitHub's tests are green and Yash says so. Then the outside.
-**Waiting on you:** Your word for the merge, and your ideas for the outside. Nothing of it is built before we agree.
+**Now:** The realism phase is merged into `main` (pull request 15, 2026-12-28), after an independent PASS and green tests on GitHub.
+**Next:** Brainstorm the outside with Yash, starting from [the vision](design/OUTSIDE.md). The small fault with mirrors on all four walls of a room can be fixed along with it.
+**Waiting on you:** Your design inspiration for the outside. Nothing of it is built before we agree.
 
 ## 2026-12-28 — Third review of the realism phase: PASS
 
