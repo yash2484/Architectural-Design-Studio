@@ -1,8 +1,20 @@
 # Project progress
 
-**Now:** The realism phase is in pull request 15. The second independent review failed it with one narrow fault. That is fixed and waits for the third check.
-**Next:** The third check and green tests on GitHub, then the merge on Yash's word, then the outside.
-**Waiting on you:** Your ideas for the outside. Nothing of it is built before we agree.
+**Now:** The realism phase is in pull request 15 and passed its third independent check. It is not merged.
+**Next:** The merge, once GitHub's tests are green and Yash says so. Then the outside.
+**Waiting on you:** Your word for the merge, and your ideas for the outside. Nothing of it is built before we agree.
+
+## 2026-12-28 — Third review of the realism phase: PASS
+
+**Verdict: PASS** for `b3c5bb3`, by the same reviewer, who did not write the code (Opus 5.6, medium). It checked only the changes since `f9844b3`. No blocking faults.
+
+**Evidence:** 96 of 96 cases with arrow keys in the app were right, in Plan and in 3D. In 88,198 generated homes, 30.2 million arrow steps left nothing off its wall. Mirrors showed the same picture after edits, a new walk and a lost graphics context. Lint, types, build, 584 unit tests, 6 speed limits and 7 of the 16 journey parts passed there. All 16 passed in the check before it. No expectation was loosened.
+
+**Small fault left open:** with mirrors on all four walls of a small room, a wall right beside the visitor that is not in the picture can take one of the three drawings. A visible wall then shows plain silver. The reviewer calculated this for 0.2 to 2.8 % of views in such rooms. Neither example home has one. The cause is in `inSight`, which tests a sphere around each mirror.
+
+**Said by the reviewer about the second review:** the fault with the arrow keys was already in `e0d3f33`, and the first review missed it.
+
+**Not checked:** speed was not measured again. A real phone, other browsers, a weaker graphics card, flicker in motion, and mirrors of different depths on one wall are still open. The reviewer did not try a browser without a graphics card, but GitHub's tests run in one.
 
 ## 2026-12-28 — Second review of the realism phase: FAIL by one fault, and what was fixed
 
