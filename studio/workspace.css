@@ -1,7 +1,7 @@
 #nameLabel[hidden],#confirm[hidden],#zoom [hidden]{display:none}
 fieldset{border:0;padding:0;margin:0;min-width:0}
 label{display:block;margin:12px 0}
-input:not([type=checkbox]),#fields select{display:block;width:100%;margin-top:4px;border:1px solid #c7ccd3;border-radius:6px;padding:7px 10px;font-size:14px;background:white}
+input:not([type=checkbox]),:is(#fields,#tool-options) select{display:block;width:100%;margin-top:4px;border:1px solid #c7ccd3;border-radius:6px;padding:7px 10px;font-size:14px;background:white}
 dialog h1,dialog p{margin-bottom:16px}
 /* Two lines fit in the footer where the letters are wide. */
 footer span{font-size:12px}footer>span+span{white-space:nowrap}#hint{line-height:15px}
@@ -76,17 +76,16 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 #begin label{display:block;margin-bottom:12px;font-size:13px}#begin .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #begin button{min-height:40px;padding:0 16px;border:1px solid var(--line);margin:0 8px 6px 0}#begin .primary{background:var(--blue);border-color:var(--blue);color:white}
 #begin-problem:empty{display:none}#begin #begin-problem{color:#963b22}
-#fields .pair select{height:36px;padding:5px}
-#fields input:focus{outline:2px solid var(--blue);outline-offset:1px}
-#fields fieldset>label{margin:9px 0}
-#fields p{font-size:12px}
+#selection .pair select{height:36px;padding:5px}
+#selection input:focus{outline:2px solid var(--blue);outline-offset:1px}
+:is(#fields fieldset,#tool-options)>label{margin:9px 0}
+#fields p{font-size:12px}#tool-options{margin-bottom:12px}#tool-options p{line-height:1.5}
 #fields fieldset{position:relative}
 #drawing .labels,.dimensions,.collision,.ghost{pointer-events:none}
 .draft #floors polygon{fill:white}
 #element{width:100%;background:#f0f2f5;font-weight:600;margin-bottom:8px}
-#fields button{height:30px;background:#f1f3f6;margin:6px 6px 6px 0}
+#fields button,#change-last{height:30px;background:#f1f3f6;margin:6px 6px 6px 0}
 #fields button[data-remove]{color:#963b22}
-#commit{gap:6px;margin-top:10px;padding:4px 0 0}
 #areas div{justify-content:space-between;gap:6px;padding-top:6px;margin-top:6px;font-size:13px}
 #areas span{overflow-wrap:anywhere;flex:1}
 #areas b{font-weight:550;white-space:nowrap}
@@ -135,8 +134,9 @@ aside.furnishing{display:flex;flex-direction:column}
 aside.furnishing>#furniture-panel{flex:1 1 0;min-height:300px;display:flex;flex-direction:column}
 aside.furnishing>#selection{flex:none;padding:12px 16px;border-top:1px solid var(--line);border-bottom:0}
 /* With nothing selected only the list of elements and an error remain. */
-aside.furnishing>#selection:not(:has(#fields fieldset,#apply:enabled)) :is(#fields,#commit){display:none}
-aside.furnishing>#selection:not(:has(#fields fieldset,#apply:enabled)) #element{margin-bottom:0}
+aside.furnishing #fields{position:relative}
+aside.furnishing>#selection:not(:has(fieldset)) #fields{display:none}
+aside.furnishing>#selection:not(:has(#fields fieldset)) #element{margin-bottom:0}
 aside.furnishing #error:not(:empty){margin-bottom:0}
 #furniture-panel .heading{flex:none}
 #furniture-close,#furniture-clear{width:32px;height:32px;padding:0;color:var(--muted)}
@@ -161,16 +161,17 @@ body:has(#model[aria-pressed=true]) #furniture-in-3d{display:block}
 #catalog span{font-size:13px;line-height:1.25}
 #catalog small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
 /* A placed object keeps its fields and warnings, in little space so the list stays usable. */
-aside.furnishing #selection:not(:has(#apply:enabled,#error:not(:empty))) #commit{display:none}
-aside.furnishing #fields{position:relative}
 aside.furnishing #fields fieldset~#lock{position:absolute;right:0;bottom:0;margin-right:0}
 aside.furnishing #warnings{max-height:118px;overflow:auto;margin-bottom:0}
-/* The next object has to wait until the preview is applied or cancelled. */
-#catalog button[aria-disabled]{opacity:.5}
 @media(max-width:740px){aside.furnishing>#furniture-panel{flex:none}#catalog{flex:none;max-height:60vh}}
 @media(prefers-reduced-motion:reduce){#Furnish,#furniture-panel button{transition:none}}
 
 /* Finishes. Each swatch is a radio button with its name, and a tick, a ring and heavier type mark the chosen one. */
+/* What a click or the end of a drag puts there. */
+#guide .coming{fill:#2056d9;fill-opacity:.1;stroke:#2056d9;stroke-width:36}
+#guide .drawn{fill:none;stroke:#2056d9;stroke-width:2;stroke-dasharray:7 5;vector-effect:non-scaling-stroke}
+#guide .drawn.wrong{stroke:#a22e18}
+#panel-title{margin:0;font-size:inherit;font-weight:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #drawing .tint{fill:#2056d9;fill-opacity:.07;stroke:#2056d9;stroke-width:80;pointer-events:none}
 #finishes{margin-top:12px;padding-top:4px;border-top:1px solid var(--line)}
 #finishes[hidden]{display:none}
@@ -190,11 +191,10 @@ aside.furnishing #warnings{max-height:118px;overflow:auto;margin-bottom:0}
 #finishes fieldset label:has(:focus-visible){outline:2px solid var(--blue);outline-offset:-1px}
 #finishes fieldset:disabled label{cursor:default;background:none}
 #finishes fieldset:disabled .swatch{opacity:.55}
-/* Below the furniture list the swatches scroll, so that the fields, the warnings and Apply always fit. */
+/* Below the furniture list the swatches scroll, so that the fields and the warnings always fit. */
 aside.furnishing>#selection{display:flex;flex-direction:column;max-height:calc(100% - 300px)}
 aside.furnishing>#selection>*{flex:none}
 aside.furnishing>#selection>#finishes{flex:0 1 auto;min-height:76px;overflow:auto;margin:10px -16px 0;padding:0 16px 6px}
-aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 
 /* Walking through the home. The picture takes all the room below the header, and the bar lies over it. */
 .walking :is(nav,aside,#zoom),#walk-bar[hidden],.by-touch{display:none}
@@ -313,9 +313,8 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 #warnings summary{padding:5px 0;color:var(--muted);cursor:pointer}
 #warnings .other{display:block;width:100%;height:auto;min-height:30px;padding:5px 0;color:#4b545e;font-weight:400;line-height:1.35;text-align:left;text-decoration:underline #a4acb6;text-underline-offset:3px}
 #warnings .other:hover{color:var(--blue);background:none;text-decoration-color:currentColor}
-/* What is open, beside the buttons that answer it. On a wide screen the status line says it until someone goes on without an answer. */
+/* A narrow window has no status line, so there the sheet tells what was done and what a tool does. */
 #change{display:none;margin-top:10px;color:#23282f;line-height:1.45;overflow-wrap:anywhere}
-#change.asked{display:block;padding:9px 10px;border:1px solid var(--blue);border-radius:5px;background:var(--ice)}
 @media(max-width:740px){#change:not(:empty){display:block}.walking #said{display:none}}
 @media(pointer:coarse){#warnings .other{min-height:44px}#warnings summary{padding:12px 0}}
 .in-the-way{fill:none;stroke:#a22e18;stroke-width:44;stroke-linejoin:round}
@@ -359,15 +358,14 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
   aside.open #sheet .icon{transform:rotate(180deg)}
   aside>.heading{display:none}
   aside:not(.open)>#selection{padding:0 18px 12px;border:0}
-  /* Closed, only the answer to a change stays. */
-  aside:not(.open)>:not(#sheet,#selection),aside:not(.open) #selection>:not(#answer),body:not(.changing) aside:not(.open)>#selection:not(:has(#change:not(:empty))),body:not(.changing) aside:not(.open) #commit{display:none}
-  body.changing aside:not(.open) #commit{margin-top:8px}
+  /* Closed, only what was done and why something does not work stays. */
+  aside:not(.open)>:not(#sheet,#selection),aside:not(.open) #selection>:not(#answer),aside:not(.open)>#selection:not(:has(#change:not(:empty),#error:not(:empty))){display:none}
 }
 @media(pointer:coarse){
-  #fields :is(input,select,button),#element,#commit button,#finishes button{min-height:44px}
-  #fields :is(input:not([type=checkbox]),select),#element,#furniture-search{height:44px;font-size:16px}
+  #selection :is(input,select,button),#element{min-height:44px}
+  #selection :is(input:not([type=checkbox],[type=radio]),select),#element,#furniture-search{height:44px;font-size:16px}
 }
-/* Where there is little room, the answer to an open change stays in sight below the fields. */
+/* Where there is little room, the reason why something does not work stays in sight below the fields. */
 @media(max-width:740px),(max-height:560px){
-  .changing #answer{position:sticky;z-index:1;bottom:0;margin:0 -18px;padding:8px 18px 12px;background:white;border-top:1px solid var(--line)}
+  #answer:has(#error:not(:empty)){position:sticky;z-index:1;bottom:0;margin:0 -18px;padding:8px 18px 12px;background:white;border-top:1px solid var(--line)}
 }

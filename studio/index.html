@@ -16,14 +16,14 @@
   <button type="button" id="plan-options" popovertarget="plan-menu" aria-label="Rename, copy or delete this plan" title="Rename, copy or delete this plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
   <button type="button" id="new">New plan</button>
   <div class="modes"><button type="button" id="plan" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h8V4M12 20v-5"/></svg>Plan</button><button type="button" id="model" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button><button type="button" id="walk" aria-pressed="false" title="Walk through the home at eye level"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 5.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M8 21.5l2.8-5.7-.6-5.6 1.7-2.4 2.3 3 3 1M10.8 8.2L7.6 10l-.8 3.2M10.9 14.4l3.4 2.6 1.2 4.5"/></svg>Walk</button></div>
-  <div class="actions"><small id="saved" role="status">Opening…</small><button type="button" id="undo"><span class="arrow" aria-hidden="true">↶ </span>Undo</button><button type="button" id="redo"><span class="arrow" aria-hidden="true">↷ </span>Redo</button><button type="button" id="take-out">Export</button><button type="button" id="files">Files</button><button type="button" id="help">Help</button></div>
+  <div class="actions"><small id="saved">Opening…</small><button type="button" id="undo"><span class="arrow" aria-hidden="true">↶ </span>Undo</button><button type="button" id="redo"><span class="arrow" aria-hidden="true">↷ </span>Redo</button><button type="button" id="take-out">Export</button><button type="button" id="files">Files</button><button type="button" id="help">Help</button></div>
 </header>
 <div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="menu-export">Print or export</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
 <main>
   <nav aria-label="Drawing tools"></nav>
   <section id="canvas" aria-label="Drawing area">
     <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the drawing owns keyboard movement and cancellation -->
-      <svg id="drawing" tabindex="0" aria-label="Plan. Choose something from the list and use the arrow keys to move it, Enter to keep the change or Escape to drop it.">
+      <svg id="drawing" tabindex="0" aria-label="Plan. Choose something from the list and use the arrow keys to move it. Every change is saved at once, and Undo takes it back.">
        <title>Editable floor plan</title>
       <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="marks" pointer-events="none"></g><g id="guide" pointer-events="none"></g>
     </svg>
@@ -54,11 +54,10 @@
       <div id="furniture-empty" hidden><p id="furniture-unmatched"></p><button type="button" id="furniture-all">Show all furniture</button></div>
       <div id="catalog"></div>
     </section>
-    <div class="heading">Properties <small>Floor plan</small></div>
-    <div class="block" id="selection"><select id="element" aria-label="Select a wall, room or object"></select><div id="fields"></div>
+    <div class="heading"><h2 id="panel-title">Properties</h2></div>
+    <div class="block" id="selection"><select id="element" aria-label="Select a wall, room or object"></select><div id="tool-options" hidden></div><div id="fields"></div>
       <div id="warnings"></div>
-      <div id="answer"><div id="error" role="alert"></div><p id="change"></p>
-      <div id="commit"><button type="button" id="cancel">Cancel</button><button type="button" id="apply">Apply change</button></div></div>
+      <div id="answer"><div id="error" role="alert"></div><p id="change"></p></div>
       <section id="finishes" aria-label="Finishes" hidden></section>
     </div>
     <div class="block"><h2>Floor areas</h2><div id="areas"></div></div>
@@ -86,15 +85,15 @@
 <dialog id="guide-help" aria-labelledby="help-title">
   <form method="dialog"><h1 id="help-title">Help and keys</h1><button type="submit" class="close">Close</button></form>
   <ul>
-    <li><b>Change something.</b> Click it, then drag it or type numbers under Properties. The plan shows the change first. Choose Apply change to keep it. Undo goes back one step at a time.</li>
-    <li><b>Draw walls.</b> Choose Wall and click from corner to corner. Then click a wall with Door, Window or Passage, and click inside a room with Room to name it.</li>
+    <li><b>Change something.</b> Click it, then drag it or type numbers under Properties. Every change is saved at once. Undo goes back one step at a time.</li>
+    <li><b>Draw.</b> Choose Room and drag from corner to corner, or choose Wall and click each corner. Then click a wall with Door, Window or Passage.</li>
     <li><b>Furnish.</b> Choose Furnish, pick an object and click a floor, in Plan or in 3D.</li>
     <li><b>Walk.</b> Drag to look around. Click or tap the floor to go there, or use the small plan. Evening turns the lamps on.</li>
     <li><b>Keep your work.</b> Plans are saved in this browser only. Files has a copy to download.</li>
     <li><b>Take it with you.</b> Export prints the plan at a true scale, and saves it as a picture or as a drawing for CAD.</li>
   </ul>
   <div class="keys">
-      <table><caption>Plan and 3D</caption><tr><th scope="row"><kbd>Enter</kbd></th><td>Keep the open change</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Drop it, or clear the selection</td></tr><tr><th scope="row"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></th><td>Move the selection, with Shift ten times as far</td></tr><tr><th scope="row"><kbd>R</kbd></th><td>Turn furniture</td></tr><tr><th scope="row"><kbd>Delete</kbd></th><td>Delete the selection</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>D</kbd></th><td>Copy furniture</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>Z</kbd></th><td>Undo</td></tr><tr><th scope="row"><kbd>Space</kbd></th><td>Hold and drag to move the plan</td></tr><tr><th scope="row"><kbd>Alt</kbd></th><td>Hold to draw without snapping</td></tr><tr><th scope="row"><kbd>?</kbd></th><td>This help</td></tr></table>
+      <table><caption>Plan and 3D</caption><tr><th scope="row"><kbd>Enter</kbd></th><td>Save what you typed</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Put back what you drag or type, end a tool, or clear the selection</td></tr><tr><th scope="row"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></th><td>Move the selection, with Shift ten times as far</td></tr><tr><th scope="row"><kbd>R</kbd></th><td>Turn furniture</td></tr><tr><th scope="row"><kbd>Delete</kbd></th><td>Delete the selection</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>D</kbd></th><td>Copy furniture</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>Z</kbd></th><td>Undo</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>Y</kbd></th><td>Redo, also with Ctrl Shift Z</td></tr><tr><th scope="row"><kbd>Space</kbd></th><td>Hold and drag to move the plan</td></tr><tr><th scope="row"><kbd>Alt</kbd></th><td>Hold to draw or place without snapping</td></tr><tr><th scope="row"><kbd>?</kbd></th><td>This help</td></tr></table>
       <table><caption>Walk</caption><tr><th scope="row"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></th><td>Walk, also with the arrows</td></tr><tr><th scope="row"><kbd>Q</kbd> <kbd>E</kbd></th><td>Turn left or right</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Leave the walk</td></tr></table>
   </div>
 </dialog>
