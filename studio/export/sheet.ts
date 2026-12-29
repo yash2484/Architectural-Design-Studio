@@ -80,6 +80,17 @@ function reach(plan:Plan,view:View,furniture:boolean){
   return {home,out:{top:home.top-all.top,left:home.left-all.left,right:all.right-home.right,bottom:all.bottom-home.bottom}};
 }
 
+let colours:Map<string,string>|undefined;
+/**
+ * The ground colour of a fabric, wood or stone. Its pattern is finer than a printer can show at these scales, and with the
+ * patterns a browser needed 10 seconds for the PDF of a small home.
+ */
+function plainColour(id:string):string{
+  colours??=new Map([...furnitureArtDefinitions().matchAll(/<pattern id="([^"]+)"([^>]*)>(?:<rect[^>]* fill="(#\w+)")?/g)].map(([,name='',rest='',fill])=>[name,fill??`=${/href="#([^"]+)"/.exec(rest)?.[1]}`]));
+  const found=colours.get(id);
+  return found?.startsWith('=')?plainColour(found.slice(1)):found??'#fff';
+}
+
 /** The home in its own millimetres, as it is drawn within the scaled group. `line` is the width of a line of one paper millimetre. */
 function home(plan:Plan,view:View,furniture:boolean,line:number){
   const under:string[]=[],over:string[]=[],openings:string[]=[];
@@ -206,8 +217,6 @@ export function sheet(plan:Plan,view:View,{paper,furniture,measures,name,date}:S
       ${check(x+5,foot-41,w)}${paragraph(x+5,foot-19.5,w,about,7)}`;
   }
   const note=words(MARGIN,height-MARGIN/2+.5,NOTE,2.3,{fill:MUTED});
-  const defs=furniture?furnitureArtDefinitions():'';
-  // The page has the same patterns under these names, and hides them while it prints.
-  const picture=`${defs}<g data-home="" transform="translate(${n(left-outer.left/scale)} ${n(top-outer.top/scale)}) scale(${1/scale})">${home(plan,view,furniture,scale)}</g>`.replaceAll('id="art-','id="sheet-art-').replaceAll('#art-','#sheet-art-');
+  const picture=`<g data-home="" transform="translate(${n(left-outer.left/scale)} ${n(top-outer.top/scale)}) scale(${1/scale})">${home(plan,view,furniture,scale)}</g>`.replace(/url\(#(art-[\w-]+)\)/g,(_,id:string)=>plainColour(id));
   return {width,height,scale,scaleName,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}" font-family="'Segoe UI',system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif" role="img" aria-label="${clean(`${name}, scale ${scaleName}`)}"><rect width="${width}" height="${height}" fill="#fff"/>${picture}${drawn}${labels}${info}${note}</svg>`};
 }

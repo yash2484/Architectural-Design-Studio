@@ -80,11 +80,9 @@ test('a room that is too small for its name gets a number, and the list says whi
 test('what a name holds stays text, and the picture needs nothing from the page',()=>{
   const {svg}=make({...willowPlan,rooms:willowPlan.rooms.map((room,i)=>i?room:{...room,name:'<b>A & "B"\u0007'})},{name:'</svg><script>x</script>'});
   assert.match(svg,/&lt;b>A &amp; &quot;B&quot; </);assert.doesNotMatch(svg,/<script|<b>/);assert.ok(!svg.includes("\u0007"));
-  const ids=new Set([...svg.matchAll(/ id="([^"]+)"/g)].map(([,id])=>id));
-  for(const [,id=''] of svg.matchAll(/#([a-z][\w-]*-[\w-]+)/g))assert.ok(ids.has(id),id);
-  assert.ok([...ids].every(id=>id?.startsWith('sheet-')));
-  assert.doesNotMatch(svg,/var\(|href="(?!#)/);
-  assert.doesNotMatch(make(willowPlan,{furniture:false}).svg,/<pattern|url\(/);
+  // A browser takes seconds to print the patterns of the plan on screen, so materials are plain here. White would be one that is not known.
+  assert.doesNotMatch(svg,/url\(|<pattern|var\(|href|<image/);
+  for(const [name,colour] of [['linen','#f3eee5'],['grain','#efe6d6'],['grain-v','#efe6d6'],['weave-sage','#d9e0d3']])assert.ok(svg.includes(`fill="${colour}"`),name);
 });
 
 test('a plan without walls has no sheet',()=>{

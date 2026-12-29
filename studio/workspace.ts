@@ -26,6 +26,8 @@ import {openStore,SaveConflict} from './projects/storage.ts';
 import {mountWelcome,pictureOf} from './projects/welcome.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
 import type {SceneApp,WalkApp} from './scene/index.ts';
+import {mountExport} from './export/dialog.ts';
+import {deliver} from './export/files.ts';
 import {firstRoom} from './projects/begin.ts';
 import {mountSuggest} from './projects/suggest.ts';
 import {mountJoystick} from './joystick.ts';
@@ -214,7 +216,7 @@ function paint(){
   const branch=doc.branches[doc.active];
   button('undo').disabled=!!pending||!branch?.cursor;
   button('redo').disabled=!!pending||!branch||branch.cursor===branch.steps.length-1;
-  for(const id of ['project','plan-options','new','files','home'])el(id).toggleAttribute('disabled',!!pending);
+  for(const id of ['project','plan-options','new','take-out','files','home'])el(id).toggleAttribute('disabled',!!pending);
   if(!unfinished()||asked&&(asked.pending!==pending||asked.keepable!==keepable())){asked=undefined;notify('walk');}
   if(model&&scene){try{showScene();}catch(e){showPlan();error(message(e));}}
 }
@@ -1225,10 +1227,6 @@ for(const action of ['new','copy','rename','files'] as const)button(action).oncl
   if(action==='copy'||action==='rename')input('name').select();
 };
 const unlisted=()=>{el('problem').textContent='Projects set aside in this browser could not be read. They have not been changed.';};
-function deliver(text:string,name:string){
-  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-  const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
 function downloadCopy(){
   const {text,undo,redo,fits}=backup(doc);
   deliver(text,'plan-studio.json');
@@ -1237,6 +1235,9 @@ function downloadCopy(){
   if(dialog.open)el('problem').textContent=note;
   else notify('backup',note,[['Close',()=>notify('backup')]]);
 }
+/** Only what is saved goes out. The buttons wait while a change is open. */
+const exporting=mountExport(el<HTMLDialogElement>('export-sheet'),el('paper'),()=>({plan:doc.plan,view:base,name:doc.branches[doc.active]?.name??'Plan'}));
+button('take-out').onclick=button('menu-export').onclick=()=>exporting.show();
 button('download').onclick=downloadCopy;
 input('upload').onchange=async()=>{
   const file=input('upload').files?.[0];if(!file)return;
