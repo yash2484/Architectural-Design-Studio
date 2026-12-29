@@ -1,6 +1,6 @@
 import { type PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { Point } from "../../packages/plan/model.ts";
+import type { Item, Point } from "../../packages/plan/model.ts";
 import { onPlane } from "./aim.ts";
 import type { BuildingModel, Piece } from "./building.ts";
 
@@ -9,9 +9,9 @@ export interface Target extends Piece { readonly at: Point }
 
 /** What the app does with the pointer in 3D. A target is missing where the pointer meets nothing of the home. */
 export interface SceneApp {
-  /** The cursor over a target, and the element to mark quietly. */
-  over(target: Target | undefined): { readonly cursor: string; readonly mark?: string };
-  click(target: Target | undefined): void;
+  /** The cursor over a target, the element to mark quietly, and an item that a click would put there. `free` asks for no snapping. */
+  over(target: Target | undefined, free: boolean): { readonly cursor: string; readonly mark?: string; readonly ghost?: Item | undefined };
+  click(target: Target | undefined, free: boolean): void;
   /** Asked at every press. Returns whether dragging moves this target. Otherwise it turns the view. */
   grab(target: Target): boolean;
   /** The held target follows the pointer to `at`. `free` asks for no snapping. */
@@ -41,7 +41,7 @@ export interface Hands {
  * and keeps it from them while an object is held. `reach` is how far away the floor can still be aimed at.
  */
 export function mountHands(canvas: HTMLCanvasElement, camera: PerspectiveCamera, controls: OrbitControls, model: BuildingModel, app: SceneApp,
-  mark: (id: string | undefined) => void, reach: () => number): Hands {
+  mark: (id: string | undefined, ghost?: Item) => void, reach: () => number): Hands {
   const win = canvas.ownerDocument.defaultView as Window & typeof globalThis;
   const ray = new Raycaster(), spot = new Vector2(), eye = new Vector3(), goal = new Vector3();
   let press: Press | undefined, last: PointerEvent | undefined, frame = 0;
@@ -63,9 +63,9 @@ export function mountHands(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
   const look = () => {
     frame = 0;
     if (press || !last) return;
-    const { cursor, mark: id } = app.over(meet(last)?.target);
+    const { cursor, mark: id, ghost } = app.over(meet(last)?.target, last.altKey);
     canvas.style.cursor = cursor;
-    mark(id);
+    mark(id, ghost);
   };
   const refresh = () => { if (last && !press && !frame) frame = win.requestAnimationFrame(look); };
   const forget = () => {
@@ -136,7 +136,7 @@ export function mountHands(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
     const done = end();
     if (done?.held) app.drop();
     // Another mouse button may have joined in and be the last to come up.
-    else if (done && !done.moved && event.button === 0) app.click(done.target);
+    else if (done && !done.moved && event.button === 0) app.click(done.target, event.altKey);
     refresh();
   };
   const stop = (event: PointerEvent) => {

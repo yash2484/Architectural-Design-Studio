@@ -4,12 +4,13 @@ import { Box3, type BufferGeometry, type Mesh, PerspectiveCamera, Raycaster, Vec
 import { banyanPlan } from "../fixtures/banyan.ts";
 import { willowPlan } from "../fixtures/willow.ts";
 import { applyEdit } from "../packages/plan/engine.ts";
-import { hangs } from "../packages/plan/furniture.ts";
+import { hangs, hangsFromCeiling } from "../packages/plan/furniture.ts";
 import type { Item, Plan } from "../packages/plan/model.ts";
+import { furnitureCatalog } from "../studio/furnishings.ts";
 import { onPlane, screenStep } from "../studio/scene/aim.ts";
 import { BuildingModel } from "../studio/scene/building.ts";
 import { frameEveryTurn, sameOutline } from "../studio/scene/framing.ts";
-import { shapeOf } from "../studio/scene/marks.ts";
+import { ghostShape, shapeOf } from "../studio/scene/marks.ts";
 
 const load = (plan: Plan) => { const model = new BuildingModel(); model.update(plan); assert.ok(model.building); return { model, building: model.building }; };
 
@@ -105,6 +106,19 @@ describe("marking an element", () => {
     assert.deepEqual([width, depth], [w, d]);
     assert.ok(height > 500 && height <= 800);
     assert.deepEqual([shape.at[0], shape.at[2]].map(value => Math.round(value * 1000)), [x + w / 2, y + d / 2]);
+    model.dispose();
+  });
+  test("every piece of the catalogue shows the same outline before it is placed as after", () => {
+    const items: Item[] = furnitureCatalog().map(({ kind, width, height }, i) => ({ id: `piece-${i}`, kind, footprint: [(i % 7) * 4000, 20000 + Math.floor(i / 7) * 4000, width, height], rotation: i % 2 ? 90 : 0 }));
+    const { model, building } = load({ ...willowPlan, items });
+    for (const item of items) {
+      const ghost = ghostShape(item, 0), placed = shapeOf(building, item.id) ?? assert.fail(item.kind);
+      assert.deepEqual(ghost.at.map(value => Math.round(value * 1e4)), placed.at.map(value => Math.round(value * 1e4)), item.kind);
+      const [w, h, d] = size(ghost.lines) as [number, number, number], [u, v, e] = size(placed.lines) as [number, number, number];
+      assert.deepEqual([w, d], [u, e], item.kind);
+      // The plan knows the most a kind reaches. A plant and the screen on a TV unit grow with their size and stay a little below that.
+      if (!hangsFromCeiling(item)) assert.ok(h >= v && h - v < 230, `${item.kind}: ${h} and ${v}`);
+    }
     model.dispose();
   });
   test("a lowered wall is marked as low as it is drawn, and what hung on it by its outline on the floor", () => {
