@@ -2,7 +2,7 @@
 
 **Now:** The printable sheet, feet and inches, and DXF are merged (pull request 16). The site is being prepared for Vercel: the bare address opens the studio.
 **Next:** Test on real phones, in Safari and Firefox, and with a screen reader. Then five people try it.
-**Waiting on you:** A yes before anything is published. Import the repository in Vercel only after the pull request for the address is merged.
+**Waiting on you:** A yes before anything is published. Import the repository in Vercel only after pull request 17 is merged.
 
 ## 2026-12-29 — Ready for an address of its own
 
@@ -15,6 +15,8 @@ Yash agreed to Vercel for a free beta. Changes in words come later and may becom
 **Loading a first visit** at 20 Mbps and 50 ms, 8 times each, with the built app on this laptop and nothing compressed: the first screen is there after 0.5 s, and after 1.2 s with a processor four times slower. Choosing 3D right away shows it 2.2 s after the start, or 4.8 s at most on the slower one. The limit is 5 s. A real server is farther away.
 
 **Checked:** lint, types, 638 unit tests and all 17 journey parts pass on Yash's laptop. 288 sheets with difficult names are still without a fault.
+
+**Independent review: PASS** for `2d8daf1`, by a reviewer that did not write the code (Opus 5.6, medium). Only this file changed after that commit. A project saved at the old address by the older version was still there with its undo steps. In 10,297 generated sheets with 2 to 130 rooms, no number lacked its line in the list, touched a wall or covered another text. It left two small remarks: on a sheet with very many small rooms, some rooms have neither a name nor a number, and a very long word in Latin letters is split across two lines.
 
 **Not checked:** `vercel.json` on Vercel itself, because nothing has been published.
 
