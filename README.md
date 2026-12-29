@@ -4,9 +4,9 @@ Draw a home in your browser, furnish it, edit it in 3D and walk through it at ey
 
 ![Banyan Apartment in the 3D view, with a sofa selected](design/pictures/banyan-3d.webp)
 
-The studio is in development and runs on your own computer. It needs no account, and your projects stay in your browser.
+**[Open the studio](https://architectural-design-studio-iota.vercel.app)** in a desktop browser. It is an early version. It needs no account, and your projects stay in your browser.
 
-## Try it
+## Run it yourself
 
 You need Node.js 24.22.3 and npm.
 
@@ -17,14 +17,15 @@ npm run dev
 
 Open <http://localhost:5173>. Vite prints another port if 5173 is taken.
 
-Then take a short tour:
+## A short tour
 
 1. **Open a home.** The first screen offers Willow House, with two bedrooms and 82 m², Banyan Apartment, with five bedrooms and 244 m², a blank plan and suggested layouts.
 2. **Ask for layouts.** Choose **New plan**, then **Suggest layouts for my rooms**. Enter a size and answer three more questions to get up to three furnished plans. **More layouts** looks for others, and **Open this layout** saves the one you like as a plan you can edit.
-3. **Change a wall.** In Plan, drag a wall or type its length. Check the new floor areas, then press Enter to keep the change or Escape to drop it.
+3. **Change a wall.** In Plan, drag a wall, or click its blue dimension and type a length. The floor areas follow, and the change is saved at once. The arrows beside the plan name undo and redo it.
 4. **Switch to 3D.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
-5. **Pick finishes.** Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop.
+5. **Pick finishes.** Choose **Colours**, then click a room for its floor and walls, or an object for its fabric, wood or worktop.
 6. **Walk through it.** Choose **Walk** at the top. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave. The small plan in the corner shows where you are, and a click on it takes you there. **Evening** turns the lamps on.
+7. **Trace a plan you have.** Open a blank plan, choose **Files**, then **Import floor plan**, and draw the walls over a picture of it.
 
 The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 
@@ -48,7 +49,7 @@ It handles rectangular homes with one level, two or three bedrooms and one bathr
 
 ### On a phone
 
-![Willow House on a phone: a wall being moved in the plan, the 3D view and the walk](design/pictures/phone.webp)
+![Willow House on a phone: a wall selected in the plan, the 3D view and the walk](design/pictures/phone.webp)
 
 The studio is made for a desktop first. On a small screen you can still view, edit and walk through a plan by touch.
 
@@ -57,20 +58,21 @@ The studio is made for a desktop first. On a small screen you can still view, ed
 | Area | What you can do |
 | --- | --- |
 | Suggested layouts | Enter the size of a home with two or three bedrooms, and compare up to three furnished plans with their areas and drawbacks |
-| Plan | Start with a room by its size, draw and move walls, add doors, windows and passages, name rooms, and set clear room sizes |
-| Furniture | Place 42 kinds of object, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
+| Plan | Start with a room by its size, drag out more rooms, draw and move walls, type a size on the drawing, add doors, windows and passages, and name rooms |
+| Trace | Put a PNG or JPEG of a floor plan behind the drawing at its real size, and draw the walls over it |
+| Furniture | Place 42 kinds of object with a preview that finds the wall, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
 | 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
-| Walk | Explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home, and a small plan to find your way, by day or in the evening with the lamps on |
+| Walk | Start at the best view of a room, go outside through the front door, and explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home, and a small plan to find your way, by day or in the evening with the lamps on |
 | Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |
 | Units | Read and type every length in millimetres, or in feet and inches |
 | Print | Put a plan on A4, A3, Letter or Tabloid at a true scale, with measurements and a list of rooms, or save it as a picture |
-| Projects | Keep several plans, rename, copy and delete them, undo and redo after a reload, and save or import a JSON backup |
+| Projects | Keep several plans, rename, copy and delete them, undo and redo after a reload, and download or open a JSON backup |
 | Phones and tablets | Swipe and pinch the plan, tap to select, and walk with a stick on the screen |
 | CAD | Save a plan as a 1:1 DXF drawing with walls, doors, windows, furniture, rooms and measurements on layers of their own |
 
 ## What comes next
 
-You can draw, furnish, edit, walk through, print and save a home today. Next is the first public release, after tests on real phones, in other browsers and with five people who have not seen the studio before.
+You can draw, furnish, edit, walk through, print and save a home today. Next are tests on real phones, in other browsers and with five people who have not seen the studio before. They decide when it stops being an early version.
 
 [PROJECT.md](PROJECT.md#order-of-the-next-features) has the full order after that. It includes [changes asked for in words](design/WORDS.md), two versions side by side, a new outside view and homes with two levels.
 
@@ -79,14 +81,14 @@ You can draw, furnish, edit, walk through, print and save a home today. Next is 
 ```mermaid
 flowchart LR
   A[Edit in Plan or 3D] --> B[Plan engine]
-  B -->|valid| C[Preview in both views]
   B -->|invalid| D[Message, plan unchanged]
-  C -->|Finish edit| E[Project history in the browser]
+  B -->|valid| C[Both views follow]
+  C -->|Saved at once| E[Project history in the browser]
   E --> F[JSON backup]
   E --> G[Sheet, picture and DXF]
 ```
 
-The [plan engine](packages/plan/README.md) stores walls, openings, rooms and furniture in millimetres. It finds the rooms from the connected walls and checks each edit before you can apply it. Edits in 3D go through the same engine, so moving a sofa there saves the same plan as moving it in Plan.
+The [plan engine](packages/plan/README.md) stores walls, openings, rooms and furniture in millimetres. It finds the rooms from the connected walls and checks each edit before the studio saves it. Edits in 3D go through the same engine, so moving a sofa there saves the same plan as moving it in Plan.
 
 - **TypeScript and Vite** for the app, with no interface framework.
 - **SVG** for the plan and **Three.js** for the 3D view. Code generates the furniture models and textures, so there are no model files to download.
