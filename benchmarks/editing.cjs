@@ -1,5 +1,6 @@
 // Called by workspace.cjs in a fresh context for each viewport.
 const assert=require('node:assert/strict');
+const {filesMenu}=require('./visitor.cjs');
 
 module.exports=async function editing({p,width,at,click,select,type,saved,point,place}){
   const value=id=>at(id).inputValue();
@@ -78,8 +79,9 @@ module.exports=async function editing({p,width,at,click,select,type,saved,point,
   await type('offset','2500');await type('width','800');await at('hinge').selectOption('min');await saved();
   await p.reload();await select('door-1');assert.equal(await leaf('door-1'),'M2400 3500L2400 4300');
   await click('lock');await saved();assert.ok(await at('hinge').isDisabled());assert.equal(await p.locator('.measure').count(),0);
-  await click('files');const download=p.waitForEvent('download');await click('download');
-  await at('upload').setInputFiles(await (await download).path());await at('dialog').waitFor({state:'hidden'});await saved();
+  const download=p.waitForEvent('download');await filesMenu(p,'download');
+  const copy=await (await download).path();await filesMenu(p,'backup');
+  await at('upload').setInputFiles(copy);await at('dialog').waitFor({state:'hidden'});await saved();
   await select('door-1');assert.ok(await at('swing').isDisabled());assert.equal(await value('swing'),'positive');
   await click('undo');await saved();assert.ok(await at('hinge').isEnabled());
 

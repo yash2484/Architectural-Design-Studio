@@ -1,13 +1,13 @@
 // A reference is temporary drawing paper, never a change to the saved plan.
 const assert=require('node:assert/strict');
-const {opened,planMenu}=require('./visitor.cjs');
+const {filesMenu,opened,planMenu}=require('./visitor.cjs');
 
 module.exports=async(browser,url)=>{
   for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
     const context=await browser.newContext({viewport}),p=await context.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(10000);
     const image=p.locator('#drawing #trace-image'),dialog=p.getByRole('dialog',{name:'Import a floor plan'});
-    const open=()=>p.getByRole('button',{name:'Import',exact:true}).click();
+    const open=()=>filesMenu(p,'import-plan');
     const act=name=>dialog.getByRole('button',{name,exact:true}).click();
     const upload=(type,buffer)=>dialog.getByLabel('Floor plan image').setInputFiles({name:`test.${type}`,mimeType:`image/${type}`,buffer});
     try{

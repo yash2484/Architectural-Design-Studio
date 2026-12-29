@@ -1,10 +1,10 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, plans, begin, saving, suggest, units, phone, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
+// An optional second argument runs one part: view, header, starts, plans, begin, saving, suggest, units, phone, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
 // It can also name a group of parts, as GitHub does: in-plan, in-3d or in-walk. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
-const {acquaint,opened,planMenu,sheet}=require('./visitor.cjs');
+const {acquaint,filesMenu,opened,planMenu,sheet}=require('./visitor.cjs');
 const url=new URL('/',process.argv[2]||'http://127.0.0.1:5199').href;
 /** In a narrow window everything in the header is whole and apart, whatever it says about saving and also in a font with wider letters. */
 async function header(p,touch){
@@ -22,7 +22,7 @@ async function fits(p,touch){
         const boxes=[...document.querySelectorAll('header :is(select,button,small)')].filter(one=>one.offsetParent).map(one=>{const {left,right,top,bottom}=one.getBoundingClientRect();return {id:one.id,left,right,top,bottom,cut:one.scrollWidth>one.clientWidth+1||one.scrollHeight>one.clientHeight+1};});
         saved.textContent=said;return boxes;
       },words);
-      assert.equal(boxes.length,12); // Import and Export join Files on the phone.
+      assert.equal(boxes.length,11);
       for(const [i,a] of boxes.entries()){
         assert.ok(a.left>=0&&a.right<=width&&a.top>=0&&!a.cut,`${a.id} is whole at ${width} px with "${words}"`);
         if(touch&&a.id!=='saved')assert.ok(a.right-a.left>=44&&a.bottom-a.top>=44,`${a.id} is large enough to tap at ${width} px`);
@@ -116,9 +116,8 @@ async function run(browser,width,height,editing){
     await place(4000,1500);await p.locator('[data-remove]').click();await saved();
     assert.equal(await p.locator('#floors polygon').count(),1);
     assert.match(await at('areas').innerText(),/Study/);
-    await click('files');
-    const download=p.waitForEvent('download');await click('download');
-    const path=await (await download).path();
+    const download=p.waitForEvent('download');await filesMenu(p,'download');
+    const path=await (await download).path();await filesMenu(p,'backup');
     await at('upload').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"branches":[]}')});
     await p.getByText(/Could not import/).waitFor();
     await at('upload').setInputFiles(path);await at('dialog').waitFor({state:'hidden'});await saved();
@@ -364,6 +363,7 @@ const sized=(width,height)=>async browser=>{
 const edited=home=>async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./scene.cjs')(browser,url,w,h,home);};
 const parts={
   view:recovery,plans,begin,saving:browser=>require('./saving.cjs')(browser,url),recovery:browser=>require('./recovery.cjs')(browser,url),
+  header:browser=>require('./header.cjs')(browser,url),
   trace:browser=>require('./trace.cjs')(browser,url),controls:browser=>require('./controls.cjs')(browser,url),
   messages:browser=>require('./messages.cjs')(browser,url),
   phone:browser=>require('./phone.cjs')(browser,url),
@@ -377,7 +377,7 @@ const parts={
 };
 /** GitHub gives each group a machine of its own. */
 const groups={
-  'in-plan':['view','recovery','starts','plans','begin','saving','trace','controls','suggest','units','phone','messages','1280','1440','finishes'],
+  'in-plan':['view','header','recovery','starts','plans','begin','saving','trace','controls','suggest','units','phone','messages','1280','1440','finishes'],
   'in-3d':['willow3d','banyan3d','switches3d'],
   'in-walk':['walk','walkedit'],
 };

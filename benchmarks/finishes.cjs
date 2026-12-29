@@ -1,6 +1,6 @@
 // Finishes in one fresh project per viewport: by mouse and keyboard, in Plan and in 3D, and what keeps them.
 const assert=require('node:assert/strict'),{readFile}=require('node:fs/promises');
-const {opened,planMenu}=require('./visitor.cjs');
+const {filesMenu,opened,planMenu}=require('./visitor.cjs');
 
 module.exports=async function finishes(browser,url,width,height){
   const context=await browser.newContext({viewport:{width,height}}),p=await context.newPage(),errors=[];
@@ -115,9 +115,9 @@ module.exports=async function finishes(browser,url,width,height){
     await p.reload();await opened(p);assert.deepEqual(await all(),kept);
     await planMenu(p,'copy');await at('name').fill('Second look');await click('confirm');await saved();assert.deepEqual(await all(),kept);
     await choose('fabric','sage');await at('project').selectOption('0');await saved();assert.deepEqual(await all(),kept);
-    await click('files');const download=p.waitForEvent('download');await click('download');
+    const download=p.waitForEvent('download');await filesMenu(p,'download');
     const file=await (await download).path(),text=await readFile(file,'utf8');
-    await at('upload').setInputFiles({name:'wrong.json',mimeType:'application/json',buffer:Buffer.from(text.replaceAll('"walnut-boards"','"marble"'))});
+    await filesMenu(p,'backup');await at('upload').setInputFiles({name:'wrong.json',mimeType:'application/json',buffer:Buffer.from(text.replaceAll('"walnut-boards"','"marble"'))});
     await p.getByText(/unknown floor finish: “marble”/).waitFor();
     await at('upload').setInputFiles(file);await at('dialog').waitFor({state:'hidden'});await saved();
     assert.equal(await p.locator('#project option').count(),4);

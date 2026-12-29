@@ -34,9 +34,9 @@ The search knows rectangular homes on one level, with two or three bedrooms, one
 
 ## Editing and Undo
 
-When you place something or finish a drag, the studio saves the edit. Click a blue dimension to select its number, type a replacement and press Enter or leave the field. Escape cancels unfinished typing or a drag. **Undo** (Ctrl+Z) reverses a finished edit. **Redo** (Ctrl+Y or Ctrl+Shift+Z) brings it back.
+When you place something or finish a drag, the studio saves the edit. Click a blue dimension to select its number, type a replacement and press Enter or leave the field. Escape cancels unfinished typing or a drag. **Undo** (Ctrl+Z) reverses a finished edit. **Redo** (Ctrl+Y or Ctrl+Shift+Z) brings it back. They are the two arrows beside the plan name.
 
-**Import** opens a Studio backup or places a PNG or JPEG behind the plan. To trace a drawing, start with a blank plan and enter the real width of the whole image in millimetres, including margins. Use Import again to hide or remove it. The image stays in this tab until you reload or change plans. The walls you draw are saved with the plan.
+**Import floor plan** in the **Files** menu places a PNG or JPEG behind the plan. To trace a drawing, start with a blank plan and enter the real width of the whole image in millimetres, including margins. Choose Import floor plan again to hide or remove it. The image stays in this tab until you reload or change plans. The walls you draw are saved with the plan.
 
 When a change does not work, the message in Properties says why and what to do about it. A door, window or passage that is in the way gets a frame and the words "In the way" on the plan.
 
@@ -107,7 +107,7 @@ The sheet and the drawing are concepts. Verify dimensions and consult a qualifie
 
 The browser saves each plan with its undo history, for this address only. A different port counts as a different address.
 
-Use **Files** to download a JSON backup or add the plans of a downloaded project as copies. If another tab saves first, download your work before you reload. If saving fails, a notice above Properties says what happened and what you can do. A backup that would be too large to import leaves out the oldest undo steps and tells you.
+The **Files** menu looks after your work. **Download project** saves a JSON backup. **Open Studio backup** adds the plans of a downloaded project as copies. **Recover saved copies** lists stored projects that the studio could not open and set aside. If another tab saves first, download your work before you reload. If saving fails, a notice above Properties says what happened and what you can do. A backup that would be too large to import leaves out the oldest undo steps and tells you.
 
 ## Keyboard
 

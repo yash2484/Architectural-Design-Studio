@@ -1,6 +1,6 @@
 // One fresh persistent project per viewport, driven through real Chromium input.
 const assert=require('node:assert/strict'),{join}=require('node:path');
-const {opened:ready,planMenu}=require('./visitor.cjs');
+const {filesMenu,opened:ready,planMenu}=require('./visitor.cjs');
 
 module.exports=async function furniture({p,width,errors,url,browserVersion}){
   const at=id=>p.locator(`#${id}`),click=id=>at(id).click();
@@ -263,7 +263,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await p.reload();await opened();
     assert.equal(await furniture().count(),1);
     assert.equal(await illustrated(),false);
-    await click('files');await at('upload').setInputFiles(join(__dirname,'../fixtures/earlier-project.json'));
+    await filesMenu(p,'backup');await at('upload').setInputFiles(join(__dirname,'../fixtures/earlier-project.json'));
     await at('dialog').waitFor({state:'hidden'});await saved();assert.equal(await furniture().count(),11);
     const drawn=await fixed();
     if(await at('furniture-panel').isVisible())await click('furniture-close');

@@ -1,6 +1,5 @@
 #trace{width:min(420px,calc(100% - 24px));padding:20px;overflow-wrap:anywhere}
 #trace h1{margin:0 0 12px}
-#trace h2{margin:18px 0 6px;padding-top:16px;border-top:1px solid var(--line);font-size:16px;color:inherit;letter-spacing:normal;text-transform:none}
 #trace p{font-size:13px;color:var(--muted);margin:0 0 12px}
 #trace #trace-limit{margin-top:-8px}
 #trace [role=alert]{color:#963b22}

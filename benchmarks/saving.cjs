@@ -1,6 +1,6 @@
 // Every finished edit saves itself and Undo takes it back. Walls that stay, rooms drawn with Room, and furniture that lands where its outline was. Called by workspace.cjs.
 const assert=require('node:assert/strict');
-const {opened,sheet}=require('./visitor.cjs');
+const {filesMenu,opened,sheet}=require('./visitor.cjs');
 
 async function visit(browser,url,options,errors){
   const context=await browser.newContext(options),p=await context.newPage(),at=id=>p.locator(`#${id}`);
@@ -55,7 +55,7 @@ async function atOnce(browser,url,errors){
     // A choice from a list is made at once, and undone from there as well.
     await at('hinge').selectOption('max');await saved();assert.equal(byId((await plan()).openings,'door-1').hinge,'max');await at('hinge').focus();await p.keyboard.press('Control+z');await saved();assert.equal(await at('hinge').inputValue(),'min');
     // What is typed goes first when something else begins. What cannot be goes back, and the reason stays to be read.
-    await at('offset').fill('2600');await at('files').click();await saved();assert.equal(await offset(),2600);await at('close').click();
+    await at('offset').fill('2600');await filesMenu(p,'backup');await saved();assert.equal(await offset(),2600);await at('close').click();
     await at('offset').fill('99999');await click(1500,2800);assert.match(await at('error').textContent(),/^Door 2 stays as it was\. Another wall meets this one on the way\./);assert.equal(await at('element').inputValue(),'bedroom-1');assert.equal(await offset(),2600);
     await click(1500,2700);assert.equal(await at('error').textContent(),'','until the next click');
     const sofa=async()=>byId((await plan()).items,'item-8').footprint,original=await sofa();

@@ -25,13 +25,11 @@ const unreadable='Choose a readable PNG or JPEG image.';
 const tooLarge='Reduce the image to 16 megapixels or less, with neither side over 8192 pixels.';
 
 /** One temporary underlay in drawing coordinates. Clear it before opening another plan. */
-export function mountTrace(svg:SVGSVGElement,walls:()=>Bounds|undefined,refresh:()=>void,backup:()=>void){
+export function mountTrace(svg:SVGSVGElement,walls:()=>Bounds|undefined,refresh:()=>void){
   const dialog=document.createElement('dialog');
   dialog.id='trace';dialog.setAttribute('aria-labelledby','trace-title');
   dialog.innerHTML=`<form>
     <h1 id="trace-title">Import a floor plan</h1>
-    <button type="button" id="trace-backup">Open Studio backup</button>
-    <h2>Trace an image</h2>
     <p>Draw walls over a picture in Plan. The top left aligns with your plan’s top left. Crop any margins first.</p>
     <div id="trace-current" hidden><strong></strong><div class="trace-actions"><button type="button" id="trace-toggle"></button><button type="button" id="trace-remove">Remove image</button></div></div>
     <label>Floor plan image <input type="file" accept="image/png,image/jpeg" aria-describedby="trace-limit"></label>
@@ -82,7 +80,6 @@ export function mountTrace(svg:SVGSVGElement,walls:()=>Bounds|undefined,refresh:
     width.value=String(reference?.width??walls()?.width??'');
     dialog.showModal();
   }
-  button('#trace-backup').onclick=()=>{dialog.close();backup();};
   button('#trace-cancel').onclick=()=>dialog.close();
   button('#trace-remove').onclick=()=>{clear();refresh();};
   toggle.onclick=()=>display(!image.isConnected);

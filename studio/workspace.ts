@@ -47,7 +47,7 @@ const button=(id:string)=>el<HTMLButtonElement>(id);
 const input=(id:string)=>el<HTMLInputElement>(id);
 const element=el<HTMLSelectElement>('element'),projects=el<HTMLSelectElement>('project');
 const svg=el<SVGSVGElement>('drawing'),sceneBox=el('scene');
-const trace=mountTrace(svg,()=>current().walls.length?extent(current().walls):undefined,()=>{showPlan();fit();focusDrawing();},()=>button('files').click());
+const trace=mountTrace(svg,()=>current().walls.length?extent(current().walls):undefined,()=>{showPlan();fit();focusDrawing();});
 button('import-plan').onclick=()=>trace.show();
 const message=(error:unknown)=>error instanceof Error?error.message:String(error);
 const icons={Select:'M5 3l14 10-7 1-3 7z',Pan:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',Wall:'M3 5h18v5H8v11H3z',Door:'M3 21V4a17 17 0 0 1 17 17H3',Window:'M2 6h20v12H2zM2 10h20M2 14h20M6 6v12M18 6v12',Passage:'M2 6h5v12H2zM17 6h5v12h-5zM7 12h10',Room:'M4 4h16v16H4zM8 12h8M12 8v8'};
@@ -778,6 +778,11 @@ function explainUnreadable(raw:unknown,lead='Your saved project could not be ope
 /** The button that was pressed is gone or disabled afterwards, so the drawing takes the focus and its keys. */
 function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus({preventScroll:walking});}
 (document.querySelector('.skip') as HTMLElement).onclick=e=>{e.preventDefault();focusDrawing();};
+// Once pressed, the words beside an arrow make room for what it changed, until the pointer or the focus comes back.
+for(const one of [button('undo'),button('redo')]){
+  one.addEventListener('click',()=>one.classList.add('pressed'));
+  for(const back of ['pointerleave','focus'])one.addEventListener(back,()=>one.classList.remove('pressed'));
+}
 for(const [id,way] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
   undo(way);
   if(document.activeElement===document.body||button(id).disabled&&document.activeElement===button(id))focusDrawing();
@@ -802,15 +807,20 @@ button('begin-walls').onclick=()=>{setTool('Wall');focusDrawing();};
 /** Opens another plan in the view that is shown now. */
 function openPlan(next:Project){openOther(next);if(model)unfitted=true;else fit();}
 projects.onchange=()=>openPlan(activate(doc,projects.selectedIndex));
-const planMenu=el('plan-menu'),planOptions=button('plan-options');
-planMenu.addEventListener('beforetoggle',e=>{
-  if((e as ToggleEvent).newState!=='open')return;
-  const {left,bottom}=planOptions.getBoundingClientRect(),only=doc.branches.length<2;
-  planMenu.style.left=`${Math.max(8,Math.min(left,innerWidth-232))}px`;planMenu.style.top=`${bottom+4}px`;
+for(const [id,opener] of [['plan-menu','plan-options'],['files-menu','files']] as const){
+  const menu=el(id);
+  menu.addEventListener('beforetoggle',e=>{
+    if((e as ToggleEvent).newState!=='open')return;
+    const {left,bottom}=button(opener).getBoundingClientRect();
+    menu.style.left=`${Math.max(8,Math.min(left,innerWidth-232))}px`;menu.style.top=`${bottom+4}px`;
+  });
+  // Closing first gives the focus back to the button of the menu. A dialog that opens then returns it there too.
+  menu.addEventListener('click',e=>{if((e.target as Element).closest('button'))menu.hidePopover();},true);
+}
+el('plan-menu').addEventListener('beforetoggle',()=>{
+  const only=doc.branches.length<2;
   button('remove').disabled=only;el('only').hidden=!only;button('deleted').hidden=!deleted.length;
 });
-// Closing first gives the focus back to the button of the menu. A dialog that opens then returns it there too.
-planMenu.addEventListener('click',e=>{if((e.target as Element).closest('button'))planMenu.hidePopover();},true);
 button('remove').onclick=()=>{
   const at=doc.active,gone=doc.branches[at];
   if(!gone)return;
@@ -1325,18 +1335,18 @@ let named=false;
 const suggestName=()=>{if(!named)input('name').value=freeName(chosenStart().name,doc.branches.map(branch=>branch.name));};
 input('name').oninput=()=>{named=input('name').value!=='';};
 el('starts').onchange=suggestName;
-const TITLES={new:['New plan','Create'],copy:['Make a copy','Make a copy'],rename:['Rename the plan','Rename'],files:['Project files','']} as const;
-for(const action of ['new','copy','rename','files'] as const)button(action).onclick=()=>{
-  const files=action==='files',names=doc.branches.map(branch=>branch.name),own=names[doc.active]??'';
+const TITLES={new:['New plan','Create'],copy:['Make a copy','Make a copy'],rename:['Rename the plan','Rename'],backup:['Open a Studio backup',''],recover:['Saved copies','']} as const;
+for(const action of ['new','copy','rename','backup','recover'] as const)button(action).onclick=()=>{
+  const files=action==='backup'||action==='recover',names=doc.branches.map(branch=>branch.name),own=names[doc.active]??'';
   [el('title').textContent,button('confirm').textContent]=TITLES[action];button('close').textContent=files?'Close':'Cancel';
-  el('transfer').hidden=!files;el('start').hidden=action!=='new';el('nameLabel').hidden=button('confirm').hidden=files;
+  el('transfer').hidden=action!=='backup';el('start').hidden=action!=='new';el('nameLabel').hidden=button('confirm').hidden=files;
   el('kept').replaceChildren();
-  if(files)store?.listAside().then(copies=>el('kept').replaceChildren(...copies.map(({key,date})=>{
+  if(action==='recover')(store?.listAside()??Promise.resolve([])).then(copies=>el('kept').replaceChildren(...copies.length?copies.map(({key,date})=>{
     const b=document.createElement('button');b.type='button';
     b.textContent=`Download project set aside ${date.toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}`;
     b.onclick=()=>store?.readAside(key).then(raw=>deliver(JSON.stringify(raw),'plan-studio-stored-copy.json')).catch(unlisted);
     return b;
-  }))).catch(unlisted);
+  }):['There are none. When a stored project cannot be opened, the studio sets it aside, and you can download it here.'])).catch(unlisted);
   input('name').value='';named=false;input('name').disabled=files;
   if(action==='new'){
     const [first]=el('starts').querySelectorAll('input');
@@ -1361,9 +1371,8 @@ function downloadCopy(){
   const {text,undo,redo,fits}=backup(doc);
   deliver(text,'plan-studio.json');
   const left=[undo&&`the oldest undo steps (${undo})`,redo&&`the furthest redo steps (${redo})`].filter(Boolean).join(' and ');
-  const note=!left&&fits?'':`${left?`The full history is too large to import again, so this copy leaves out ${left}. `:''}Every alternative and its current plan is included.${fits?'':' The file is still over 16 MB, so Import will not open it.'}`;
-  if(dialog.open)el('problem').textContent=note;
-  else notify('backup',note,[['Close',()=>notify('backup')]]);
+  const note=!left&&fits?'':`${left?`The full history is too large to import again, so this copy leaves out ${left}. `:''}Every alternative and its current plan is included.${fits?'':' The file is still over 16 MB, so the studio will not open it again.'}`;
+  notify('backup',note,[['Close',()=>notify('backup')]]);
 }
 /** Only what is saved goes out. */
 const exporting=mountExport(el<HTMLDialogElement>('export-sheet'),el('paper'),()=>({plan:doc.plan,view:base,name:doc.branches[doc.active]?.name??'Plan'}));

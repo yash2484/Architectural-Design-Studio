@@ -104,22 +104,39 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 #kept button{display:flex;width:100%;height:auto;min-height:34px;padding:6px 10px;margin-bottom:6px;text-align:left;border:1px solid var(--line)}
 footer{justify-content:space-between;gap:14px}
 dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:360px;color:inherit}dialog::backdrop{background:#17233340}
-#confirm,#download{background:var(--blue);color:white}
+#confirm{background:var(--blue);color:white}
 #home{padding:0;width:34px;margin-right:2px}#home .mark{margin:0}
 #plan-options{width:34px;padding:0;margin-left:-8px;color:var(--muted)}#plan-options .icon{stroke-width:3}
-#plan-menu{position:fixed;inset:auto;margin:0;width:224px;padding:6px;border:1px solid var(--line);border-radius:9px;background:white;color:inherit;box-shadow:0 8px 24px #18243a26}
-#plan-menu button{display:flex;justify-content:start;width:100%}
+#files-menu,#plan-menu{position:fixed;inset:auto;margin:0;width:224px;padding:6px;border:1px solid var(--line);border-radius:9px;background:white;color:inherit;box-shadow:0 8px 24px #18243a26}
+:is(#files-menu,#plan-menu) button{display:flex;justify-content:start;width:100%}
 #plan-menu [hidden]{display:none}
 #plan-menu #remove:enabled{color:#963b22}
 #plan-menu p{padding:0 10px 6px;font-size:12px}
-#plan-menu hr{width:auto;margin:6px 10px}
+:is(#files-menu,#plan-menu) hr{width:auto;margin:6px 10px}
 #fields #walk-here{display:flex;width:100%;height:36px;margin:2px 0 10px;border:1px solid var(--blue);background:white;color:var(--blue);font-weight:600}
 #fields #walk-here:hover{background:var(--ice)}
 #walk-here .icon{width:17px;height:17px}
-@media(max-width:1050px){.modes{position:static;transform:none;grid-template-columns:repeat(3,64px);margin-left:6px}.modes .icon{display:none}header{gap:3px;overflow:auto}header button{white-space:nowrap}#plan-options{margin:0}#saved{max-width:95px}#project{max-width:180px;text-overflow:ellipsis}}
+/* The switch is in the middle of the window. Both sides get the same width, and a long plan name gives way. */
+header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);z-index:6}
+header .modes{position:static;transform:none}
+header .own{display:flex;align-items:center;gap:8px;min-width:0}
+header .actions{justify-content:end;margin:0;gap:4px;min-width:0}
+#project{flex:0 1 auto;min-width:0;text-overflow:ellipsis}
+#saved{margin-right:6px}
+#new .icon{display:none}
+#files{gap:3px}#files .icon{width:16px;height:16px}
+#undo,#redo{position:relative;width:36px;padding:0}
+/* Only the arrow fades, so the words beside it stay readable. */
+:is(#undo,#redo):disabled{opacity:1}:is(#undo,#redo):disabled .icon{opacity:.4}
+.tip{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:none;gap:10px;padding:6px 10px;border-radius:6px;background:#23282f;color:white;font-size:12px;font-weight:500;pointer-events:none}
+.tip kbd{font:inherit;color:#c3c9d1}
+:is(#undo,#redo):focus-visible:not(.pressed) .tip{display:flex}
+@media(hover:hover){:is(#undo,#redo):hover:not(.pressed) .tip{display:flex}}
+@media(max-width:1050px){.modes{grid-template-columns:repeat(3,64px)}.modes .icon{display:none}header .own{gap:4px}#plan-options{margin:0}}
+/* The start screen and Help are also in the menu of the plan. */
+@media(max-width:900px){#home,#help{display:none}#new{width:36px;padding:0}#new .icon{display:block}#new span{display:none}}
 
 /* The first screen. It fills the window, because there is nothing else to do yet. */
-@media(max-width:1180px){#help{display:none}}
 #welcome{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:auto;background:#f8f8f6}
 .welcome{width:min(1040px,100%);min-height:100%;margin:0 auto;padding:22px 32px 28px;display:flex;flex-direction:column}
 .welcome .top{display:flex;align-items:center;gap:6px;font-size:15px}
@@ -227,7 +244,7 @@ aside.furnishing>#selection>#finishes{flex:0 1 auto;min-height:76px;overflow:aut
 @media(pointer:coarse){
   header :is(select,button),header .modes button{height:44px;min-width:44px}
   .by-mouse{display:none}.by-touch{display:inline}
-  #walk-bar :is(select,button),#zoom button,#plan-menu button,#fields #walk-here{height:44px;min-width:44px}
+  #walk-bar :is(select,button),#zoom button,:is(#files-menu,#plan-menu) button,#fields #walk-here{height:44px;min-width:44px}
   #notices button{min-height:44px;min-width:44px}
   /* An iPhone zooms the page for a list in smaller type. */
   #walk-room{font-size:16px}
@@ -281,21 +298,19 @@ aside.furnishing>#selection>#finishes{flex:0 1 auto;min-height:76px;overflow:aut
 
 /* The header of a narrow window has two rows: the alternatives, then the view and the history. */
 @media(max-width:740px){
-  header{height:auto;min-height:90px;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px;overflow:visible}
+  header{height:auto;align-items:center;gap:4px;padding:6px 8px}
+  header .own{grid-column:1/4}
   header .actions{display:contents}
-  /* As wide as the row without the two buttons, so the switch always starts the second row. */
-  #project{flex:1 1 calc(100% - 220px);max-width:none;justify-content:start;text-overflow:ellipsis}
-  /* Never narrower than its longest word. If the letters are too wide for the row, the last button goes below. */
-  #saved{flex:1 1 0;min-width:min-content;max-width:none;font-size:12px;line-height:1.2;text-align:right}
-  header :is(#undo,#redo,#files){padding:0 5px;gap:4px}
-  header .arrow{display:none}
-  .modes{grid-template-columns:repeat(3,auto)}
-  .modes .icon{display:none}
-  .modes button{padding:0 9px}
+  #project{flex:1;max-width:none;justify-content:start}
+  #saved{grid-area:2/1;margin:0;padding-left:4px;font-size:12px;line-height:1.2}
+  header .modes{grid-area:2/2;grid-template-columns:repeat(3,auto)}
+  header .modes button{min-width:44px;padding:0 5px}
+  header .transfers{grid-area:2/3;justify-content:end}
+  header .transfers button{display:flex;padding:0 4px;font-size:13px}
+  #files .icon{display:none}
   /* The columns are as wide as their words here, so the mark stays with the word instead of sliding. */
   .modes::before{display:none}
   .modes button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #1e2b4333,0 0 0 1px #aeb8c6}
-  #home{display:none}#plan-options{margin:0}
 }
 @media(max-width:740px) and (pointer:coarse){
   .modes{padding:0 3px}
@@ -375,33 +390,16 @@ aside.furnishing>#selection>#finishes{flex:0 1 auto;min-height:76px;overflow:aut
   #answer:has(#error:not(:empty)){position:sticky;z-index:1;bottom:0;margin:0 -18px;padding:8px 18px 12px;background:white;border-top:1px solid var(--line)}
 }
 
-header .modes{position:static;transform:none;margin-inline:auto}
-header .actions{margin-left:0;gap:4px}
 #inline-size{position:fixed;z-index:5;width:160px;height:44px;background:white;text-align:center;font-size:16px;border:2px solid var(--blue);border-radius:6px;box-shadow:0 3px 12px #18243a26}
 #inline-size[hidden]{display:none}
 #inline-size[aria-invalid=true]{border-color:#a33d20}
 #touch-guide{display:none}
 @media(max-height:680px){nav button{height:46px;gap:2px}nav{padding-top:4px}}
-@media(max-width:1180px){
-  header{gap:4px;padding-inline:8px}
-  .history button span:last-child{display:none}
-  header .history .arrow{display:inline;font-size:22px}
-  header button{padding-inline:6px;white-space:nowrap}
-  header #project{min-width:70px;text-overflow:ellipsis}
-}
+@media(max-width:1180px){header{gap:8px;padding-inline:8px}}
 @media(max-width:740px),(pointer:coarse){
   body:not(.walking) #scene:not([hidden])+#touch-guide{display:block;position:absolute;top:8px;left:50%;transform:translateX(-50%);margin:0;padding:6px 10px;border-radius:6px;background:#fffffff0;font-size:12px;white-space:nowrap;pointer-events:none}
 }
 @media(max-width:740px){
-  header{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:3px}
-  header #project{width:100%;min-width:0}
-  header .modes{grid-column:1/3;margin:0;grid-template-columns:repeat(3,1fr)}
-  header .modes button{padding:0 3px}
-  header .history{grid-column:3;grid-row:1}
-  #new{grid-area:1/4}
-  header .transfers{grid-area:2/3/3/5;justify-content:end}
-  header .transfers :is(#take-out,#files,#import-plan){display:flex;padding-inline:4px;font-size:12px}
-  header #saved{grid-area:3/1/4/5;max-width:none;text-align:left;padding-left:4px;font-size:11px}
   nav fieldset{flex-direction:row}
   nav strong{display:none}
   nav fieldset+fieldset{padding-left:5px;border-left:1px solid var(--line)}

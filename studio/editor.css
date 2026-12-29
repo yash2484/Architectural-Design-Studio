@@ -6,6 +6,7 @@ body{height:100dvh;display:grid;grid-template-rows:58px minmax(0,1fr) 34px;overf
 button,input,select{color:inherit;font:inherit;min-width:0}
 button,select{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:0;background:none;border-radius:6px;padding:0 10px;height:34px;font-weight:500;transition:background .14s ease-out}
 nav button{width:40px;height:40px}
+header button{flex:none;white-space:nowrap}
 button:hover,select:hover{background:#eff1f4}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}

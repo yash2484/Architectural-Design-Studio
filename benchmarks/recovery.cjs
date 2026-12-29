@@ -1,6 +1,7 @@
 // Losing work: each check uses its own browser profile, so four run at a time. Called by workspace.cjs.
 const assert=require('node:assert/strict');
 const {readFile,stat}=require('node:fs/promises');
+const {filesMenu}=require('./visitor.cjs');
 const scenePath=u=>/\/(scene\/index|assets\/scene-)/.test(u.pathname);
 const read=key=>new Promise((resolve,reject)=>{
   const open=indexedDB.open('plan-studio-local');
@@ -76,7 +77,7 @@ module.exports=async(browser,url,only='')=>{
       await b.action('Set it aside and save here').click();await b.notice(/Another tab/).waitFor();
       assert.deepEqual(await b.p.evaluate(read),stored);
       assert.equal(await a.warned(),false);assert.ok(await a.at('undo').isEnabled());
-      await a.at('files').click();
+      await filesMenu(a.p,'recover');
       assert.deepEqual(await a.json(()=>a.p.getByRole('button',{name:/Download project set aside/}).click()),damaged);
     },
     async 'storage that cannot be opened is explained'(context,errors){
@@ -234,11 +235,11 @@ module.exports=async(browser,url,only='')=>{
             store.put({...doc,branches:[{...doc.branches[0],steps:Array.from({length:10},()=>step),cursor:9}],plan:step},'workspace');};
           tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};
       }));
-      await a.open();await a.at('files').click();
-      const file=await a.download(()=>a.at('download').click());
+      await a.open();
+      const file=await a.download(()=>filesMenu(a.p,'download'));
       const {size}=await stat(file);assert.ok(size<=16*1024*1024,`backup is ${size} bytes`);
-      assert.match(await a.at('problem').textContent(),/leaves out the oldest undo steps/);
-      await a.at('upload').setInputFiles(file);
+      assert.match(await a.at('notices').textContent(),/leaves out the oldest undo steps/);
+      await filesMenu(a.p,'backup');await a.at('upload').setInputFiles(file);
       await a.at('dialog').waitFor({state:'hidden'});await a.saved();
       assert.equal(await a.p.locator('#project option').count(),2);
     },
