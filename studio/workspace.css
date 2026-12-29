@@ -3,7 +3,8 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 label{display:block;margin:12px 0}
 input:not([type=checkbox]),#fields select{display:block;width:100%;margin-top:4px;border:1px solid #c7ccd3;border-radius:6px;padding:7px 10px;font-size:14px;background:white}
 dialog h1,dialog p{margin-bottom:16px}
-footer span{font-size:12px}footer>span+span{white-space:nowrap}
+/* Two lines fit in the footer where the letters are wide. */
+footer span{font-size:12px}footer>span+span{white-space:nowrap}#hint{line-height:15px}
 /* Metric, or feet and inches. The status line switches it too. */
 .units{margin-top:14px}.units legend{padding:0;font-size:13px;color:var(--muted)}
 .units .picks{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;margin-top:2px}
