@@ -174,6 +174,8 @@ interface Placed extends Shown {
   /** The shading around it as drawn before. */
   readonly shaded: Map<string, Drawing>;
   overlaps: boolean;
+  /** The item as it was dressed last. A choice of finishes does not make another `item`. */
+  dressed: Item;
 }
 const sameItem = (a: Item, b: Item) => a === b || (a.id === b.id && a.kind === b.kind && (a.rotation ?? 0) === (b.rotation ?? 0) && a.footprint.every((value, i) => value === b.footprint[i]));
 const equal = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -215,7 +217,7 @@ export class Building {
   readonly #furnitureOwners=new Map<Mesh,number>();
   /** What hangs on an outside wall, by side, and how high it reaches. */
   #hung:{readonly object:Group;readonly side:number;readonly high:number}[]=[];
-  /** What hangs from the ceiling would cover the rooms from above. It shows to someone inside, and while it is chosen or overlaps. */
+  /** What hangs from the ceiling would cover the rooms from above. It shows to someone inside, and while it is chosen or overlaps. Someone inside sees the home as it is, without warnings. */
   #inside=false;
   #chosen="";
   readonly #ownedGeometry=new Set<BufferGeometry>();
@@ -406,7 +408,7 @@ export class Building {
           mesh.userData=(object as Group).userData;(object as Group).add(mesh);
           return {mesh,part:finish};
         });
-        placed={item,object,parts:meshes,upholstered:!!presentFinishes(kind).fabric,bounds:new Box3().setFromObject(object),height:elevation+lift,bare,overlaps:false,shaded:new Map(),
+        placed={item,object,parts:meshes,upholstered:!!presentFinishes(kind).fabric,bounds:new Box3().setFromObject(object),height:elevation+lift,bare,overlaps:false,dressed:item,shaded:new Map(),
           ...(flat?{rug:{box:bounds,height:lift+RUG_TOP_MM,round:kind==='round-rug'}}:hangs(item)||lift?{}:{halo:haloOf(kind,bounds)})};
       }
       next.set(item.id,placed);
@@ -496,11 +498,13 @@ export class Building {
   }
 
   /** Gives each part of an item its material. Returns whether any changed. */
-  #dress({ parts, overlaps }: Placed, item: Item): boolean {
+  #dress(placed: Placed, item: Item): boolean {
+    const { parts, overlaps } = placed, warns = overlaps && !this.#inside;
+    placed.dressed = item;
     const dress = dressing(item);
     let changed = false;
     for (const { mesh, part } of parts) {
-      const material = this.#finishes[overlaps ? "warning" : dress(part)];
+      const material = this.#finishes[warns ? "warning" : dress(part)];
       changed ||= mesh.material !== material;
       mesh.material = material;
     }
@@ -526,9 +530,11 @@ export class Building {
 
   /** Tells whether someone is inside and which element is chosen. Returns whether that shows or hides anything. */
   reveal(inside: boolean, chosen: string): boolean {
+    const turned = this.#inside !== inside;
     this.#inside = inside;
     this.#chosen = chosen;
-    return this.#hide();
+    const dressed = turned ? [...this.#placed.values()].map(placed => this.#dress(placed, placed.dressed)) : [];
+    return this.#hide() || dressed.includes(true);
   }
 
   /** Takes what hangs on a lowered wall away with it, and what hangs from the ceiling with the ceiling. Returns whether anything came or went. */
@@ -700,7 +706,7 @@ export class BuildingModel {
     this.#show();
   }
 
-  /** Shows what hangs from the ceiling to someone inside. From above it would cover the rooms. */
+  /** Shows what hangs from the ceiling to someone inside, and everything in its real material. From above, lights would cover the rooms, and what overlaps has the warning colour. */
   enter(inside: boolean): boolean { return this.#reveal(inside, this.#chosen); }
   /** Shows the chosen element, also when it hangs from the ceiling. Like `enter`, it returns whether the picture changed. */
   choose(id: string): boolean { return this.#reveal(this.#inside, id); }

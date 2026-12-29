@@ -92,6 +92,32 @@ describe("fit rules", () => {
     assert.equal(DOOR_HEAD_MM, HEIGHTS_MM.doorHead);
   });
 
+  test("someone inside sees the real materials, also after a change, and the warning is back when they leave", () => {
+    const plan: Plan = { ...empty, items: [item("a", "bed", [0, 0, 1600, 2000]), item("b", "mirror", [200, 100, 600, 40]), item("c", "plant", [100, 100, 500, 500]), item("d", "sofa", [5000, 0, 2000, 900])] };
+    const model = new BuildingModel(), looks = () => [...model.building?.items ?? []].map(({ parts }) => parts.map(({ mesh }) => mesh.material.name).join()), real = () => [...model.building?.items ?? []].map(({ parts }) => parts.map(({ part }) => part).join());
+    /** What is drawn, which is a copy of the items. */
+    const drawn = () => Array.from(model.furnishings.meshes[0]?.geometry.getAttribute("finish")?.array ?? []);
+    model.update(plan);
+    const red = looks(), painted = drawn();
+    assert.ok(["a", "b", "c"].every((_, i) => /^warning(,warning)*$/.test(red[i] ?? "")));
+    assert.equal(model.enter(true), true);
+    assert.deepEqual(looks(), real());
+    assert.notDeepEqual(drawn(), painted);
+    // Undo during a walk moves something, changes a finish or builds the home anew.
+    model.update({ ...plan, revision: 1, items: plan.items.map(each => each.id === "a" ? { ...each, footprint: [50, 0, 1600, 2000] as const } : each) });
+    assert.deepEqual(looks(), real());
+    const blue = { ...plan, revision: 2, items: plan.items.map(each => each.id === "a" ? { ...each, fabric: "blue" as const } : each) };
+    model.update(blue);
+    assert.ok(looks()[0]?.includes("blue") && !looks().join().includes("warning"));
+    model.update({ ...blue, revision: 3, items: blue.items.slice(0, 3) });
+    assert.ok(!looks().join().includes("warning"));
+    assert.equal(model.enter(false), true);
+    assert.deepEqual(looks(), red.slice(0, 3));
+    model.enter(true);
+    assert.ok(looks()[0]?.includes("blue"), "the chosen finish and not an earlier one");
+    model.dispose();
+  });
+
   test("a warning names things as the list does, tells each pair once and starts with the selection", () => {
     const plan: Plan = { ...empty, items: [item("a", "bed", [0, 0, 1600, 2000]), item("b", "nightstand", [1500, 0, 450, 400]), item("c", "bed", [5000, 0, 1600, 2000]), item("d", "bed", [100, 0, 1600, 2000])] };
     const view = analyze(plan), warnings = (selected: string) => draw(plan, view, view, selected).warnings.map(({ id, text }) => [id, text]);
