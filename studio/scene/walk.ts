@@ -158,7 +158,7 @@ export class Walk {
     this.#show();
   }
 
-  /** Stands in a room at once. Returns false when it has no place to stand. */
+  /** Stands in a room at once, or outside the front door for `""`. Returns false when it has no place to stand. */
   go(room: string): boolean {
     const stand = this.#floor?.spot(room);
     if (stand) this.#stand(stand);
@@ -167,16 +167,9 @@ export class Walk {
 
   /** Stands at a point of the home at once, or as near to it as there is room. Returns false for a point outside. */
   drop(p: Point): boolean {
-    const found = this.#floor?.drop(p, this.#yaw);
-    if (!found) return false;
-    const { at, towards } = found;
-    if (towards) this.#stand({ ...found, towards });
-    else {
-      this.halt();
-      this.#at = at;
-      this.#show();
-    }
-    return true;
+    const stand = this.#floor?.drop(p);
+    if (stand) this.#stand(stand);
+    return !!stand;
   }
 
   /** Walks as far as a stick is pushed. It can go in any direction, and gently. */

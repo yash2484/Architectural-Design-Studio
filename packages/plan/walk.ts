@@ -1,8 +1,8 @@
-import { doorGeometry } from "./door.ts";
+import { doorGeometry, intersectsSwing } from "./door.ts";
 import type { analyze } from "./engine.ts";
-import { DOOR_HEAD_MM, furnitureBounds, furnitureHeights, hangs, hangsFromCeiling, liesFlat, overlap } from "./furniture.ts";
+import { furnitureBounds, furnitureHeights, furnitureKind, hangs, hangsFromCeiling, liesFlat, overlap } from "./furniture.ts";
 import { axis, contains } from "./geometry.ts";
-import type { Box, Plan, Point } from "./model.ts";
+import type { Box, FurnitureKind, Plan, Point } from "./model.ts";
 
 type View = ReturnType<typeof analyze>;
 
@@ -34,12 +34,25 @@ export interface Walkable {
   near(p: Point): Point | undefined;
   /** The room at a point, `""` outside, and nothing in a doorway, where one room has ended and the next has not begun. */
   room(p: Point): string | undefined;
-  /** A good place to stand in a room, or nothing when it is full. */
+  /** A good place to stand in a room, or nothing when it is full. `""` is a few steps outside the front door, facing the home, or nothing without a way out. */
   spot(room: string): Stand | undefined;
-  /** Where someone is set down who points at the plan: right there, or at the nearest place from where one can walk on, in the same room if it has one. Nothing outside the home. Without `towards` there is something to see in the direction `yaw` already. */
-  drop(p: Point, yaw: number): Omit<Stand, "towards"> & Partial<Stand> | undefined;
-  /** Where a walk starts: in the selected room or beside the selected furniture or opening, else inside a door to the outside, else in the largest room. */
+  /** Where someone is set down who points at the plan: right there, or at the nearest place from where one can walk on, in the same room if it has one. They look at the best view from that place. Nothing outside the home. */
+  drop(p: Point): Stand | undefined;
+  /** Where a walk starts: in the selected room or beside the selected furniture or opening. Else inside the front door, or in the living room if that is not to be seen from there. */
   start(selected: string): Stand | undefined;
+}
+
+/** The doors to the outside, then the passages. The first one counts as the front door. `into` leads into the home, to the room `face`. */
+export function waysOut({ walls, openings }: Plan, { cuts, faces }: View) {
+  const level = new Map(walls.map(wall => [wall.id, axis(wall).horizontal])), at = (p: Point) => faces.findIndex(({ outline }) => contains(outline, p));
+  return (["door", "passage"] as const).flatMap(kind => openings.flatMap(opening => {
+    const cut = cuts.get(opening.id);
+    if (opening.kind !== kind || !cut) return [];
+    const [north, south, west, east] = sidesOf(cut).map(at) as [number, number, number, number], along = level.get(opening.host) === true, [before, behind] = along ? [north, south] : [west, east];
+    if (before < 0 === behind < 0) return [];
+    const by = behind < 0 ? -1 : 1;
+    return [{ cut, into: along ? { x: 0, y: by } : { x: by, y: 0 }, thick: along ? cut[3] : cut[2], face: Math.max(before, behind) }];
+  }));
 }
 
 /** The name of an enclosure. Without a room it is only valid for this revision, as in the 3D view. */
@@ -64,7 +77,9 @@ const TINY = 1e-6;
 /** Just beside an edge. Any two edges that differ lie further apart than this. */
 const BESIDE = 0.01;
 const SQUARE = 1000;
-const LEVEL = { towards: 1000, far: 8000, turns: 24 };
+/** How far outside the front door someone stands who chooses to be outside, the best first. */
+const STEPS_OUT = [2600, 2200, 1800, 1400, 1000, 700];
+const LEVEL = { towards: 1000, far: 8000, turns: 36, rays: 72 };
 /** People look a little down. This is the height they look at one metre ahead. */
 const GAZE = 1500;
 /** What makes a good first view of a room, with angles in radians. */
@@ -73,16 +88,27 @@ const VIEW = {
   half: 0.62,
   /** Closer than this a thing fills the picture, and from there on it is seen better and better. */
   close: 700, clear: 2000,
-  /** A thing taller than `tall` stands in the way of the view up to this distance. */
-  looms: 1300, tall: 1200,
+  tall: 1300,
+  /** Nobody comes to see how high a cabinet is, so no more than this height of a thing counts. */
+  counts: 1000,
   /** How far from the front door a walk starts. */
   inside: 1450,
   /** Places this near each other show the same. */
   apart: 400,
   /** A look must not run along a wall or an open door this near for longer than `along`, for that takes half of the picture. Passing a corner is fine. */
   beside: 130, along: 250,
-  /** Someone set down elsewhere keeps looking the same way if they see at least this far. */
-  open: 1300,
+  /** Half the angle that a wide window shows, and a phone, and how much a picture that is full of something near counts against a view. */
+  wide: 0.75, narrow: 0.38, full: 8,
+  /** An open door takes a part of the picture away up to `leaf`, and a wall or something at least `tall` up to `wall`. */
+  leaf: 3400, wall: 1100,
+  /** With less than this straight ahead, any other view is better. */
+  ahead: 1200,
+  /** Someone this near to the back of an open door stands behind it. */
+  behind: 600,
+  /** Whoever starts at something that is `tall` steps back this far, if there is room, to see it whole. */
+  back: 1800,
+  /** Furniture and windows in the picture that are worth this much make a view, and less is a bare corridor. */
+  bare: 2.2,
   /** A part of a room smaller than this, in mm², is no place to see it from. */
   part: 250_000,
   /** How far down to look at most and at least. */
@@ -96,6 +122,10 @@ const middle = ([x, y, w, h]: Box): Point => ({ x: x + w / 2, y: y + h / 2 });
 const sidesOf = ([x, y, w, h]: Box): Point[] => [{ x: x + w / 2, y: y - 10 }, { x: x + w / 2, y: y + h + 10 }, { x: x - 10, y: y + h / 2 }, { x: x + w + 10, y: y + h / 2 }];
 /** Where the front of something on a wall faces, by its turn. */
 const FRONT: Readonly<Record<number, Point>> = { 0: { x: 0, y: 1 }, 90: { x: -1, y: 0 }, 180: { x: 0, y: -1 }, 270: { x: 1, y: 0 } };
+/** What people come to see in a room counts for more, and what only stores things for less. Everything else has 1. */
+const DRAW: ReadonlyMap<string, number> = new Map<FurnitureKind, number>([["bed", 1.5], ["sofa", 1.5], ["dining-table", 1.2], ["wardrobe", 0.7], ["tall-cabinet", 0.7], ["fridge", 0.7], ["washing-machine", 0.7]]);
+/** Furniture that makes a room the one to live in. */
+const LOUNGE: ReadonlySet<string> = new Set<FurnitureKind>(["sofa", "armchair", "tv-unit"]);
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 /** The point a part of the way from `a` to `b`. */
 const mix = (a: Point, b: Point, part: number): Point => ({ x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part });
@@ -115,28 +145,45 @@ function crossing(p: Point, d: Point, [left, top, right, bottom]: Bounds) {
   return enter < leave && leave > 0 ? { enter, leave, side } : undefined;
 }
 
+/** Where a line along `d` from `p` enters a box, and where it leaves it again, or `Infinity` when it misses. The choice of a view asks this a million times, so unlike `crossing` it makes no objects. */
+let exit = 0;
+const enters = (p: Point, d: Point, [left, top, right, bottom]: Bounds) => {
+  let enter = 0;
+  exit = Infinity;
+  if (d.x === 0) { if (p.x <= left || p.x >= right) return Infinity; }
+  else { const a = (left - p.x) / d.x, b = (right - p.x) / d.x; if (a < b) { if (a > enter) enter = a; exit = b; } else { if (b > enter) enter = b; exit = a; } }
+  if (d.y === 0) { if (p.y <= top || p.y >= bottom) return Infinity; }
+  else { const a = (top - p.y) / d.y, b = (bottom - p.y) / d.y; if (a < b) { if (a > enter) enter = a; if (b < exit) exit = b; } else { if (b > enter) enter = b; if (a < exit) exit = a; } }
+  return enter < exit ? enter : Infinity;
+};
+
 /** What ends a look: the box itself, with no gap to slip through between two parts of a wall, and the space beside it. */
 const screen = (box: Box) => ({ of: box, box: grown(box, 1), beside: grown(box, VIEW.beside) });
 /** How far one can look in a direction of length 1. A look that goes `out` of the home shows nothing of the room. */
 const depth = (at: Point, way: Point, screens: readonly ReturnType<typeof screen>[], out: ReadonlySet<Box>) => {
   let least: number = LEVEL.far, leaves = false;
   for (const { of, box, beside } of screens) {
-    const met = crossing(at, way, box), near = met ?? crossing(at, way, beside);
-    if (!near) continue;
-    const from = Math.max(0, near.enter);
-    if (from < least && (met || near.leave - from > VIEW.along)) { least = from; leaves = out.has(of); }
+    const met = enters(at, way, box), from = met < Infinity ? met : enters(at, way, beside);
+    if (from < least && (met < Infinity || exit - from > VIEW.along)) { least = from; leaves = out.has(of); }
   }
   return leaves ? 0 : least;
 };
 
 export function walkable(plan: Plan, view: View): Walkable {
-  const walls = [...view.solids.values()].flat(), leaves: Box[] = [], hosts = new Map(plan.walls.map(wall => [wall.id, axis(wall).horizontal]));
+  const walls = [...view.solids.values()].flat(), doors: ReturnType<typeof doorGeometry>[] = [], hosts = new Map(plan.walls.map(wall => [wall.id, axis(wall).horizontal]));
   for (const opening of plan.openings) {
     const cut = view.cuts.get(opening.id);
     if (!cut) continue;
     if (opening.kind === "window") walls.push(cut);
-    if (opening.kind === "door") leaves.push(doorGeometry(opening, cut, hosts.get(opening.host) === true).leaf);
+    if (opening.kind === "door") doors.push(doorGeometry(opening, cut, hosts.get(opening.host) === true));
   }
+  const leaves = doors.map(({ leaf }) => leaf);
+  /** Whether someone stands where a door swings, or behind it. */
+  const doorway = (p: Point) => doors.some((door) => {
+    if (intersectsSwing(door, [p.x - REACH, p.y - REACH, 2 * REACH, 2 * REACH])) return true;
+    const [x, y, w, h] = door.leaf, flat = w > h, by = flat ? -door.sy : -door.sx, off = flat ? (p.y - y - h / 2) * by : (p.x - x - w / 2) * by;
+    return off > 0 && off < VIEW.behind && (flat ? p.x > x - REACH && p.x < x + w + REACH : p.y > y - REACH && p.y < y + h + REACH);
+  });
   const standing = plan.items.filter(item => !liesFlat(item) && furnitureHeights(item)[0] < BODY_MM.head);
   /** What ends the view of a room for someone standing in it. The next room behind a door is no part of that. */
   const tall = [...walls, ...view.cuts.values(), ...leaves, ...standing.filter(item => furnitureHeights(item)[1] > BODY_MM.eye).map(furnitureBounds)];
@@ -323,7 +370,7 @@ export function walkable(plan: Plan, view: View): Walkable {
 
   const faces = view.faces, faceAt = (p: Point) => faces.findIndex(({ outline }) => contains(outline, p));
   /** The doors and passages of the home to the outside. */
-  const out = new Set(plan.openings.flatMap(({ id, kind }) => { const cut = view.cuts.get(id); return kind !== "window" && cut && sidesOf(cut).filter(p => faceAt(p) >= 0).length < 2 ? [cut] : []; }));
+  const exits = waysOut(plan, view), out = new Set(exits.map(({ cut }) => cut));
   const within = (face: number) => (p: Point) => contains((faces[face] as View["faces"][number]).outline, p);
 
   const route = (from: Point, to: Point): Route | undefined => {
@@ -336,15 +383,6 @@ export function walkable(plan: Plan, view: View): Walkable {
     if (!goal) return undefined;
     const open = here ? undefined : by(0);
     return { path: rounded(corners(start, goal, area)), end: here === area ? "there" : open && areaAt(open) === area ? "beside" : "cut off" };
-  };
-
-  /** Looks from a point to where its room is widest. */
-  const ahead = (at: Point): Point => {
-    const { turns, towards } = LEVEL, screens = tall.map(screen), ways = Array.from({ length: turns }, (_, i) => ({ x: Math.cos(i / turns * 2 * Math.PI), y: Math.sin(i / turns * 2 * Math.PI) }));
-    const depths = ways.map(way => depth(at, way, screens, out));
-    const open = (i: number) => [-2, -1, 0, 1, 2].reduce((sum, k) => sum + (depths[(i + k + turns) % turns] as number) * (3 - Math.abs(k)), 0);
-    const best = ways.reduce((most, _, i) => open(i) > open(most) + TINY ? i : most, 0), way = ways[best] as Point;
-    return { x: at.x + way.x * towards, y: at.y + way.y * towards };
   };
 
   const rooms = new Map(faces.map((face, i) => [roomId(face, i), i]));
@@ -361,7 +399,9 @@ export function walkable(plan: Plan, view: View): Walkable {
       if (!area || !inside(at)) continue;
       sizes.set(area, (sizes.get(area) ?? 0) + w * h);
       // A cell can reach through a doorway, so its corners may lie in another room or outside.
-      found.push({ area, at, corners: [at, ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a = 0, b = 0]) => ({ x: at.x + a * (w / 2 - 1), y: at.y + b * (h / 2 - 1) })).filter(inside)] });
+      // A large one has places all over it, close enough together that one of them lies beside a door that swings into it.
+      const parts = (size: number) => { const count = Math.ceil(size / VIEW.apart * 2); return Array.from({ length: count + 1 }, (_, k) => (k / count - 0.5) * (size - 2)); }, down = parts(h);
+      found.push({ area, at, corners: [at, ...parts(w).flatMap(a => down.map(b => ({ x: at.x + a, y: at.y + b }))).filter(inside)] });
     }
     const all = { sizes, found, close: blocks.filter(b => b[0] < right && b[2] > left && b[1] < bottom && b[3] > top) };
     cells.set(face, all);
@@ -393,124 +433,190 @@ export function walkable(plan: Plan, view: View): Walkable {
     const stands = new Map<string, Point>();
     for (const { area, at, corners } of found) {
       if (area !== main) continue;
-      for (const p of corners) { const key = `${Math.round(p.x / VIEW.apart)},${Math.round(p.y / VIEW.apart)}`; if (!stands.has(key)) stands.set(key, p); }
+      for (const p of corners) { const key = `${Math.round(p.x / VIEW.apart)},${Math.round(p.y / VIEW.apart)},${doorway(p)}`; if (!stands.has(key)) stands.set(key, p); }
       const size = room(at);
       if (size > most) { most = size; best = { area, at, stands: [] }; }
     }
-    if (best) best = { ...best, stands: [...stands.values()] };
+    // Nobody wants to begin a visit behind a door, or where it swings, unless the room is that small.
+    const all = [...stands.values()], clear = all.filter(p => !doorway(p));
+    if (best) best = { ...best, at: clear.length && doorway(best.at) ? clear.reduce((a, b) => room(b) > room(a) ? b : a) : best.at, stands: clear.length ? clear : all };
     places.set(face, best);
     return best;
   };
-  const views = new Map<number, Stand | undefined>();
-  /** The place and the direction that show the most of a room: its furniture and windows, some distance, and nothing right in front. With a door it is a place just inside, and the look goes into the home. */
-  const sight = (face: number, door?: Point): Stand | undefined => {
-    if (!door && views.has(face)) return views.get(face);
-    const found = place(face), inside = within(face), { turns, towards } = LEVEL;
+  /** What there is to see in a room and what can be in the way. With `on`, also what shows in the next rooms through passages without a door. */
+  const showing = (face: number, on: boolean) => {
+    const own = [face];
+    if (on) for (const { id, kind } of plan.openings) {
+      const cut = view.cuts.get(id), sides = kind === "passage" && cut ? sidesOf(cut).map(faceAt).filter(i => i >= 0) : [];
+      if (sides.includes(face)) own.push(...sides.filter(i => i !== face));
+    }
+    const insides = own.map(within), inside = (p: Point) => insides.some(is => is(p));
     const things = [
       // A light above a head is not what a visitor comes to see, and it does not stand in their way.
-      ...plan.items.filter(item => furnitureHeights(item)[0] < BODY_MM.head).map(item => ({ box: furnitureBounds(item), heights: furnitureHeights(item), flat: liesFlat(item), share: liesFlat(item) ? 0.3 : 1 })),
-      ...plan.openings.flatMap(({ kind, id }) => { const box = view.cuts.get(id); return kind === "window" && box ? [{ box, heights: [900, 2100] as const, flat: false, share: 1 }] : []; }),
-      // Nobody comes to see an open door, but it can stand in the way.
-      ...leaves.map(box => ({ box, heights: [0, DOOR_HEAD_MM] as const, flat: false, share: 0 })),
+      ...plan.items.filter(item => furnitureHeights(item)[0] < BODY_MM.head).map(item => ({ box: furnitureBounds(item), heights: furnitureHeights(item), flat: liesFlat(item), share: liesFlat(item) ? 0.3 : DRAW.get(furnitureKind(item) ?? "") ?? 1 })),
+      ...plan.openings.flatMap(({ kind, id }) => { const box = view.cuts.get(id); return kind === "window" && box ? [{ box, heights: [900, 2100] as const, flat: false, share: 0.7 }] : []; }),
     ].filter(({ box }) => { const { x, y } = middle(box), [, , w, h] = box; return inside({ x, y }) || [[w, 0], [-w, 0], [0, h], [0, -h]].some(([dx = 0, dy = 0]) => inside({ x: x + dx, y: y + dy })); })
-      .map(({ box, heights: [low, top], flat, share }) => ({ box, top, flat, centre: middle(box), middle: (low + top) / 2, worth: Math.sqrt(Math.max(box[2], box[3]) * Math.max(top - low, 300)) / 1000 * share }));
-    // Only what stands around this room can hide a part of it.
-    const outline = (faces[face] as View["faces"][number]).outline, xsOf = outline.map(p => p.x), ysOf = outline.map(p => p.y);
+      .map(({ box, heights: [low, top], flat, share }) => ({ flat, centre: middle(box), middle: (low + top) / 2, worth: Math.sqrt(Math.max(box[2], box[3]) * Math.min(VIEW.counts, Math.max(top - low, 300))) / 1000 * share }));
+    // Only what stands around these rooms can hide a part of them.
+    const corners = own.flatMap(i => (faces[i] as View["faces"][number]).outline), xsOf = corners.map(p => p.x), ysOf = corners.map(p => p.y);
     const reach: Bounds = [Math.min(...xsOf) - 50, Math.min(...ysOf) - 50, Math.max(...xsOf) + 50, Math.max(...ysOf) + 50];
     const nearby = (boxes: readonly Box[]) => boxes.map(screen).filter(({ box: b }) => b[0] < reach[2] && b[2] > reach[0] && b[1] < reach[3] && b[3] > reach[1]);
-    const around = nearby(walls), screens = nearby(tall);
-    let most = -Infinity, best = found && { at: found.at, towards: ahead(found.at), height: GAZE };
-    if (door) best = undefined;
-    for (const at of found?.stands ?? []) {
-      if (door && apart(at, door) > VIEW.inside) continue;
-      const seen = things.map(({ box, top, flat, centre, middle: height, worth }) => {
-        const d = { x: centre.x - at.x, y: centre.y - at.y }, off = Math.hypot(d.x, d.y);
-        const near = Math.hypot(Math.max(box[0] - at.x, 0, at.x - box[0] - box[2]), Math.max(box[1] - at.y, 0, at.y - box[1] - box[3]));
-        // A window is a part of its own wall, at the very end of the line to it.
-        const hidden = around.some(({ box }) => { const met = crossing(at, d, box); return met && met.enter < 0.9; });
-        const shown = hidden ? 0 : worth * Math.max(0, Math.min(1, (off - VIEW.close) / (VIEW.clear - VIEW.close)));
-        return { way: Math.atan2(d.y, d.x), down: Math.atan2(BODY_MM.eye - height, Math.max(off, 1)), worth: shown, rises: flat ? 0 : shown, looms: !flat && top > VIEW.tall && near < VIEW.looms ? (1 - near / VIEW.looms) * 2.5 : 0 };
-      });
-      for (let i = 0; i < turns; i++) {
-        const angle = i / turns * 2 * Math.PI, way = { x: Math.cos(angle), y: Math.sin(angle) };
-        if (door && way.x * (at.x - door.x) + way.y * (at.y - door.y) < 0.5 * apart(at, door)) continue;
-        let score = Math.min(depth(at, way, screens, out), 5000) / 2500, sum = 0, down = 0;
-        for (const each of seen) {
-          const turn = Math.abs(Math.atan2(Math.sin(each.way - angle), Math.cos(each.way - angle))), share = Math.max(0, 1 - (turn / VIEW.half) ** 2);
-          score += share * (each.worth - each.looms);
-          // A rug would pull the look to the floor.
-          sum += share * each.rises;
-          down += share * each.rises * each.down;
-        }
-        if (score <= most + TINY) continue;
-        most = score;
-        const tilt = Math.max(VIEW.down[0], Math.min(door ? VIEW.down[1] / 2 : VIEW.down[1], sum ? down / sum * 0.8 : 0));
-        best = { at, towards: { x: at.x + way.x * towards, y: at.y + way.y * towards }, height: BODY_MM.eye - Math.tan(tilt) * towards };
-      }
-    }
-    if (!door) views.set(face, best);
-    return best;
+    const open = new Set(on ? plan.openings.flatMap(({ id, kind }) => { const cut = view.cuts.get(id); return kind === "passage" && cut && !out.has(cut) ? [cut] : []; }) : []), swung = new Set(leaves);
+    const screens = nearby(tall.filter(box => !open.has(box)));
+    // One can look over the shade of a floor lamp, but right in front of someone it fills the picture as well.
+    const near = [...screens, ...nearby(standing.filter(item => { const [, top] = furnitureHeights(item); return top > VIEW.tall && top <= BODY_MM.eye; }).map(furnitureBounds))].map(({ of, box }) => ({ box, leaf: swung.has(of) }));
+    return { things, around: nearby([...walls, ...leaves]), screens, near };
   };
+  const shows = new Map<string, ReturnType<typeof showing>>();
+  const shown = (face: number, on: boolean) => { const key = `${face} ${on}`, known = shows.get(key) ?? showing(face, on); shows.set(key, known); return known; };
+
+  /**
+   * The best view from a point: far to look, with furniture and windows in the picture, and as little of it as possible
+   * taken up by an open door, a wall or something tall nearby. `worth` tells how much there is to see. `into` leaves out
+   * what lies behind someone who comes in.
+   */
+  const look = (at: Point, face: number, on = false, into?: Point): { readonly stand: Stand; readonly score: number; readonly worth: number; readonly ahead: number } => {
+    const { turns, rays, towards } = LEVEL, { things, around, screens, near: blocks } = shown(face, on);
+    const seen = things.map(({ flat, centre, middle: height, worth }) => {
+      const d = { x: centre.x - at.x, y: centre.y - at.y }, off = Math.hypot(d.x, d.y);
+      // A window is a part of its own wall, at the very end of the line to it.
+      const hidden = around.some(({ box }) => enters(at, d, box) < 0.9);
+      const shown = hidden ? 0 : worth * Math.max(0, Math.min(1, (off - VIEW.close) / (VIEW.clear - VIEW.close)));
+      return { way: Math.atan2(d.y, d.x), down: Math.atan2(BODY_MM.eye - height, Math.max(off, 1)), worth: shown, rises: flat ? 0 : shown };
+    });
+    /** All around, how far one sees, and how much whatever is there takes away of the picture. */
+    const ring = Array.from({ length: rays }, (_, i) => {
+      const angle = i / rays * 2 * Math.PI, way = { x: Math.cos(angle), y: Math.sin(angle) };
+      let least = Infinity, leaf = false;
+      for (const { box, leaf: door } of blocks) { const met = enters(at, way, box); if (met < least) { least = met; leaf = door; } }
+      return { far: Math.min(least, 5000), blocked: Math.max(0, 1 - least / (leaf ? VIEW.leaf : VIEW.wall)) };
+    });
+    const reach = Math.floor(VIEW.wide / (2 * Math.PI) * rays), narrow = Math.floor(VIEW.narrow / (2 * Math.PI) * rays), shares = Array.from({ length: 2 * reach + 1 }, (_, k) => 1 - ((k - reach) * 2 * Math.PI / rays / VIEW.wide) ** 2 * 0.7), whole = shares.reduce((sum, share) => sum + share, 0);
+    let most = -Infinity, best = { at, towards: { x: at.x + towards, y: at.y }, height: GAZE }, worth = 0, ahead = 0;
+    for (let i = 0; i < turns; i++) {
+      const angle = i / turns * 2 * Math.PI, way = { x: Math.cos(angle), y: Math.sin(angle) };
+      if (into && way.x * into.x + way.y * into.y < 0.5) continue;
+      const far = depth(at, way, screens, out), picture = shares.map((_, k) => ring[(i * rays / turns + k - reach + rays) % rays] as (typeof ring)[number]);
+      const near = picture.reduce((sum, { blocked }, k) => sum + (shares[k] as number) * blocked, 0) / whole, open = picture.slice(reach - narrow, reach + narrow + 1).reduce((sum, { far }) => sum + far, 0) / (2 * narrow + 1);
+      let score = Math.min(far, 5000) / 5000 + open / 2000 - near * VIEW.full - (far < VIEW.ahead ? 8 * (1 - far / VIEW.ahead) + 2 : 0), sum = 0, down = 0, all = 0;
+      for (const each of seen) {
+        const turn = Math.abs(Math.atan2(Math.sin(each.way - angle), Math.cos(each.way - angle))), share = Math.max(0, 1 - (turn / VIEW.half) ** 2);
+        score += share * each.worth;
+        all += share * each.worth;
+        // A rug would pull the look to the floor.
+        sum += share * each.rises;
+        down += share * each.rises * each.down;
+      }
+      if (score <= most + TINY) continue;
+      most = score;
+      worth = all;
+      ahead = far;
+      const tilt = Math.max(VIEW.down[0], Math.min(into ? VIEW.down[1] / 2 : VIEW.down[1], sum ? down / sum * 0.8 : 0));
+      best = { at, towards: { x: at.x + way.x * towards, y: at.y + way.y * towards }, height: BODY_MM.eye - Math.tan(tilt) * towards };
+    }
+    return { stand: best, score: most, worth, ahead };
+  };
+
+  const views = new Map<number, ReturnType<typeof look> | undefined>();
+  /** The place in a room with the best view. */
+  const sight = (face: number) => {
+    if (!views.has(face)) views.set(face, place(face)?.stands.map(at => look(at, face)).reduce((best, one) => one.score > best.score + TINY ? one : best));
+    return views.get(face);
+  };
+  /** The place just inside a door with the best view into the home, through open passages too. In a room so small that a wall is right ahead, any other place in it that shows more. */
+  const arrival = (face: number, door: Point) => {
+    const first = place(face)?.stands.filter(at => apart(at, door) <= VIEW.inside).map(at => look(at, face, true, { x: (at.x - door.x) / apart(at, door), y: (at.y - door.y) / apart(at, door) }))
+      .reduce<ReturnType<typeof look> | undefined>((best, one) => one.score > (best?.score ?? -Infinity) + TINY ? one : best, undefined);
+    return first && first.ahead >= VIEW.ahead ? first : sight(face) ?? first;
+  };
+
+  /** A few steps outside the front door. */
+  const outside = (): Stand | undefined => {
+    for (const { cut, into, thick } of exits) {
+      const door = middle(cut), off = (by: number, aside = 0): Point => ({ x: door.x - into.x * (thick / 2 + by) + into.y * aside, y: door.y - into.y * (thick / 2 + by) + into.x * aside });
+      const area = areaAt(off(REACH + 1)) || areaAt(door), good = (p: Point) => areaAt(p) > 0 && (!area || areaAt(p) === area) && faceAt(p) < 0 && !hosted(p) && !doorway(p) && !tall.some(box => !out.has(box) && (crossing(p, { x: door.x - p.x, y: door.y - p.y }, grown(box, 0))?.enter ?? 1) < 0.95);
+      const at = STEPS_OUT.flatMap(by => [off(by), off(by, 500), off(by, -500)]).find(good);
+      if (at) return { at, towards: door, height: GAZE };
+    }
+    return undefined;
+  };
+  /** Whether a point lies in a wall or an opening. */
+  const hosted = (p: Point) => [...walls, ...view.cuts.values()].some(([x, y, w, h]) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h);
   const spot = (id: string): Stand | undefined => {
+    if (!id) return outside();
     const face = rooms.get(id);
-    return face === undefined ? undefined : sight(face);
+    return face === undefined ? undefined : sight(face)?.stand;
   };
 
   /** Whether one can walk on from a place as far as from anywhere in its room. A gap behind a sofa, or between a bed and an open door, has room for a person, but no way out. */
   const roomy = (p: Point) => { const face = faceAt(p), area = areaAt(p); return face >= 0 && area > 0 && leads(area) >= leads(place(face)?.area ?? 0); };
-  const drop = (p: Point, yaw: number) => {
-    const face = faceAt(p), hit = ([x, y, w, h]: Box) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+  /** The nearest place to walk on from, beside the open doors if there is any. */
+  const clearest = (p: Point, suits: (q: Point) => boolean) => nearest(p, 0, q => suits(q) && !doorway(q)) ?? nearest(p, 0, suits);
+  const drop = (p: Point): Stand | undefined => {
+    const face = faceAt(p);
     // Walls and doorways belong to the home too, and on a small plan they are easily hit.
-    if (face < 0 && !walls.some(hit) && ![...view.cuts.values()].some(hit)) return undefined;
-    const at = roomy(p) ? p : (face < 0 ? undefined : nearest(p, 0, q => within(face)(q) && roomy(q))) ?? nearest(p, 0, roomy);
-    if (!at) return undefined;
-    return depth(at, { x: Math.cos(yaw), y: Math.sin(yaw) }, tall.map(screen), out) >= VIEW.open ? { at } : { at, towards: ahead(at), height: GAZE };
+    if (face < 0 && !hosted(p)) return undefined;
+    const at = roomy(p) ? p : (face < 0 ? undefined : clearest(p, q => within(face)(q) && roomy(q))) ?? clearest(p, roomy);
+    return at && look(at, faceAt(at)).stand;
   };
 
   /** A place in a room from where something can be seen well: a step away from it if possible, else as near as one can get. */
-  const facing = (box: Box, height: number | undefined, front?: Point): Stand | undefined => {
+  const facing = (box: Box, height: number | undefined, high: boolean, front?: Point): Stand | undefined => {
     const centre = middle(box), face = faceAt(centre), area = face < 0 ? 0 : place(face)?.area ?? 0, [x, y, w, h] = box;
     // An opening lies in a wall and belongs to the rooms on both sides of it, not to one beyond the end of that wall.
     const sides = sidesOf(box).map(faceAt).filter(i => i >= 0);
     const suits = face >= 0 ? within(face) : (p: Point) => sides.length ? sides.includes(faceAt(p)) : faceAt(p) >= 0;
     const good = (p: Point) => (area ? areaAt(p) === area : roomy(p)) && suits(p);
-    const stand = (at: Point): Stand => apart(at, centre) < REACH ? { at, towards: ahead(at) } : { at, towards: centre, ...(height === undefined ? {} : { height }) };
+    const best = (at: Point) => look(at, faceAt(at)).stand, passable = out.has(box) || plan.openings.some(({ id, kind }) => kind !== "window" && view.cuts.get(id) === box);
     // Something tall beside it can hide it, such as a fridge from its side.
     const others = tall.filter(other => !overlap(other, box)).map(other => grown(other, 0)), clear = (p: Point) => !others.some(other => (crossing(p, { x: centre.x - p.x, y: centre.y - p.y }, other)?.enter ?? 1) < 1);
+    /** Whether an open door takes up much of the picture of someone who looks at it. */
+    const shut = (p: Point) => {
+      const way = Math.atan2(centre.y - p.y, centre.x - p.x), looks = Array.from({ length: 21 }, (_, i) => way + (i / 20 - 0.5) * 2 * VIEW.half).map(angle => ({ x: Math.cos(angle), y: Math.sin(angle) }));
+      const met = (one: Box, by: Point) => enters(p, by, grown(one, 0));
+      return looks.filter(by => { const first = Math.min(...tall.map(one => met(one, by))); return first < VIEW.leaf && leaves.some(leaf => met(leaf, by) === first); }).length > 4;
+    };
+    const fine = (p: Point) => !doorway(p) && (passable || clear(p) && !shut(p));
+    const stand = (at: Point): Stand => passable || apart(at, centre) < REACH || shut(at) ? best(at) : { at, towards: centre, ...(height === undefined ? {} : { height }) };
     if (front) {
       // What hangs on a wall is seen from the front. A console below a mirror may take the best place, but not one beside that.
       const best = { x: centre.x + front.x * (w / 2 + 1100), y: centre.y + front.y * (h / 2 + 1100) }, before = nearest(best, area, good);
-      if (before && apart(before, best) < 500 && clear(before)) return stand(before);
+      if (before && apart(before, best) < 500 && fine(before)) return stand(before);
     }
-    const around = [1100, 700].map(off => [{ x: centre.x, y: y - off }, { x: centre.x, y: y + h + off }, { x: x - off, y: centre.y }, { x: x + w + off, y: centre.y }].filter(good));
-    const found = around.flat().find(clear) ?? around.flat()[0];
+    const around = [...high ? [VIEW.back] : [], 1100, 700].flatMap(off => [{ x: centre.x, y: y - off }, { x: centre.x, y: y + h + off }, { x: x - off, y: centre.y }, { x: x + w + off, y: centre.y }].filter(good));
+    const off = (p: Point) => Math.hypot(Math.max(x - p.x, 0, p.x - x - w), Math.max(y - p.y, 0, p.y - y - h));
+    // Where a door is in the way of all of these, some other place nearby can still be a good one.
+    const elsewhere = () => [...new Set(face >= 0 ? [face] : sides)].flatMap(i => place(i)?.stands ?? []).filter(p => good(p) && off(p) < VIEW.back && fine(p)).sort((a, b) => Math.abs(off(a) - 1100) - Math.abs(off(b) - 1100))[0];
+    const found = around.find(fine) ?? elsewhere() ?? around.find(p => !doorway(p) && clear(p)) ?? around.find(p => !doorway(p));
     if (found) return stand(found);
-    const at = nearest(centre, area, good) ?? nearest(centre, area, suits);
+    const at = nearest(centre, area, p => good(p) && !doorway(p)) ?? nearest(centre, area, good) ?? nearest(centre, area, suits);
     return at && stand(at);
   };
 
+  /** The room to live in: the one with the most seats for it, or else the one that is called so. */
+  const living = () => {
+    const seats = faces.map((_, i) => plan.items.filter(item => LOUNGE.has(furnitureKind(item) ?? "") && within(i)(middle(furnitureBounds(item)))).length), most = Math.max(0, ...seats);
+    return most ? seats.indexOf(most) : faces.findIndex(({ room }) => room && /living|lounge/i.test(room.name));
+  };
   const start = (selected: string): Stand | undefined => {
     // A wall belongs to several rooms and says little about where to be.
     const item = plan.items.find(({ id }) => id === selected), box = item ? furnitureBounds(item) : view.cuts.get(selected);
     // Nobody looks up at a tall cabinet, but a light above their head would be out of sight.
     const [low, high] = item ? furnitureHeights(item) : [0, 0], half = (low + high) / 2;
-    const own = rooms.has(selected) ? spot(selected) : box && facing(box, item && (low < BODY_MM.head ? Math.min(BODY_MM.eye, half) : half), item && FRONT[hangs(item) && !hangsFromCeiling(item) ? item.rotation ?? 0 : -1]);
+    const own = rooms.has(selected) ? spot(selected) : box && facing(box, item && (low < BODY_MM.head ? Math.min(BODY_MM.eye, half) : half), !!item && low === 0 && high > BODY_MM.eye, item && FRONT[hangs(item) && !hangsFromCeiling(item) ? item.rotation ?? 0 : -1]);
     if (own) return own;
-    const instead = rooms.has(selected) || box ? { instead: true } as const : {};
-    for (const kind of ["door", "passage"]) for (const opening of plan.openings) {
-      const cut = view.cuts.get(opening.id);
-      if (opening.kind !== kind || !cut) continue;
-      const along = hosts.get(opening.host) === true, centre = middle(cut), thick = (along ? cut[3] : cut[2]) / 2, off = (by: number): Point => along ? { x: centre.x, y: centre.y + by } : { x: centre.x + by, y: centre.y };
-      const [low, up] = [faceAt(off(-thick - 10)), faceAt(off(thick + 10))];
-      if (low < 0 === up < 0) continue;
-      const into = up < 0 ? -1 : 1, face = Math.max(low, up), seen = sight(face, centre);
-      if (seen) return { ...seen, ...instead };
-      const at = nearest(off(into * (thick + 700)), place(face)?.area, within(face));
-      if (at) return { at, towards: ahead(at), height: GAZE, ...instead };
+    const instead = rooms.has(selected) || box ? { instead: true } as const : {}, home = living();
+    for (const { cut, into, thick, face } of exits) {
+      const door = middle(cut), by = thick / 2 + 700, at = () => nearest({ x: door.x + into.x * by, y: door.y + into.y * by }, place(face)?.area, within(face));
+      const entered = arrival(face, door) ?? (p => p && look(p, face))(at());
+      if (!entered) continue;
+      // A bare corridor is no first view of a home that has something to show.
+      const lounge = face !== home && entered.worth < VIEW.bare && home >= 0 ? sight(home) : undefined;
+      return { ...(lounge && lounge.worth > entered.worth ? lounge : entered).stand, ...instead };
     }
     for (const { i } of faces.map(({ areaMm2 }, i) => ({ areaMm2, i })).sort((a, b) => b.areaMm2 - a.areaMm2)) {
       const seen = sight(i);
-      if (seen) return { ...seen, ...instead };
+      if (seen) return { ...seen.stand, ...instead };
     }
     return undefined;
   };

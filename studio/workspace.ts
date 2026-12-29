@@ -7,7 +7,7 @@ import {resizeFurniture,rotateFurniture} from '../packages/plan/furniture.ts';
 import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {handing} from '../packages/plan/door.ts';
 import {axis,contains} from '../packages/plan/geometry.ts';
-import {roomId} from '../packages/plan/walk.ts';
+import {roomId,waysOut} from '../packages/plan/walk.ts';
 import type {Item,Opening,Plan,Point,Wall} from '../packages/plan/model.ts';
 import {type FurnitureCatalogEntry,furnitureArtDefinitions,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
@@ -346,7 +346,9 @@ const whereabouts=()=>here?`You are in ${roomName(here)}`:'You are outside the h
 const tell=(text:string)=>{hint(text);el('walk-note').textContent=text;};
 function listRooms(){
   const names=base.faces.map((face,i)=>[roomId(face,i),face.room?.name??`Space ${i+1}`] as const);
-  const outside=new Option('Outside','');outside.hidden=true;
+  const outside=new Option('Outside','');
+  // Without a way out nobody can be there. The list still needs a name for it.
+  outside.hidden=outside.disabled=!waysOut(doc.plan,base).length;
   walkRoom.replaceChildren(outside,...names.map(([id,name])=>new Option(name,id)));
   walkRoom.value=here;
   walkMap.draw(doc.plan,base,new Map([['','Outside'],...names]),!walking);
@@ -441,18 +443,34 @@ button('walk-evening').onclick=event=>{
 };
 /** Who has looked around or walked knows how. In a small window that makes the bar smaller. */
 sceneBox.addEventListener('pointerup',()=>el('walk-bar').classList.toggle('known',walking));
+/** What someone last used on a list during a walk. */
+let chooses:'mouse'|'keys'|undefined;
 walkRoom.onchange=()=>{
   const room=walkRoom.value;
-  if(scene?.goTo(room)){told=here;tell('');hint(whereabouts());return;}
+  if(scene?.goTo(room)){told=here;tell('');hint(whereabouts());el('walk-note').textContent=chooses==='keys'?'Press Enter to walk from here with W A S D.':'';return;}
   walkRoom.value=here;
   tell(`${roomName(room)} has no free spot to stand in.`);
 };
-/** After a choice with the mouse the letters walk again. With the keyboard they stay with the list, to choose another entry. */
+/** After a choice with the mouse the letters walk again. With the keyboard they stay with the list, to choose another entry by arrow or by its first letters, until Enter. */
 for(const list of [walkRoom,projects]){
-  let pointed=false;
-  list.addEventListener('pointerdown',()=>{pointed=true;});
-  list.addEventListener('keydown',()=>{pointed=false;});
-  list.addEventListener('change',()=>{if(walking&&pointed)focusDrawing();});
+  const walkOn=()=>{el('walk-note').textContent='';focusDrawing();};
+  let chosen=false;
+  list.addEventListener('pointerdown',()=>{chooses='mouse';});
+  list.addEventListener('keydown',event=>{
+    // Whoever picked the same room again, or closed the list, has the focus still in it. Then the first letter walks.
+    const {key,code}=event,closed=CSS.supports('selector(:open)')&&!list.matches(':open');
+    if(walking&&chooses==='mouse'&&closed&&/^Key[WASDQE]$/.test(code)&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+      event.preventDefault();event.stopPropagation();focusDrawing();
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));return;
+    }
+    // Enter would open the closed list. Right after a choice by arrow or letter it means that this is the one.
+    if(walking&&chosen&&key==='Enter'){event.preventDefault();walkOn();return;}
+    chooses='keys';
+  });
+  list.addEventListener('blur',()=>{chosen=false;});
+  list.addEventListener('change',()=>{chosen=true;if(walking&&chooses==='mouse')focusDrawing();});
+  // An open list keeps its keys to itself. Only the Enter that chose from it comes up here, after the choice.
+  list.addEventListener('keyup',event=>{if(walking&&chosen&&event.key==='Enter')walkOn();});
 }
 
 /** Why the view changed from 3D to Plan. It stays in the status line until the first click. */
