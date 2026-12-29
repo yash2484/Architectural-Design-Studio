@@ -14,6 +14,8 @@ The README had old instructions and four old pictures. Both are renewed, and it 
 
 **Independent review of b459422: PASS,** no blocking findings. A non-author Opus 5.6 reviewer drove the build at seven widths with and without touch, and ran the header, trace, recovery and phone journeys. Three remarks are fixed since: the label came back only on a second hover after the last Undo by keyboard, and the journey did not check the place of the Files menu or when Help shows. The reviewer has not seen these fixes.
 
+**CI:** the Walk job failed on 47bc566, f055592 and ccb234b at the same step, walking in from outside, and passed on 236853c. A picture covers at most 0.5 s of walking, so the way in takes 8 to 11 pictures. Software drawing took 1.7 s for each on this laptop, 14 s in all, and GitHub is slower than that. On the Intel Iris Xe at 1440 × 900 the way in takes 2.5 s, with a 95th percentile of 17 ms per picture. So the step now waits up to 120 s instead of 30. It still has to end in the Entry. No speed limit changed.
+
 **Not checked:** Safari, Firefox, real phones, a screen reader and browser zoom.
 
 ## 2026-12-30 — Easier editing

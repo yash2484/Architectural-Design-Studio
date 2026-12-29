@@ -16,7 +16,7 @@ async function enter(browser,url,options,errors){
   /** Keys walk wherever the focus is, so the pictures to compare can do without a ring. */
   const hint=()=>at('hint').textContent(),picture=async()=>{await p.evaluate(()=>document.activeElement.blur());await still();return shot();};
   /** The status line names the room, which a slow machine may take a while to get to. */
-  const inRoom=name=>p.waitForFunction(text=>document.querySelector('#hint').textContent===text,`You are in ${name}`);
+  const inRoom=(name,timeout=30000)=>p.waitForFunction(text=>document.querySelector('#hint').textContent===text,`You are in ${name}`,{timeout});
   const show=async()=>{await at('model').click();await canvas.waitFor();await still();};
   /** Which of the three views the switch in the header shows. */
   const view=()=>p.locator('.modes [aria-pressed=true]').evaluateAll(all=>all.map(one=>one.id).join());
@@ -233,7 +233,8 @@ async function map(browser,url,errors){
 
     // The list leads outside too: a few steps before the front door, with a look at the home, and one can walk in.
     const out=floor.spot('');await go('');await still();assert.equal(await hint(),'You are outside the home');assert.equal(await place(),'Outside');assert.equal(await at('walk-note').textContent(),'');await stands(willowPlan,out.at,way(out),'before the front door');
-    await canvas.focus();await p.keyboard.down('w');await inRoom('Entry');await p.keyboard.up('w');
+    // One picture covers at most half a second of walking, and without a graphics card a picture of the outside can take seconds.
+    await canvas.focus();await p.keyboard.down('w');await inRoom('Entry',120000);await p.keyboard.up('w');
     // From a wardrobe one sees it, and no open door.
     await press('Escape');const wardrobe=willowPlan.items.find(({kind})=>kind==='wardrobe').id,by=floor.start(wardrobe);await select(wardrobe);await start();await stands(willowPlan,by.at,way(by),'beside the wardrobe');await press('Escape');await select('');await start();
 
