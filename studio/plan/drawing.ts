@@ -1,5 +1,5 @@
 import type {analyze} from '../../packages/plan/engine.ts';
-import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
+import {axis,bounds,contains,labelPoint} from '../../packages/plan/geometry.ts';
 import {doorGeometry,handing,intersectsSwing} from '../../packages/plan/door.ts';
 import {blocksDoors,furnitureBounds,furnitureClashes,furnitureHitsWall,furnitureKind,furnitureLayer,furnitureObstacleBoxes,hangsFromCeiling,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
 import {earlierCounterSymbol,furnitureSymbol} from '../furnishings.ts';
@@ -56,27 +56,6 @@ function placeMeasure({field,length,vertical,along,sides}:Measure,occupied:Box[]
   occupied.push(position.box);
   return `<g class="measure" data-field="${field}" transform="translate(${position.x} ${position.y}) rotate(${vertical?-90:0})">
     <rect x="${-half}" y="-170" width="${2*half}" height="340" rx="76"/><text y="65">${shown(length)}</text></g>`;
-}
-
-/** Centre of the box, or of the roomiest horizontal band when that centre lies outside the floor. */
-export function labelPoint(outline:readonly Point[]):Point{
-  const {minX,maxX,minY,maxY}=bounds(outline),centre={x:(minX+maxX)/2,y:(minY+maxY)/2};
-  if(contains(outline,centre))return centre;
-  const levels=[...new Set(outline.map(p=>p.y))].sort((a,b)=>a-b);
-  let best=centre,most=0;
-  for(const [i,top] of levels.slice(0,-1).entries()){
-    const height=(levels[i+1]??top)-top,y=top+height/2,crossings:number[]=[];
-    for(const [j,p] of outline.entries()){
-      const q=outline[(j+1)%outline.length];
-      if(q&&(p.y>y)!==(q.y>y))crossings.push(p.x);
-    }
-    crossings.sort((a,b)=>a-b);
-    for(let j=0;j+1<crossings.length;j+=2){
-      const left=crossings[j]??0,right=crossings[j+1]??0,room=(right-left)*height;
-      if(room>most){most=room;best={x:(left+right)/2,y};}
-    }
-  }
-  return best;
 }
 
 /** A preview keeps the objects it does not change, so each is worked out once. */
@@ -187,6 +166,7 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
       const {pivot,tip,closed,clockwise}=door;
       occupied.push([Math.min(tip.x,closed.x),Math.min(tip.y,closed.y),size,size]);
       lines.push(`<g data-id="${escapeText(o.id)}" stroke="${stopped.has(o.id)?'#a22e18':active?'#2056d9':'#424b51'}" fill="none">
+        <path stroke="none" pointer-events="all" d="M${pivot.x} ${pivot.y}L${tip.x} ${tip.y}A${size} ${size} 0 0 ${Number(clockwise)} ${closed.x} ${closed.y}Z"/>
         <path stroke-width="34" d="M${pivot.x} ${pivot.y}L${tip.x} ${tip.y}"/>
         <path class="arc" stroke-width="${active?22:13}" d="M${tip.x} ${tip.y}A${size} ${size} 0 0 ${Number(clockwise)} ${closed.x} ${closed.y}"/>
         ${active?`<circle cx="${pivot.x}" cy="${pivot.y}" r="56" fill="white" stroke-width="28"/>`:''}</g>`);

@@ -151,3 +151,24 @@ export function boundaryKey(outline: readonly Point[]): string {
     return p < q ? `${p}/${q}` : `${q}/${p}`;
   }).sort().join("|");
 }
+
+/** Centre of the box, or of the roomiest horizontal band when that centre lies outside the floor. */
+export function labelPoint(outline:readonly Point[]):Point{
+  const {minX,maxX,minY,maxY}=bounds(outline),centre={x:(minX+maxX)/2,y:(minY+maxY)/2};
+  if(contains(outline,centre))return centre;
+  const levels=[...new Set(outline.map(p=>p.y))].sort((a,b)=>a-b);
+  let best=centre,most=0;
+  for(const [i,top] of levels.slice(0,-1).entries()){
+    const height=(levels[i+1]??top)-top,y=top+height/2,crossings:number[]=[];
+    for(const [j,p] of outline.entries()){
+      const q=outline[(j+1)%outline.length];
+      if(q&&(p.y>y)!==(q.y>y))crossings.push(p.x);
+    }
+    crossings.sort((a,b)=>a-b);
+    for(let j=0;j+1<crossings.length;j+=2){
+      const left=crossings[j]??0,right=crossings[j+1]??0,room=(right-left)*height;
+      if(room>most){most=room;best={x:(left+right)/2,y};}
+    }
+  }
+  return best;
+}
