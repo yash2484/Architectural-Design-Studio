@@ -59,6 +59,14 @@ describe("duplicating furniture", () => {
     assert.ok(collides(plan, copy));
   });
 
+  test("with something on every side of it, it goes to the nearest free floor of the room", () => {
+    // Beds on both sides and one below, and only the corner at the bottom right is empty.
+    const item = chest(1500, 100), bed = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, kind: "bed", footprint: [x, y, w, h] });
+    const plan = room(item, bed("a", 50, 50, 1450, 2950), bed("b", 2500, 50, 1550, 1500), bed("c", 1500, 600, 1000, 2400)), copy = copyOf(plan, item);
+    assert.ok(!collides(plan, copy));
+    assert.deepEqual(copy.footprint, [2500, 1600, 1000, 500]);
+  });
+
   test("a wall cabinet stays on its wall", () => {
     const plan = willowPlan, cabinet = plan.items.find(hangs);
     assert.ok(cabinet);
