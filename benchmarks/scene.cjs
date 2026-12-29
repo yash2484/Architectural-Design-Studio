@@ -148,10 +148,20 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
         await drag(to3d(sx,sy,SEAT),to3d(sx+dx,sy+dy,SEAT));assert.ok(await opened());await p.mouse.up();assert.ok(!await opened());
       },async()=>{await flat.select(sofa);await flat.drag(await toPlan(sx,sy),await toPlan(sx+dx,sy+dy));await flat.p.mouse.up();});
       const keys=['ArrowRight','Shift+ArrowUp','ArrowUp'],turnedKeys=keys.map(key=>key.replace(/Arrow\w+/,planKey));
-      for(const [name,orbit,plan] of [['the keys',keys,turnedKeys],['rotation',['r'],['r']]]){
+      for(const [name,orbit,plan] of [...keys.map((key,i)=>[key,[key],[turnedKeys[i]]]),['rotation',['r'],['r']]]){
         await both(`${name} ${here}`,async()=>{await p.mouse.click(...to3d(sx,sy,SEAT));await press(...orbit);},
           async()=>{await flat.select(sofa);await flat.at('drawing').focus();await flat.press(...plan);});
       }
+      // The real keys above may be separated by seconds of software rendering.
+      // Test one rapid, undoable burst in a single browser task in each view.
+      const burst=(page,sequence)=>page.evaluate(values=>{
+        for(const value of values){
+          const key=value.replace('Shift+',''),shiftKey=value.startsWith('Shift+');
+          for(const type of ['keydown','keyup'])document.activeElement.dispatchEvent(new KeyboardEvent(type,{key,code:key,shiftKey,bubbles:true,cancelable:true}));
+        }
+      },sequence);
+      await both(`rapid arrows ${here}`,async()=>{await p.mouse.click(...to3d(sx,sy,SEAT));await burst(p,keys);},
+        async()=>{await flat.select(sofa);await flat.at('drawing').focus();await burst(flat.p,turnedKeys);});
     }
     await fit();
 

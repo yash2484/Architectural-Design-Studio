@@ -1,10 +1,16 @@
 # Project progress
 
-**Now:** The combined editing, Walk, phone and import changes passed local checks on feat/easier-editing.
-**Next:** Check CI and the independent review on the combined pull request.
+**Now:** PR 18 passed independent local review. The 3D journey now tests separate keystrokes and a rapid burst independently.
+**Next:** Verify the revised journey in CI before merging.
 **Waiting on you:** Approval before merging to the live site.
 
 ## 2026-12-30 — Easier editing
+
+The second 3D run also failed comparing Banyan plans. Delaying Shift+Arrow by 1100 ms reproduced a one-Undo mismatch locally: the first 10 mm movement remained after the one-second grouping window elapsed. The journey now checks each real key separately and sends a rapid sequence in one browser task to check grouping. The delayed reproduction, `npm run check` and `npm run journeys -- in-3d` passed. No product code or timeout changed.
+
+Independent gate: PASS on `47bc566` against `a9b14ec`. A non-author Astra reviewer ran all Chromium journeys and 103 focused tests. Two adjoining rooms shared a wall and survived reload. Undo and redo worked, Escape kept walls, and a rejected door conflict left history intact. The open finishes sheet left 352 px of drawing at 390 × 844. Import, placement and Walk passed. The reviewer did not rerun timing, lint, types or build. This supersedes the pending gate below.
+
+CI: the first 3D job failed comparing a Banyan plan. Walk timed out waiting for Entry after walking in from outside, although the final diagnostic showed Entry. Both jobs were rerun on the same revision.
 
 Integrated 0d7bfbe and b893461 over a9b14ec with the remaining saving journey and wall history fix. Direct edits save on completion. Escape keeps finished walls. Room draws shared rectangles. Furnish previews placement and snaps to walls. Build and Interiors group the tools, Colours opens finishes, and Undo and Redo sit beside the plan name. Blue dimensions edit in place. Phone properties share space with the drawing. Walk favours views into rooms and keeps furniture materials. No onboarding checklist yet.
 
