@@ -52,7 +52,7 @@ function isLayer(name: string): name is DxfLayer {
   return (DXF_LAYERS as readonly string[]).includes(name);
 }
 
-function formatNumber(n: number): string {
+export function formatNumber(n: number): string {
   if (Object.is(n, -0) || n === 0) return "0";
   const text = String(n);
   // String() switches to exponent form below 1e-6; keep plain decimals for old readers.
