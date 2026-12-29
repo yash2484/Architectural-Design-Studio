@@ -17,14 +17,28 @@ Agreed with Yash on 2026-12-25. Steps 1 to 3 are done. On 2026-12-26 Yash asked 
 3. **Walk through at eye level (08).** Done. Step 6, with the independent check of the whole furnished phase.
 4. **Easier to use.** Done. See below.
 5. **Suggested layouts (07).** Done, with the rest of step 4. Enter a size and the rooms needed, and get up to three checked layouts to edit.
-6. **More realistic 3D and walk.** On 2026-12-27 Yash put this first and approved surfaces and plants to begin with. Daylight, an evening mode, seven lights and a mirror followed. All are built and wait for one independent check. Steps 8 to 10 of [Furnished 3D](design/FURNISHED-3D.md#steps).
+6. **More realistic 3D and walk.** On 2026-12-27 Yash put this first and approved surfaces and plants to begin with. Daylight, an evening mode, seven lights and a mirror followed. Done and merged on 2026-12-28. Steps 8 to 10 of [Furnished 3D](design/FURNISHED-3D.md#steps).
 7. **Switches and sockets.** Yash wants switchboards as objects, with sockets planned by room and by what is used there. Each lamp then gets a switch of its own. Until then all lamps are on in the evening. Needs a design of its own first.
-8. **Assisted design (09).** Ask for a change in words, see it before and after, and accept or reject it. Needs approval for a paid language model.
-9. **Compare and hand over (10).** Two versions side by side, a printable sheet, a picture and a DXF drawing for CAD.
+8. **Assisted design (09).** Ask for a change in words, see it before and after, and accept or reject it. [Planned](design/WORDS.md) with its cost, not built. Needs approval for a paid language model.
+9. **Hand over (10).** A printable sheet, a picture and a DXF drawing for CAD, in millimetres or in feet and inches.
 10. **First users and release (11).** Five people try it without help. Publishing needs its own approval.
-11. **Realistic pictures of the inside.** Still images from the same plan. The first Blender test of the living room was well received.
-12. **The outside, designed again.** On 2026-12-27 Yash moved this ahead of step 7. It waits for a yes to concept pictures. See below.
-13. **Two levels with stairs,** then irregular sites, roofs and terrain.
+11. **Two versions side by side (10).**
+12. **Realistic pictures of the inside.** Still images from the same plan. The first Blender test of the living room was well received.
+13. **The outside, designed again.** Yash will send pictures to start from. See below.
+14. **Two levels with stairs,** then irregular sites, roofs and terrain.
+
+On 2026-12-29 Yash put steps 9 and 10 first. Everything else on the list comes after the first release, step 8 included unless he decides otherwise.
+
+### The first release
+
+1. The printable sheet, feet and inches, and DXF. Built, in review.
+2. Test on real phones, Safari, Firefox and a weaker laptop.
+3. Check accessibility with a real screen reader.
+4. Five people try it without help. Four of them should finish a home in 15 minutes.
+5. Prepare the site. The bare address must open the studio, where it now opens an earlier study. A first visit has to load within 5 seconds at 20 Mbps.
+6. Publish, after Yash approves it.
+
+**Where to publish:** Vercel is the recommendation. The studio is 1.2 MB of files, and Vercel builds a preview for each pull request and can later run the one small function that [changes in words](design/WORDS.md) need. Its free plan allows [personal, non-commercial use](https://vercel.com/docs/limits/fair-use-guidelines) and [100 GB of traffic per month](https://vercel.com/pricing). As soon as the studio earns money it needs the plan for $20 per month. Cloudflare is the alternative then: it [does not charge for or limit requests for files](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). Moving between the two is easy while the studio is only files.
 
 A second example home comes with steps 1 and 2: an apartment with five bedrooms, a hall and a kitchen (5BHK). It shows how the studio copes with a larger plan and with a home inside a building.
 
@@ -61,7 +75,7 @@ The studio should support a two-way handoff with architectural drafting tools. P
 
 Proposed sequence after the initial editor:
 
-1. Export a 1:1 2D DXF drawing with separate layers for walls, openings, furniture, labels and dimensions. Reopen it in a second CAD application and measure a known span and door width.
+1. Export a 1:1 2D DXF drawing with separate layers for walls, openings, furniture, labels and dimensions. Reopen it in a second CAD application and measure a known span and door width. Done on 2026-12-29 with LibreCAD 2.2.0. AutoCAD is not tested.
 2. Import DXF as a scaled, lockable reference. Preview layer selection and report unsupported or omitted entities. Verify alignment against a known point before committing.
 3. Let users convert selected linework into editable walls and openings. Preview uncertain matches and require confirmation. Test an import, edit and re-export with drawings from the target application.
 

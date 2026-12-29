@@ -1,5 +1,5 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, plans, begin, suggest, phone, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
+// An optional second argument runs one part: view, starts, plans, begin, suggest, units, phone, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
 // It can also name a group of parts, as GitHub does: in-plan, in-3d or in-walk. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -199,7 +199,7 @@ async function starts(browser,width,height){
 
     await at('new').click();
     await p.getByRole('group',{name:'Start from'}).waitFor();
-    assert.equal(await p.getByRole('radio').count(),3);
+    assert.equal(await p.getByRole('group',{name:'Start from'}).getByRole('radio').count(),3);
     assert.deepEqual([await start(),await name()],['blank','Blank plan']);
     assert.equal(await p.evaluate(()=>document.activeElement.value),'blank','the keyboard starts at the choice');
     await p.keyboard.press('ArrowDown');assert.deepEqual([await start(),await name()],['willow','Willow House 2']);
@@ -359,6 +359,7 @@ const parts={
   messages:browser=>require('./messages.cjs')(browser,url),
   phone:browser=>require('./phone.cjs')(browser,url),
   suggest:browser=>require('./suggest.cjs')(browser,url),
+  units:browser=>require('./units.cjs')(browser,url),
   starts:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await starts(browser,w,h);},
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
@@ -367,7 +368,7 @@ const parts={
 };
 /** GitHub gives each group a machine of its own. */
 const groups={
-  'in-plan':['view','recovery','starts','plans','begin','suggest','phone','messages','1280','1440','finishes'],
+  'in-plan':['view','recovery','starts','plans','begin','suggest','units','phone','messages','1280','1440','finishes'],
   'in-3d':['willow3d','banyan3d','switches3d'],
   'in-walk':['walk','walkedit'],
 };

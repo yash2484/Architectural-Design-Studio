@@ -2,6 +2,9 @@ import { willow } from '../fixtures/willow.ts';
 import { bedrooms } from '../fixtures/bedrooms.ts';
 import { previewProposal } from '../packages/plan/engine.ts';
 import type { Plan, Wall, Box } from '../packages/plan/model.ts';
+import { area, change, signed } from './units.ts';
+
+export { area, change, signed };
 
 function wall(id:string,x:number,y:number,u:number,v:number):Wall {
   return {id,start:{x,y},end:{x:u,y:v},thickness:100};
@@ -36,9 +39,6 @@ export function preview(isOffice:boolean, offset:number) {
 }
 
 export type Study = ReturnType<typeof preview>;
-export const area = (mm2:number) => `${(mm2/1e6).toFixed(2)} m²`;
-export const signed = (value:number) => value>0 ? '+' : value<0 ? '−' : '';
-export const change = (mm2:number) => signed(mm2)+area(Math.abs(mm2));
 const mm = (n:number) => String(n).replace(/(\d)(\d{3})$/, '$1 $2');
 
 function box([x,y,w,h]:Box) {

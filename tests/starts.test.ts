@@ -8,7 +8,7 @@ test("a new plan starts blank, from Willow or from Banyan, with a name that is s
   assert.deepEqual(STARTS.map((start) => start.name), ["Blank plan", "Willow House", "Banyan Apartment"]);
   for (const start of STARTS) assert.doesNotThrow(() => analyze(start.plan), start.name);
   // The first screen tells the size of each home, so it has to stay true.
-  for (const { plan, size } of STARTS) assert.equal(size, plan.walls.length ? `${Math.round(analyze(plan).netAreaMm2 / 1e6)} m²` : "");
+  for (const { plan, size } of STARTS) assert.equal(size, Math.round(analyze(plan).netAreaMm2 / 1e6));
   assert.equal(startFrom("blank").plan.walls.length, 0);
   assert.equal(startFrom("banyan").plan, banyanPlan);
   assert.equal(startFrom(undefined).id, "blank");

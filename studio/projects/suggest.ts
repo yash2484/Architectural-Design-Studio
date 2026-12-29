@@ -2,8 +2,9 @@ import {analyze} from '../../packages/plan/engine.ts';
 import {SIDES,type Answer,type Brief,type Option,type RoomKey,type Side} from '../../packages/layout/brief.ts';
 import {escapeText} from '../plan/drawing.ts';
 import {frameOf,mapMarkup} from '../walk-map.ts';
-import {metres} from './begin.ts';
-import {briefOf,told,USUAL,wantsOf,type Field,type Wants} from './wants.ts';
+import {inFeet,inUnits,lengths,units} from '../units.ts';
+import {roomLength} from './begin.ts';
+import {briefOf,told,usual,wantsOf,type Field,type Wants} from './wants.ts';
 import type {Search} from './suggest.worker.ts';
 
 const SIDE:Readonly<Record<Side,string>>={north:'North, the top of the plan',east:'East, on the right',south:'South, at the bottom',west:'West, on the left'};
@@ -17,26 +18,26 @@ const STEPS:readonly {readonly title:string;readonly about:string;readonly field
 ];
 const choice=(name:string,value:string,text:string,type='radio')=>`<label class="pick"><input type="${type}" name="${name}" value="${value}"><span>${text}</span></label>`;
 const QUESTIONS=[
-  `<div class="pair"><label>Width, west to east (m)<input name="width" inputmode="decimal" autocomplete="off"></label><label>Depth, north to south (m)<input name="depth" inputmode="decimal" autocomplete="off"></label></div>`,
+  `<div class="pair"><label>Width, west to east (<span data-size></span>)<input name="width" inputmode="decimal" autocomplete="off"></label><label>Depth, north to south (<span data-size></span>)<input name="depth" inputmode="decimal" autocomplete="off"></label></div>`,
   `<fieldset><legend>Bedrooms</legend><div class="picks">${choice('bedrooms','2','2 bedrooms')}${choice('bedrooms','3','3 bedrooms')}</div></fieldset>
    <fieldset><legend>Kitchen</legend><div class="picks">${choice('kitchen','open','Open to the living room')}${choice('kitchen','separate','A room of its own')}</div></fieldset>`,
   `<fieldset><legend>Front door</legend><div class="picks">${SIDES.map(side=>choice('entry',side,SIDE[side])).join('')}</div></fieldset>
    <fieldset><legend>Another home or a corridor</legend><div class="picks">${SIDES.map(side=>choice('neighbours',side,SIDE[side].split(',')[0] as string,'checkbox')).join('')}</div></fieldset>`,
   `<fieldset><legend>Wishes. A layout says which ones it misses.</legend><div class="picks">${choice('together','yes','Bedrooms next to each other','checkbox')}${choice('bath','yes','Main bedroom next to the bathroom','checkbox')}${choice('door','yes','Door between kitchen and living room','checkbox')}</div>
    <label>Living room looks to the<select name="outlook"><option value="">No preference</option>${SIDES.map(side=>`<option value="${side}">${SIDE[side].split(',')[0]}</option>`).join('')}</select></label></fieldset>
-   <fieldset><legend>Smallest floor area. Every layout keeps to it.</legend><div class="pair"><label>Living room (m²)<input name="living" inputmode="decimal" autocomplete="off" placeholder="Any"></label><label>Main bedroom (m²)<input name="main" inputmode="decimal" autocomplete="off" placeholder="Any"></label></div></fieldset>`,
+   <fieldset><legend>Smallest floor area. Every layout keeps to it.</legend><div class="pair"><label>Living room (<span data-area></span>)<input name="living" inputmode="decimal" autocomplete="off" placeholder="Any"></label><label>Main bedroom (<span data-area></span>)<input name="main" inputmode="decimal" autocomplete="off" placeholder="Any"></label></div></fieldset>`,
 ];
 const NOTE='Concept only · verify dimensions and consult a qualified professional';
-const area=(mm2:number)=>`${(mm2/1e6).toFixed(1)} m²`,list=(name:string,all:readonly string[])=>all.length?`<ul class="${name}">${all.map(one=>`<li>${escapeText(one)}</li>`).join('')}</ul>`:'';
+const area=(mm2:number)=>inUnits(`${(mm2/1e6).toFixed(1)} m²`),list=(name:string,all:readonly string[])=>all.length?`<ul class="${name}">${all.map(one=>`<li>${escapeText(inUnits(one))}</li>`).join('')}</ul>`:'';
 
 /** The outline with its front door and neighbours, drawn while someone answers. */
 export function outline({width,depth,entry,neighbours}:Wants){
-  const w=metres(width),d=metres(depth);
+  const w=roomLength(width),d=roomLength(depth);
   if(!w||!d||Math.max(w,d)>30_000||Math.max(w/d,d/w)>8)return '';
   const scale=Math.min(190/w,96/d),W=w*scale,D=d*scale,x=(260-W)/2,y=(150-D)/2;
   const band:Readonly<Record<Side,string>>={north:`M${x} ${y-13}h${W}v10h${-W}z`,south:`M${x} ${y+D+3}h${W}v10h${-W}z`,west:`M${x-13} ${y}h10v${D}h-10z`,east:`M${x+W+3} ${y}h10v${D}h-10z`};
   const door:Readonly<Record<Side,string>>={north:`M${x+W/2-9} ${y}h18`,south:`M${x+W/2-9} ${y+D}h18`,west:`M${x} ${y+D/2-9}v18`,east:`M${x+W} ${y+D/2-9}v18`};
-  return `<svg viewBox="0 0 260 150" role="img" aria-label="Outline of ${w/1000} by ${d/1000} metres, front door in the ${entry}${neighbours.length?`, another home in the ${neighbours.join(' and ')}`:''}"><path class="beside" d="${neighbours.map(side=>band[side]).join('')}"/><path class="shell" d="M${x} ${y}h${W}v${D}h${-W}z"/><path class="door" d="${door[entry]}"/><text x="130" y="${y+D/2+4}">${(w*d/1e6).toFixed(0)} m²</text><g class="north"><path d="M18 34V14M13 20l5-6 5 6"/><text x="18" y="46">N</text></g></svg>`;
+  return `<svg viewBox="0 0 260 150" role="img" aria-label="Outline of ${escapeText(inFeet()?lengths(w,d,' by '):`${w/1000} by ${d/1000} metres`)}, front door in the ${entry}${neighbours.length?`, another home in the ${neighbours.join(' and ')}`:''}"><path class="beside" d="${neighbours.map(side=>band[side]).join('')}"/><path class="shell" d="M${x} ${y}h${W}v${D}h${-W}z"/><path class="door" d="${door[entry]}"/><text x="130" y="${y+D/2+4}">${inUnits(`${(w*d/1e6).toFixed(inFeet()?3:0)} m²`)}</text><g class="north"><path d="M18 34V14M13 20l5-6 5 6"/><text x="18" y="46">N</text></g></svg>`;
 }
 
 function card({plan,family,areas,tradeoffs,missed}:Option,i:number){
@@ -94,10 +95,10 @@ export function mountSuggest(dialog:HTMLDialogElement,open:(option:Option)=>void
     const box=part('found');box.innerHTML='';part('step').textContent='Suggest a layout';part('about').textContent=asked?told(asked):'';
     if(found.kind==='options'){
       box.innerHTML=`<ol class="options">${found.options.map(card).join('')}</ol>`;count(found.options.length);
-    }else if(found.kind==='impossible'){title.textContent='This cannot fit';box.innerHTML=`<p>${escapeText(found.because)}</p>`;}
+    }else if(found.kind==='impossible'){title.textContent='This cannot fit';box.innerHTML=`<p>${escapeText(inUnits(found.because))}</p>`;}
     else if(found.kind==='none'){
       title.textContent='No layout found';
-      box.innerHTML=`<p>None of the ${found.tried.toLocaleString('en')} arrangements that were tried keeps to every rule. There can still be one that the search does not know.</p>${found.easier?`<p>One change does have a layout: <b>${escapeText(found.easier.change)}</b></p><button type="button" class="primary easier">Use this change</button>`:''}`;
+      box.innerHTML=`<p>None of the ${found.tried.toLocaleString('en')} arrangements that were tried keeps to every rule. There can still be one that the search does not know.</p>${found.easier?`<p>One change does have a layout: <b>${escapeText(inUnits(found.easier.change))}</b></p><button type="button" class="primary easier">Use this change</button>`:''}`;
     }else{title.textContent='The search cannot use this yet';box.innerHTML=list('problems',found.problems.map(({message})=>message));}
   }
   const count=(length:number)=>{title.textContent=length===1?'One layout that fits':`${length} layouts that fit`;};
@@ -144,6 +145,16 @@ export function mountSuggest(dialog:HTMLDialogElement,open:(option:Option)=>void
     const option=index&&answer?.kind==='options'?answer.options[Number(index)]:undefined;
     if(option){dialog.close();open(option);}
   });
-  fill(USUAL);show(false);
-  return {show(){dialog.showModal();title.focus();dialog.scrollTop=0;}};
+  /** The units that the form is filled in now. */
+  let filled=units();
+  const label=()=>{for(const [name,text] of [['size',inFeet()?'ft':'m'],['area',inFeet()?'sq ft':'m²']])for(const one of form.querySelectorAll(`[data-${name}]`))one.textContent=text as string;};
+  label();fill(usual());show(false);
+  return {show(){
+    if(filled!==units()){
+      // Answers in the other units would be read wrongly now. The last request keeps its sizes.
+      filled=units();label();
+      const {width,depth,living,main}=asked?wantsOf(asked):usual();fill({...wants(),width,depth,living,main});show(false);
+    }
+    dialog.showModal();title.focus();dialog.scrollTop=0;
+  }};
 }

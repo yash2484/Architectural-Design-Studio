@@ -10,6 +10,7 @@ How to use the workspace at `/workspace.html`. The [README](../README.md) explai
 - [Finishes](#finishes)
 - [3D](#3d)
 - [Walk](#walk)
+- [Print and export](#print-and-export)
 - [Projects and files](#projects-and-files)
 - [Keyboard](#keyboard)
 - [Earlier studies](#earlier-studies)
@@ -37,11 +38,13 @@ Most edits start as a preview. The status line below the plan names what changes
 
 When a change does not work, the message in Properties says why and what to do about it. A door, window or passage that is in the way gets a frame and the words "In the way" on the plan.
 
-Sizes are in millimetres. Click a blue measurement on the plan to edit its value.
+Sizes are in millimetres, or in feet and inches. The button **mm** or **ft, in** below the plan changes between them, and so does **Units** under Properties. Your browser remembers the choice. In feet, type `11' 6"`, `9"` or `11 ft 6 in`. Fractions such as `3 1/2"` work too. A number alone is refused, because it could mean either. Only the forms for a first room and for suggested layouts take it, as feet. The plan itself does not change: it keeps millimetres, and the studio shows feet to the nearest sixteenth of an inch.
+
+Click a blue measurement on the plan to edit its value.
 
 ## Plan
 
-**A blank plan** offers a first room. Enter its width and depth in metres, or draw the walls yourself.
+**A blank plan** offers a first room. Enter its width and depth in metres or feet, or draw the walls yourself.
 
 **Walls.** Choose Wall and click from corner to corner. Each wall begins where the last one ended, until you reach a wall that is there. Enter keeps all of them in one step, Backspace takes the last one back, and Escape drops them. You can type the length of the last wall. The guide shows the ends and middles of walls, points in line with them and the 50 mm grid. Hold Alt to turn off snapping. Drag a wall to move it, or type its length and choose which end stays fixed. The length runs from wall centre to wall centre. A wall that continues another one in a straight line cannot move on its own. Delete the doors and windows in a wall before you delete the wall.
 
@@ -81,6 +84,17 @@ Choose **Walk** at the top, in Plan or in 3D, to stand in the home with your eye
 
 Walls, windows, open doors and furniture stop you, and you go around the end of a table on your own. You can step onto rugs, and you can go a few metres outside through the front door. A walk never changes your plan, but Undo and Redo work. If your system asks for reduced motion, a click takes you there without gliding.
 
+## Print and export
+
+Choose **Export** at the top, or **Print or export** in the menu beside the plan's name. The sheet shows the saved plan, so keep or drop an open change first.
+
+- **Paper** is A4, A3, Letter or Tabloid. The plan gets the largest standard scale that fits, and the sheet names it. Rooms that are too small for their name get a number, which the list of rooms explains.
+- **Print or save as PDF** opens your browser's print window. Print at 100 %. Then check the bar on the sheet with a ruler.
+- **Save as picture (PNG)** saves the same sheet at 300 dots per inch, or a little less for large paper.
+- **Save as DXF** saves a drawing at 1:1 for CAD programs, in millimetres or in inches, as you have set the units. Walls, doors, windows, furniture, rooms, measurements and notes each have a layer.
+
+The sheet and the drawing are concepts. Verify dimensions and consult a qualified professional.
+
 ## Projects and files
 
 **New plan** adds a plan beside the current one, and the list at the top changes between them. The menu beside the plan's name has three more commands:
@@ -97,7 +111,7 @@ Use **Files** to download a JSON backup or add the plans of a downloaded project
 
 | Key | Where | Action |
 | --- | --- | --- |
-| Arrows | Plan | Move the selection by 10 mm, or by 100 mm with Shift |
+| Arrows | Plan | Move the selection by 10 mm, or by 100 mm with Shift. In feet and inches, move it to the next whole inch, or by 10 inches with Shift |
 | Arrows | 3D | Move the selected furniture. With no furniture selected, slide the view |
 | Enter, Escape | Plan and 3D | Keep or drop the open change |
 | R | Plan and 3D | Turn furniture by 90° |

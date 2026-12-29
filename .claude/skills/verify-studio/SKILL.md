@@ -14,6 +14,7 @@ description: Drives the built Architectural Design Studio in a real browser and 
 | Changed | Group |
 | --- | --- |
 | Plan drawing, saving, first screen, messages, finishes, header | `in-plan` |
+| Units, the printed sheet, picture and DXF | `in-plan`, which includes the part `units` |
 | 3D scene, editing in 3D, models | `in-3d` |
 | Walk, small plan, touch | `in-walk` |
 | Suggested layouts | `in-plan`, and `npm run eval:layouts` if the script exists |

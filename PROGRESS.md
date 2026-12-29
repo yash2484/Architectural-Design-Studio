@@ -1,8 +1,65 @@
 # Project progress
 
-**Now:** The realism phase is in pull request 15 and passed its third independent check. It is not merged.
-**Next:** The merge, once GitHub's tests are green and Yash says so. Then the outside.
-**Waiting on you:** Your word for the merge, and your ideas for the outside. Nothing of it is built before we agree.
+**Now:** The printable sheet, feet and inches, and the DXF drawing are built. Their pull request (16) passed the independent review and waits for your yes to merge.
+**Next:** After the merge, fix the four small remarks of the review, then test the studio on real phones, in Safari and Firefox, and with a screen reader.
+**Waiting on you:** A yes to merge, two decisions about [changes in words](design/WORDS.md), and a yes or no to Vercel. Your design inspiration for the outside can wait until after the first release.
+
+## 2026-12-29 — Second review of the sheet, feet and DXF: PASS
+
+**Verdict: PASS** for `17bd71a`, by a second reviewer that did not write the code (Opus 5.6, medium). It checked the fixes and what they could have broken. Only this file changed after that commit.
+
+**Evidence:** 638 unit tests, 6 speed limits, and the journeys `units`, `phone` and `1280` passed there. In 1,972 generated sheets with the real letters, no name or measurement left its margin, covered another or lay on a wall. The same script finds the earlier faults in `72c7ed6`. In 2,969 tries over every free length field in feet, no real change was swallowed.
+
+**Small points left open,** none of which blocks the merge:
+
+- In feet mode, `6699 mm` typed over 6700 mm counts as no change, because both read the same in feet.
+- On a sheet with very many rooms, the list is cut and does not explain every number on the plan. This was so in 35 of 296 generated homes on A4.
+- A name with one space and then many Chinese letters breaks at the space and can be shortened although there is room.
+- The sheet inherits a setting for digits from the page. It has no effect in the built app, but the sheet should set it itself. In four generated sheets a room number touched a wall.
+
+**Not checked:** Safari, Firefox, a Mac, a real phone, a real printer and AutoCAD.
+
+## 2026-12-29 — First review of the sheet, feet and DXF: FAIL by one fault, and what was fixed
+
+**Verdict: FAIL** for `72c7ed6`, by a reviewer that did not write the code (Opus 5.6, medium). The rest held up: 637 unit tests, 6 speed limits, 8 journey parts, 952 generated homes, 158 DXF files read with another program, and 630 fields retyped in feet without a change to the plan.
+
+| Fault | Now |
+| --- | --- |
+| Names in Chinese or Japanese ran off the sheet, and names in capitals ran into walls. The sheet took every letter for equally wide | The browser measures each text with the letters it prints. A name without spaces goes on in a second line |
+| The same length typed with other marks or spaces, such as `21'11 3/4”`, moved a door by 1 mm (not blocking) | It counts as no change |
+| Two inexact sentences in the guide and in the plan for changes in words (not blocking) | Corrected |
+
+**GitHub's tests also failed** on that version. Their letters are wider, so the hint below the plan of a tablet stuck out of the window by 1 px. Two lines fit there now.
+
+**Checked after the fixes:** 288 sheets with difficult names, in Latin capitals, Chinese, Japanese, Hindi, Arabic and emoji, on 4 papers in both units. Measured in Chromium, no text leaves its margin, touches a wall or covers another. The new unit test and both new journey steps fail on the old code.
+
+## 2026-12-29 — A printable sheet, feet and inches, and DXF
+
+Yash asked for these three before the first release. The outside and two versions side by side come after it. Changes in words got a [plan with costs](design/WORDS.md) and no code.
+
+**Built:**
+
+- **Export** shows the plan on A4, A3, Letter or Tabloid at the largest standard scale that fits, to print or to save as PDF or PNG.
+- **Feet and inches** everywhere a length is shown or typed. The plan keeps millimetres. Looking at a plan in feet, or typing the text that stands there already, changes nothing in it.
+- **DXF** at 1:1 in millimetres or inches, with seven layers. A delegate (Opus 5.6) wrote this part.
+
+**Checked by the author:**
+
+| What | Result |
+| --- | --- |
+| Lint, types, unit tests, speed limits | Pass: 637 tests and 6 limits |
+| Journeys in Chromium | All 17 parts pass. The new part `units` was seen failing twice, once without the paper size and once without the exact lengths |
+| Printed PDF on all 4 papers, in both units | One page each, right paper size, and the home measures exactly the scale that the sheet names |
+| DXF opened in LibreCAD 2.2.0 | Both homes in both units. Willow 8,000 mm deep and its door 900 mm. Banyan 17,000 mm (17,001 in one of the two files, from the resolution of the PDF that was measured) and its front door 1,000 mm |
+| Time to show the sheet, Banyan, p95 of 30 | 337 ms, with a limit of 2 s. PNG takes 1.0 s and DXF 0.4 s |
+
+The laptop ran on battery for the times and the speed limits.
+
+**One expectation changed:** the journey `starts` counted all radio buttons on the page. The two for units made five out of three, so it now counts only those of its own question.
+
+**One part failed first:** `suggest` waited 10.8 s and 5.0 s for its layouts while other programs used the processor. Its limit is 4 s. Run again, two times on the old build and two times on the new one, both took 2.1 to 3.4 s and passed.
+
+**Not checked:** AutoCAD, a real printer, Safari and Firefox, and a real phone. The DXF's measurements are lines and text, so they do not follow when someone stretches the drawing.
 
 ## 2026-12-28 — Third review of the realism phase: PASS
 

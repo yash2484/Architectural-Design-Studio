@@ -1,4 +1,5 @@
 import type {Point,Wall} from '../../packages/plan/model.ts';
+import {inFeet,onGrid} from '../units.ts';
 
 export interface SnapResult {point:Point;kind:'endpoint'|'axis'|'alignment'|'grid'|'free';reference?:Point}
 
@@ -42,5 +43,7 @@ export function snapWall(p:Point,walls:readonly Wall[],mmPerPixel:number,start:P
   }
   candidates.sort((a,b)=>a.rank-b.rank||a.distance-b.distance);
   if(candidates[0])return candidates[0].result;
-  return {point:constrained({x:Math.round(raw.x/50)*50,y:Math.round(raw.y/50)*50}),kind:'grid'};
+  // Whole millimetres are not whole inches. Counted from where the wall starts, its length is still a round one.
+  const from=inFeet()&&start||{x:0,y:0};
+  return {point:constrained({x:from.x+onGrid(raw.x-from.x),y:from.y+onGrid(raw.y-from.y)}),kind:'grid'};
 }

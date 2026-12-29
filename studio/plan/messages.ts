@@ -4,7 +4,7 @@ import {furnitureBounds} from '../../packages/plan/furniture.ts';
 import {axis,OpeningError} from '../../packages/plan/geometry.ts';
 import type {Item,Opening,Plan} from '../../packages/plan/model.ts';
 import {TopologyError} from '../../packages/plan/topology.ts';
-import {area,change} from '../study-plan.ts';
+import {area,change,inFeet,length,lengths} from '../units.ts';
 import type {State} from './against.ts';
 import {itemName,kindWord,listed,objectName,openingPlace} from './names.ts';
 
@@ -19,14 +19,14 @@ function deed({plan}:State,{plan:next}:State,id:string):string{
   if(wall){
     const was=find(plan.walls),r=axis(wall);
     if(!was)return 'New wall';
-    if(was.thickness!==wall.thickness)return `${name}, now ${wall.thickness} mm thick`;
+    if(was.thickness!==wall.thickness)return `${name}, now ${length(wall.thickness)} thick`;
     const old=axis(was);
-    return r.max-r.min!==old.max-old.min?`${name}, now ${r.max-r.min} mm long`:`${name}, moved`;
+    return r.max-r.min!==old.max-old.min?`${name}, now ${length(r.max-r.min)} long`:`${name}, moved`;
   }
   if(o){
     const was=find(plan.openings);
-    if(!was)return `New ${o.kind}, ${o.width} mm wide`;
-    return was.width!==o.width?`${name}, now ${o.width} mm wide`:was.offset!==o.offset?`${name}, moved`:`${name}, now opens another way`;
+    if(!was)return `New ${o.kind}, ${length(o.width)} wide`;
+    return was.width!==o.width?`${name}, now ${length(o.width)} wide`:was.offset!==o.offset?`${name}, moved`:`${name}, now opens another way`;
   }
   if(room){
     const was=find(plan.rooms);
@@ -36,7 +36,7 @@ function deed({plan}:State,{plan:next}:State,id:string):string{
   const was=find(plan.items);
   if(!was)return `New ${kindWord(next,id)}`;
   const [,,w,h]=furnitureBounds(item),[,,u,v]=furnitureBounds(was);
-  if(w!==u||h!==v)return `${name}, now ${w} × ${h} mm`;
+  if(w!==u||h!==v)return `${name}, now ${lengths(w,h)}`;
   return (item.rotation??0)!==(was.rotation??0)?`${name}, turned`:`${name}, moved`;
 }
 
@@ -146,7 +146,7 @@ export function explain(plan:Plan,e:unknown,how:How='other',view?:State['view'])
     return `It would no longer be clear which space is ${name}. ${way}`;
   }
   if(/^Furniture .+ exceeds the supported/.test(reason))return 'That is too far away from the home. Enter a smaller number, or move it closer.';
-  if(reason==='Invalid footprint')return 'Enter a width and depth in whole millimetres above zero.';
+  if(reason==='Invalid footprint')return `Enter a width and depth ${inFeet()?'':'in whole millimetres '}above zero.`;
   return `This change does not work here, so nothing was changed. ${advice(how)}`;
 }
 
@@ -171,7 +171,7 @@ function aboutWalls(plan:Plan,{code,wallIds}:TopologyError,how:How){
     return `${names.length>1?listed(names):'Two walls'} would lie on top of each other. ${advice(how)}`;
   }
   if(code==='collapsed')return `A room would have no floor left between its walls. ${advice(how)}`;
-  if(code==='thickness')return 'Enter the wall thickness in whole millimetres above zero, for example 100.';
+  if(code==='thickness')return `Enter the wall thickness ${inFeet()?'':'in whole millimetres '}above zero, for example ${inFeet()?'4 1/2"':100}.`;
   if(code==='length')return 'Enter a length above zero.';
   if(code==='coordinate')return 'That is too far away from the home. Enter a smaller number.';
   if(code==='limit')return 'This plan has more walls than the studio can measure. Delete some walls first.';
@@ -184,12 +184,12 @@ function aboutSize(plan:Plan,{code,message}:DimensionError,how:How){
   if(code==='locked')return `${objectName(plan,found(/^Wall (.+?) is locked/)?.[0]??'')} is locked, and this would change it. ${advice(how,'Unlock it')}`;
   if(code==='invalid'){
     const [name,side,now,next]=found(/^(.+) has a clear (width|depth) of (\S+) mm .* Try (\S+) mm/)??[];
-    if(name)return `${name} is ${now} mm ${side==='width'?'wide':'deep'} inside, and walls move in whole millimetres. Try ${next} mm.`;
+    if(name)return `${name} is ${length(Number(now))} ${side==='width'?'wide':'deep'} inside, and walls move in whole millimetres. Try ${length(Number(next))}.`;
     return `Enter a ${room?'size':'length'} above zero.`;
   }
   if(code==='conflict'){
-    const [length,verb,other]=found(/^At (\S+) mm, wall .+ would (reach|cut back past) wall (.+)\. Choose a length/)??[];
-    if(other)return `At ${length} mm this wall would ${verb==='reach'?'run into':'no longer reach'} ${objectName(plan,other)}. ${advice('length')}`;
+    const [at,verb,other]=found(/^At (\S+) mm, wall .+ would (reach|cut back past) wall (.+)\. Choose a length/)??[];
+    if(other)return `At ${length(Number(at))} this wall would ${verb==='reach'?'run into':'no longer reach'} ${objectName(plan,other)}. ${advice('length')}`;
     return 'The room would be too small to hold its name. Enter a larger size, or keep the other side fixed.';
   }
   const held=plan.openings.filter(({host})=>host===found(/of wall (.+) rebuilds the wall/)?.[0]);

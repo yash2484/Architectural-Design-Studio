@@ -3,7 +3,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Architectural Design Studio</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css">
+  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css">
   <script type="module" src="/workspace.ts"></script>
 </head><body>
 <a class="skip" href="#drawing">Skip to the picture</a>
@@ -15,9 +15,9 @@
   <button type="button" id="plan-options" popovertarget="plan-menu" aria-label="Rename, copy or delete this plan" title="Rename, copy or delete this plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
   <button type="button" id="new">New plan</button>
   <div class="modes"><button type="button" id="plan" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h8V4M12 20v-5"/></svg>Plan</button><button type="button" id="model" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button><button type="button" id="walk" aria-pressed="false" title="Walk through the home at eye level"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 5.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M8 21.5l2.8-5.7-.6-5.6 1.7-2.4 2.3 3 3 1M10.8 8.2L7.6 10l-.8 3.2M10.9 14.4l3.4 2.6 1.2 4.5"/></svg>Walk</button></div>
-  <div class="actions"><small id="saved" role="status">Opening…</small><button type="button" id="undo"><span class="arrow" aria-hidden="true">↶ </span>Undo</button><button type="button" id="redo"><span class="arrow" aria-hidden="true">↷ </span>Redo</button><button type="button" id="files">Files</button><button type="button" id="help">Help</button></div>
+  <div class="actions"><small id="saved" role="status">Opening…</small><button type="button" id="undo"><span class="arrow" aria-hidden="true">↶ </span>Undo</button><button type="button" id="redo"><span class="arrow" aria-hidden="true">↷ </span>Redo</button><button type="button" id="take-out">Export</button><button type="button" id="files">Files</button><button type="button" id="help">Help</button></div>
 </header>
-<div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
+<div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="menu-export">Print or export</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
 <main>
   <nav aria-label="Drawing tools"></nav>
   <section id="canvas" aria-label="Drawing area">
@@ -28,7 +28,7 @@
     </svg>
     <form id="begin" hidden novalidate>
       <h2>Start with one room</h2><p>Enter its size inside. You can move every wall later.</p>
-      <div class="pair"><label>Width (m)<input id="begin-width" inputmode="decimal" autocomplete="off" value="5"></label><label>Depth (m)<input id="begin-depth" inputmode="decimal" autocomplete="off" value="4"></label></div>
+      <div class="pair"><label>Width (<span id="begin-width-unit">m</span>)<input id="begin-width" inputmode="decimal" autocomplete="off" value="5"></label><label>Depth (<span id="begin-depth-unit">m</span>)<input id="begin-depth" inputmode="decimal" autocomplete="off" value="4"></label></div>
       <label>Name<input id="begin-name" maxlength="80" autocomplete="off" value="Living room"></label>
       <p id="begin-problem" role="alert"></p>
       <button type="submit" class="primary">Draw this room</button><button type="button" id="begin-walls">Draw walls myself</button><button type="button" id="begin-suggest">Suggest whole layouts</button>
@@ -61,10 +61,11 @@
       <section id="finishes" aria-label="Finishes" hidden></section>
     </div>
     <div class="block"><h2>Floor areas</h2><div id="areas"></div></div>
-      <div class="block"><h2>Drawing</h2><label><input id="art" type="checkbox" checked> Furniture reference</label><label><input id="draft" type="checkbox"> Plain lines</label><label><input id="snap" type="checkbox" checked> Snap to walls & 50 mm grid</label></div>
+      <div class="block"><h2>Drawing</h2><label><input id="art" type="checkbox" checked> Furniture reference</label><label><input id="draft" type="checkbox"> Plain lines</label><label><input id="snap" type="checkbox" checked> Snap to walls & <span id="grid-name">50 mm grid</span></label>
+        <fieldset class="units"><legend>Units</legend><div class="picks"><label class="pick"><input type="radio" name="units" value="metric" checked><span>Metric</span></label><label class="pick"><input type="radio" name="units" value="feet"><span>Feet and inches</span></label></div></fieldset></div>
   </aside>
 </main>
-<footer><span id="hint"></span><span>Concept plan · mm</span></footer><p id="said" class="sr-only" role="status"></p>
+<footer><span id="hint"></span><span>Concept plan · <button type="button" id="units">mm</button></span></footer><p id="said" class="sr-only" role="status"></p>
 <dialog id="welcome" aria-labelledby="welcome-title">
   <div class="welcome">
     <div class="top"><svg aria-hidden="true" class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21V8L12 2l10 6v13H2Zm7 0V10h13M15 10v6h7"/></svg><strong>Architectural Design Studio</strong><button type="button" id="skip">Skip</button></div>
@@ -89,6 +90,7 @@
     <li><b>Furnish.</b> Choose Furnish, pick an object and click a floor, in Plan or in 3D.</li>
     <li><b>Walk.</b> Drag to look around. Click or tap the floor to go there, or use the small plan. Evening turns the lamps on.</li>
     <li><b>Keep your work.</b> Plans are saved in this browser only. Files has a copy to download.</li>
+    <li><b>Take it with you.</b> Export prints the plan at a true scale, and saves it as a picture or as a drawing for CAD.</li>
   </ul>
   <div class="keys">
       <table><caption>Plan and 3D</caption><tr><th scope="row"><kbd>Enter</kbd></th><td>Keep the open change</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Drop it, or clear the selection</td></tr><tr><th scope="row"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></th><td>Move the selection, with Shift ten times as far</td></tr><tr><th scope="row"><kbd>R</kbd></th><td>Turn furniture</td></tr><tr><th scope="row"><kbd>Delete</kbd></th><td>Delete the selection</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>D</kbd></th><td>Copy furniture</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> <kbd>Z</kbd></th><td>Undo</td></tr><tr><th scope="row"><kbd>Space</kbd></th><td>Hold and drag to move the plan</td></tr><tr><th scope="row"><kbd>Alt</kbd></th><td>Hold to draw without snapping</td></tr><tr><th scope="row"><kbd>?</kbd></th><td>This help</td></tr></table>
@@ -96,5 +98,7 @@
   </div>
 </dialog>
 <dialog id="suggest" aria-labelledby="suggest-title"></dialog>
+<dialog id="export-sheet" aria-labelledby="export-title"></dialog>
+<div id="paper" aria-hidden="true"></div>
 <dialog id="dialog"><form method="dialog"><h1 id="title">Project files</h1><fieldset id="start" class="starts"><legend>Start from</legend><div id="starts"></div><button type="button" id="ask">Suggest layouts for my rooms …</button></fieldset><label id="nameLabel">Name<input maxlength="60" id="name" required></label><div id="transfer"><button type="button" id="download">Download project</button><label>Add the plans of a downloaded project<input type="file" id="upload" accept=".json"></label><div id="kept"></div></div><p id="problem" role="alert"></p><button type="submit" id="confirm" value="ok">Create</button><button type="submit" id="close" formnovalidate value="cancel">Close</button></form></dialog>
 </body></html>
