@@ -1,8 +1,20 @@
 # Project progress
 
-**Now:** PR 18 passed independent local review. The 3D journey now tests separate keystrokes and a rapid burst independently.
-**Next:** Verify the revised journey in CI before merging.
-**Waiting on you:** Approval before merging to the live site.
+**Now:** PR 18 holds easier editing, the Walk fixes, floor plan tracing and the centred top bar. Its independent reviews passed.
+**Next:** Merge after Yash's yes, then check the live site. After that, tests on real phones, in other browsers and with five people.
+**Waiting on you:** Approval to merge PR 18 to the live site.
+
+## 2026-12-30 — The top bar
+
+Yash chose option B of the mockup. Plan, 3D and Walk stay in the middle of the window for every plan name. Undo and Redo are arrows that show their name and keys on hover and focus, until they are pressed. **Files** holds Import floor plan, Open Studio backup, Download project and Recover saved copies. Export stays beside it, also on a phone, where the bar now has two rows instead of three. At 900 px and below, Help and the start screen are only in the menu of the plan.
+
+The README had old instructions and four old pictures. Both are renewed, and it links to the live site.
+
+**Checks by the author:** `npm run check` passed. Every journey group passed in Chromium 145 on this laptop. The new `header` journey measures the switch at 16 widths and fails on the old layout, which was 13 px off. The first run found that the label of Undo stayed over the drawing after a click. That is fixed in the app.
+
+**Independent review of b459422: PASS,** no blocking findings. A non-author Opus 5.6 reviewer drove the build at seven widths with and without touch, and ran the header, trace, recovery and phone journeys. Three remarks are fixed since: the label came back only on a second hover after the last Undo by keyboard, and the journey did not check the place of the Files menu or when Help shows. The reviewer has not seen these fixes.
+
+**Not checked:** Safari, Firefox, real phones, a screen reader and browser zoom.
 
 ## 2026-12-30 — Easier editing
 

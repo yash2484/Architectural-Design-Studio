@@ -781,7 +781,7 @@ function focusDrawing(){(model?sceneBox.querySelector('canvas'):svg)?.focus({pre
 // Once pressed, the words beside an arrow make room for what it changed, until the pointer or the focus comes back.
 for(const one of [button('undo'),button('redo')]){
   one.addEventListener('click',()=>one.classList.add('pressed'));
-  for(const back of ['pointerleave','focus'])one.addEventListener(back,()=>one.classList.remove('pressed'));
+  for(const back of ['pointerenter','pointerleave','focus'])one.addEventListener(back,()=>one.classList.remove('pressed'));
 }
 for(const [id,way] of [['undo',-1],['redo',1]] as const)button(id).onclick=()=>{
   undo(way);

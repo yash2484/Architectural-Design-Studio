@@ -21,12 +21,19 @@ module.exports=async(browser,url)=>{
         const where=`at ${width} px${hasTouch?' with touch':''}, letters ${spacing}, “${name.slice(0,9)}”`;
         assert.ok(Math.abs(middle-width/2)<=1,`the switch is ${middle-width/2} px off the middle ${where}`);
         assert.ok(boxes.some(one=>one.id==='take-out')&&boxes.some(one=>one.id==='files'),`Files and Export are in sight ${where}`);
+        assert.equal(boxes.some(one=>one.id==='help'),width>900,`Help is in sight above 900 px only, ${where}`);
         assert.ok(wide<=width,`no sideways scroll ${where}`);
         for(const [i,a] of boxes.entries()){
           assert.ok(a.left>=0&&a.right<=width,`${a.id} is in the window ${where}`);
           if(a.id==='project')assert.ok(a.right-a.left>=40,`the name has ${a.right-a.left} px ${where}`);
           for(const b of boxes.slice(i+1))assert.ok(a.right<=b.left+.5||b.right<=a.left+.5||a.bottom<=b.top+.5||b.bottom<=a.top+.5,`${a.id} and ${b.id} are apart ${where}`);
         }
+      }
+      // The menu is whole and nothing lies over it, in a wide window and on a phone.
+      for(const width of [1440,901,390,360]){
+        await p.setViewportSize({width,height:800});await p.locator('#files').click();
+        assert.deepEqual(await p.locator('#files-menu').evaluate(menu=>[...menu.querySelectorAll('button')].filter(one=>{const r=one.getBoundingClientRect();return r.left<0||r.right>innerWidth||r.bottom>innerHeight||[r.left+3,r.right-3].some(x=>document.elementFromPoint(x,r.y+r.height/2)!==one);}).map(one=>one.id)),[],`the menu is whole at ${width} px`);
+        await p.keyboard.press('Escape');
       }
       if(hasTouch)continue;
       await p.reload();await opened(p);await p.setViewportSize({width:1280,height:800});
@@ -41,6 +48,9 @@ module.exports=async(browser,url)=>{
       assert.equal(await p.evaluate(()=>document.activeElement.id),'undo');assert.ok(await tip.isVisible());
       // A press takes the words off the drawing. They come back with the pointer.
       await p.locator('#undo').click();assert.ok(await tip.isHidden());await p.mouse.move(640,500);await p.locator('#undo').hover({force:true});assert.ok(await tip.isVisible());await p.mouse.move(640,500);
+      // Pressed with the keyboard until nothing is left to undo, the first visit of the pointer shows them again.
+      await p.locator('#redo').click();await p.mouse.move(640,500);await p.locator('#undo').focus();await p.keyboard.press('Enter');assert.ok(await p.locator('#undo').isDisabled());
+      await p.locator('#undo').hover({force:true});assert.ok(await tip.isVisible(),'the words are back at once');await p.mouse.move(640,500);
       // Files opens, moves on and closes with the keyboard, and gives the focus back.
       const files=p.getByRole('button',{name:'Files',exact:true}),menu=p.locator('#files-menu'),focused=()=>p.evaluate(()=>document.activeElement.id);
       await files.focus();await p.keyboard.press('Enter');assert.ok(await menu.isVisible());
