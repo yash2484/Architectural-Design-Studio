@@ -1,8 +1,23 @@
 # Project progress
 
-**Now:** The printable sheet, feet and inches, and the DXF drawing are built. Their pull request waits for the independent review.
-**Next:** After the merge, test the studio on real phones, in Safari and Firefox, and with a screen reader.
-**Waiting on you:** Two decisions about [changes in words](design/WORDS.md), and a yes or no to Vercel. Your design inspiration for the outside can wait until after the first release.
+**Now:** The printable sheet, feet and inches, and the DXF drawing are built. Their pull request (16) passed the independent review and waits for your yes to merge.
+**Next:** After the merge, fix the four small remarks of the review, then test the studio on real phones, in Safari and Firefox, and with a screen reader.
+**Waiting on you:** A yes to merge, two decisions about [changes in words](design/WORDS.md), and a yes or no to Vercel. Your design inspiration for the outside can wait until after the first release.
+
+## 2026-12-29 — Second review of the sheet, feet and DXF: PASS
+
+**Verdict: PASS** for `17bd71a`, by a second reviewer that did not write the code (Opus 5.6, medium). It checked the fixes and what they could have broken. Only this file changed after that commit.
+
+**Evidence:** 638 unit tests, 6 speed limits, and the journeys `units`, `phone` and `1280` passed there. In 1,972 generated sheets with the real letters, no name or measurement left its margin, covered another or lay on a wall. The same script finds the earlier faults in `72c7ed6`. In 2,969 tries over every free length field in feet, no real change was swallowed.
+
+**Small points left open,** none of which blocks the merge:
+
+- In feet mode, `6699 mm` typed over 6700 mm counts as no change, because both read the same in feet.
+- On a sheet with very many rooms, the list is cut and does not explain every number on the plan. This was so in 35 of 296 generated homes on A4.
+- A name with one space and then many Chinese letters breaks at the space and can be shortened although there is room.
+- The sheet inherits a setting for digits from the page. It has no effect in the built app, but the sheet should set it itself. In four generated sheets a room number touched a wall.
+
+**Not checked:** Safari, Firefox, a Mac, a real phone, a real printer and AutoCAD.
 
 ## 2026-12-29 — First review of the sheet, feet and DXF: FAIL by one fault, and what was fixed
 
