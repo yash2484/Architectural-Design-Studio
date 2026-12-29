@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
 const {acquaint,opened,planMenu,sheet}=require('./visitor.cjs');
-const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
+const url=new URL('/',process.argv[2]||'http://127.0.0.1:5199').href;
 /** In a narrow window everything in the header is whole and apart, whatever it says about saving and also in a font with wider letters. */
 async function header(p,touch){
   await fits(p,touch);
@@ -178,7 +178,9 @@ async function recovery(browser){
     try{const q=await phone.newPage();await q.goto(url);await opened(q);await header(q,true);}finally{await phone.close();}
 
     await p.setViewportSize({width:1280,height:800});
-    await p.goto(new URL('/index.html',url).href);await at('draft').click();await at('plan').click();
+    // The address from before the first release still leads to the studio.
+    await p.goto(new URL('/workspace.html',url).href);await p.waitForURL(url);await opened(p);
+    await p.goto(new URL('/study.html',url).href);await at('draft').click();await at('plan').click();
     await p.getByRole('link',{name:'Open workspace'}).waitFor();
     assert.deepEqual(errors,[]);console.log('view passed',browser.version());
   }finally{await context.close();}

@@ -24,7 +24,7 @@ function picture({ width, height, symbol }: FurnitureCatalogEntry): string {
   return `<svg aria-hidden="true" width="${(w * scale).toFixed(1)}" height="${(h * scale).toFixed(1)}" viewBox="${-MARGIN} ${-MARGIN} ${w} ${h}">${symbol}</svg>`;
 }
 
-/** Fills the panel of `workspace.html`. `pick` starts placing an entry and `hint` explains the keys. */
+/** Fills the panel of `index.html`. `pick` starts placing an entry and `hint` explains the keys. */
 export function mountFurniturePanel(pick: (entry: FurnitureCatalogEntry) => void, hint: (text: string) => void): FurniturePanel {
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = el("furniture-panel"), list = el("catalog"), search = el<HTMLInputElement>("furniture-search");

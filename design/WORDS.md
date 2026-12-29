@@ -1,6 +1,6 @@
 # Changes asked for in words
 
-A plan, dated 2026-12-29. Nothing of it is built, and nothing has been spent. Yash decides whether and when it is built.
+A plan, dated 2026-12-29. Nothing of it is built, and nothing has been spent. On 2026-12-29 Yash accepted the costs. The first release is a free beta. If the studio becomes a product, this feature may go behind a subscription.
 
 ## What it does
 
@@ -68,7 +68,7 @@ The [decision brief](DECISION-BRIEF.md) sets a limit of $0.01 per request on ave
 
 Publish the first release without it. The studio is then only files, with no key, no running cost and nothing to abuse. Build steps 1 and 2 after the five test visitors, because what they try to do shows which wishes matter. Decide about the paid part with the results of step 2 in hand.
 
-## Decisions for Yash
+## Still open
 
-1. After the first release, as recommended, or before it?
-2. A paid account with a limit of $10 per month, once step 3 begins?
+1. The paid account and its limit, $10 per month in this plan, before step 3 begins.
+2. A subscription needs accounts, payments and a paid hosting plan. It gets a plan of its own when we come to it.

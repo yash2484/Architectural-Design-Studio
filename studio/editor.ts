@@ -60,7 +60,7 @@ document.body.innerHTML=`
   </aside>
   <section id="panel" aria-label="Tool options" hidden><div class="heading"><h2 id="panelTitle"></h2>${tool('close','Close panel')}</div><div id="panelBody"></div></section>
 </main>
-<footer><span id="hint"></span><span>Millimetres</span><a href="/">DXF study ↗</a></footer>`;
+<footer><span id="hint"></span><span>Millimetres</span><a href="/study.html">DXF study ↗</a></footer>`;
 
 function el<T extends Element=HTMLElement>(id:string):T {
   const node=document.getElementById(id);

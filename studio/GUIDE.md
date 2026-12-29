@@ -1,6 +1,6 @@
 # Guide
 
-How to use the workspace at `/workspace.html`. The [README](../README.md) explains how to start it.
+How to use the studio. The [README](../README.md) explains how to start it.
 
 - [Start](#start)
 - [Preview and apply](#preview-and-apply)
@@ -133,7 +133,7 @@ To place furniture without a mouse, type in the search field and press Enter, or
 
 These pages came before the workspace. They do not save projects.
 
-**DXF study**, at `/`. It moves one wall in a fixed bedroom plan. **Export DXF** downloads that plan at 1:1 in millimetres on four layers, with walls as outlines and furniture as rectangles. Labels, native dimension objects and materials are left out. Before you use the drawing, check the 11,200 mm inside span and a 900 mm bedroom door. **Import DXF** opens another drawing as a read-only reference: ASCII files up to 4 MiB with up to 128 visible layers of lines. The preview lists what it skipped. Choose the units if the file has no scale.
+**DXF study**, at `/study.html`. It moves one wall in a fixed bedroom plan. **Export DXF** downloads that plan at 1:1 in millimetres on four layers, with walls as outlines and furniture as rectangles. Labels, native dimension objects and materials are left out. Before you use the drawing, check the 11,200 mm inside span and a 900 mm bedroom door. **Import DXF** opens another drawing as a read-only reference: ASCII files up to 4 MiB with up to 128 visible layers of lines. The preview lists what it skipped. Choose the units if the file has no scale.
 
 **Editor prototype**, at `/editor.html`. It tries one divider wall in Willow House and in a studio office, with a history for the session.
 

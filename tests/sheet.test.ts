@@ -74,7 +74,12 @@ test('a room that is too small for its name gets a number, and the list says whi
   const {svg}=make(banyanPlan),all=texts(svg).map(({text})=>text);
   for(const {name} of banyanPlan.rooms)assert.ok(all.some(text=>text===name||new RegExp(`^\\d+ {2}${name.replace(/[()]/g,'\\$&')}$`).test(text)),name);
   for(const text of all.filter(one=>/^\d+ {2}/.test(one)))assert.ok(all.includes(text.split(' ')[0] as string),`the plan shows ${text}`);
-  const many=make(terrace(40,1500,4000)).svg;assert.match(many,/and \d+ more rooms/);
+  // The list has no room for 60 rooms. Every number on the plan is in it nevertheless, and each number is there once.
+  for(const plan of [terrace(60,1500,4000),turned(terrace(60,1500,4000))]){
+    const {svg:many}=make({...plan,rooms:plan.rooms.map((room,i)=>({...room,name:i%9?`A long name for room ${i}`:'R'}))});assert.match(many,/and \d+ more rooms/);
+    const marks=[...many.matchAll(/stroke="#fff"[^>]*>(\d+)<\/text>/g)].map(([,mark])=>mark).filter(mark=>Number(mark)<=60),listed=texts(many).flatMap(({text})=>/^(\d+) {2}/.exec(text)?.[1]??[]);
+    assert.ok(marks.length>5);assert.deepEqual(marks.toSorted(),listed.toSorted());
+  }
 });
 
 test('what a name holds stays text, and the picture needs nothing from the page',()=>{
@@ -98,6 +103,7 @@ test('names in wide letters stay within the page, on two lines at most',()=>{
     for(const {text,x} of list)assert.ok(x+roomy(text,2.5)<=width-10-roomy('12.92 m²',2.5)+1,`"${text}" leaves room for the floor area`);
   }
   assert.deepEqual(texts(make(willowPlan,{name:names[0] as string}).svg).filter(({size})=>size===5).map(({text})=>text).join(''),names[0],'a name with 14 letters is whole');
+  const mixed=texts(make(willowPlan,{name:`Flat ${names[0]}`}).svg).filter(({size})=>size===5).map(({text})=>text);assert.ok((mixed[0]?.length??0)>8,`the first line is used: ${mixed}`);
 });
 
 test('a plan without walls has no sheet',()=>{

@@ -27,18 +27,18 @@ Agreed with Yash on 2026-12-25. Steps 1 to 3 are done. On 2026-12-26 Yash asked 
 13. **The outside, designed again.** Yash will send pictures to start from. See below.
 14. **Two levels with stairs,** then irregular sites, roofs and terrain.
 
-On 2026-12-29 Yash put steps 9 and 10 first. Everything else on the list comes after the first release, step 8 included unless he decides otherwise.
+On 2026-12-29 Yash put steps 9 and 10 first. Everything else on the list comes after the first release. Changes in words may later become a paid part. That would need accounts and payments, which are not planned yet.
 
 ### The first release
 
-1. The printable sheet, feet and inches, and DXF. Built, in review.
+1. The printable sheet, feet and inches, and DXF. Done and merged on 2026-12-29.
 2. Test on real phones, Safari, Firefox and a weaker laptop.
 3. Check accessibility with a real screen reader.
 4. Five people try it without help. Four of them should finish a home in 15 minutes.
-5. Prepare the site. The bare address must open the studio, where it now opens an earlier study. A first visit has to load within 5 seconds at 20 Mbps.
-6. Publish, after Yash approves it.
+5. Prepare the site. The bare address opens the studio, and a first visit loads within 5 seconds at 20 Mbps.
+6. Publish as a free beta, after Yash approves it.
 
-**Where to publish:** Vercel is the recommendation. The studio is 1.2 MB of files, and Vercel builds a preview for each pull request and can later run the one small function that [changes in words](design/WORDS.md) need. Its free plan allows [personal, non-commercial use](https://vercel.com/docs/limits/fair-use-guidelines) and [100 GB of traffic per month](https://vercel.com/pricing). As soon as the studio earns money it needs the plan for $20 per month. Cloudflare is the alternative then: it [does not charge for or limit requests for files](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). Moving between the two is easy while the studio is only files.
+**Where to publish:** Vercel, agreed with Yash on 2026-12-29. He sets it up himself or asks for it. `vercel.json` holds the build settings, so an import needs no others. Importing the repository publishes it at once. The studio is 1.2 MB of files, and Vercel builds a preview for each pull request and can later run the one small function that [changes in words](design/WORDS.md) need. Its free plan allows [personal, non-commercial use](https://vercel.com/docs/limits/fair-use-guidelines) and [100 GB of traffic per month](https://vercel.com/pricing). As soon as the studio earns money it needs the plan for $20 per month. Cloudflare is the alternative then: it [does not charge for or limit requests for files](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). Moving between the two is easy while the studio is only files.
 
 A second example home comes with steps 1 and 2: an apartment with five bedrooms, a hall and a kitchen (5BHK). It shows how the studio copes with a larger plan and with a home inside a building.
 

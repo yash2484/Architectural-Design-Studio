@@ -29,12 +29,14 @@ function fitting(text:string,room:number,size:number,bold:boolean,end=''){
 }
 /** As much of a text as there is room for. */
 export const short=(text:string,size:number,room:number,bold=false)=>wide(text,size,bold)<=room?text:`${fitting(text,room,size,bold,'…').trimEnd()}…`;
-/** A text on several lines. A word that is longer than a line goes on in the next one. What does not fit on the last line is cut. */
+/** A text on several lines. A word that is longer than a line fills it and goes on in the next one. What does not fit on the last line is cut. */
 export function lines(text:string,size:number,room:number,most:number,bold=false):string[]{
   const kept:string[]=[];
   let rest=text.trim().replace(/\s+/g,' ');
   while(rest&&kept.length<most-1&&wide(rest,size,bold)>room){
-    const part=fitting(rest,room,size,bold),space=rest[part.length]===' '?part.length:part.lastIndexOf(' '),cut=space>0?space:part.length;
+    const part=fitting(rest,room,size,bold),space=rest[part.length]===' '?part.length:part.lastIndexOf(' ');
+    // A word that needs more than a line of its own begins right here, or most of this line would stay empty.
+    const next=rest.slice(space+1).split(' ',1)[0] as string,cut=space>0&&(space===part.length||wide(next,size,bold)<=room)?space:part.length;
     kept.push(rest.slice(0,cut));rest=rest.slice(cut).trimStart();
   }
   return rest?[...kept,short(rest,size,room,bold)]:kept;

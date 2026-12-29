@@ -44,7 +44,7 @@ After a failed review, search for the same fault in other rooms, views and sizes
 
 ## Look at it by hand
 
-`npm run dev` prints the address, usually http://localhost:5173. The app is at `/workspace.html`. Take screenshots at 1280 × 800 and 390 × 844, and look at them.
+`npm run dev` prints the address, usually http://localhost:5173. The app is at `/`. Take screenshots at 1280 × 800 and 390 × 844, and look at them.
 
 ## Report
 

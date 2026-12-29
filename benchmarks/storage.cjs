@@ -1,7 +1,7 @@
 // Isolated browser profile. Times a complete save and a reload to interactive controls.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
-const url=new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href;
+const url=new URL('/',process.argv[2]||'http://127.0.0.1:5199').href;
 const p95=values=>values.sort((a,b)=>a-b)[Math.ceil(.95*values.length)-1];
 (async()=>{
   const browser=await chromium.launch({executablePath:chromium.executablePath()});

@@ -80,7 +80,7 @@ module.exports=async(browser,url,only='')=>{
       assert.deepEqual(await a.json(()=>a.p.getByRole('button',{name:/Download project set aside/}).click()),damaged);
     },
     async 'storage that cannot be opened is explained'(context,errors){
-      const a=await tab(context,errors);await a.p.goto(new URL('/index.html',url).href);
+      const a=await tab(context,errors);await a.p.goto(new URL('/study.html',url).href);
       // A newer database version makes the real open request fail.
       await a.p.evaluate(()=>new Promise(resolve=>{const open=indexedDB.open('plan-studio-local',2);open.onupgradeneeded=()=>open.result.createObjectStore('projects');open.onsuccess=()=>{open.result.close();resolve();};}));
       await a.open();await a.notice(/storage could not be opened/).waitFor();
@@ -95,7 +95,7 @@ module.exports=async(browser,url,only='')=>{
       assert.equal(await a.warned(),false,'a preview is not applied work');
       await a.edit(100);await a.saved();assert.equal(await a.warned(),false);
       // Another connection holds the store, so the next save really waits.
-      const b=await tab(context,errors);await b.p.goto(new URL('/index.html',url).href);
+      const b=await tab(context,errors);await b.p.goto(new URL('/study.html',url).href);
       await b.p.evaluate(()=>new Promise(resolve=>{
         const open=indexedDB.open('plan-studio-local');
         open.onsuccess=()=>{const store=open.result.transaction('projects','readwrite').objectStore('projects');
@@ -142,13 +142,13 @@ module.exports=async(browser,url,only='')=>{
     async 'saving works again after the browser closes the connection'(context,errors){
       const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
       // Clearing this site's data in another tab closes the connection this page holds.
-      const b=await tab(context,errors);await b.p.goto(new URL('/index.html',url).href);
+      const b=await tab(context,errors);await b.p.goto(new URL('/study.html',url).href);
       await b.p.evaluate(()=>new Promise(resolve=>{indexedDB.deleteDatabase('plan-studio-local').onsuccess=resolve;}));
       await a.edit(50);await a.saved();assert.equal((await a.p.evaluate(read,'workspace')).plan.revision,2);
     },
     async 'a project saved after site data was cleared is not overwritten'(context,errors){
       const a=await tab(context,errors);await a.open();await a.edit(100);await a.saved();
-      const b=await tab(context,errors);await b.p.goto(new URL('/index.html',url).href);
+      const b=await tab(context,errors);await b.p.goto(new URL('/study.html',url).href);
       await b.p.evaluate(()=>new Promise(resolve=>{indexedDB.deleteDatabase('plan-studio-local').onsuccess=resolve;}));
       // A new project reaches the same revision number as the one the first tab saved.
       await b.open();await b.edit(-100);await b.saved();const theirs=await b.p.evaluate(read);
@@ -259,7 +259,7 @@ module.exports=async(browser,url,only='')=>{
 };
 if(require.main===module)(async()=>{
   const {chromium}=require('playwright'),browser=await chromium.launch({executablePath:chromium.executablePath()});
-  try{await module.exports(browser,new URL('/workspace.html',process.argv[2]||'http://127.0.0.1:5199').href,process.argv[3]);}
+  try{await module.exports(browser,new URL('/',process.argv[2]||'http://127.0.0.1:5199').href,process.argv[3]);}
   catch(e){console.error(e.message);process.exitCode=1;}
   finally{await browser.close();}
 })();
