@@ -67,6 +67,23 @@ export function record(doc:Project,plan:Plan) {
   return replace(doc,b=>({...b,steps:[...b.steps.slice(0,b.cursor+1),plan],cursor:b.cursor+1}));
 }
 
+/** Puts a plan in the place of the last step, for a change that goes on, such as an arrow key pressed several times. */
+export function amend(doc:Project,plan:Plan) {
+  return replace(doc,b=>{
+    const step=b.steps[b.cursor];
+    if(!step||!b.cursor) throw new Error('No step to go on with');
+    return {...b,steps:[...b.steps.slice(0,b.cursor),{...plan,revision:step.revision}]};
+  });
+}
+
+/** Drops the last step, for a change that came to nothing. Unlike an undo it cannot be done again. */
+export function takeBack(doc:Project) {
+  return replace(doc,b=>{
+    if(!b.cursor) throw new Error('No step to take back');
+    return {...b,steps:b.steps.slice(0,b.cursor),cursor:b.cursor-1};
+  });
+}
+
 export function travel(doc:Project,delta:-1|1) {
   return replace(doc,b=>({...b,cursor:b.cursor+delta}));
 }
