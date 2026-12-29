@@ -59,7 +59,7 @@ function placeMeasure({field,length,vertical,along,sides}:Measure,occupied:Box[]
 }
 
 /** Centre of the box, or of the roomiest horizontal band when that centre lies outside the floor. */
-function labelPoint(outline:readonly Point[]):Point{
+export function labelPoint(outline:readonly Point[]):Point{
   const {minX,maxX,minY,maxY}=bounds(outline),centre={x:(minX+maxX)/2,y:(minY+maxY)/2};
   if(contains(outline,centre))return centre;
   const levels=[...new Set(outline.map(p=>p.y))].sort((a,b)=>a-b);
@@ -81,7 +81,7 @@ function labelPoint(outline:readonly Point[]):Point{
 
 /** A preview keeps the objects it does not change, so each is worked out once. */
 const ART=new WeakMap<Item,string>();
-function artOf(item:Item){
+export function artOf(item:Item){
   const known=ART.get(item);
   if(known!==undefined)return known;
   const [,,w,h]=item.footprint;
