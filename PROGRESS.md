@@ -1,8 +1,36 @@
 # Project progress
 
-**Now:** The realism phase is merged into `main` (pull request 15, 2026-12-28), after an independent PASS and green tests on GitHub.
-**Next:** Brainstorm the outside with Yash, starting from [the vision](design/OUTSIDE.md). The small fault with mirrors on all four walls of a room can be fixed along with it.
-**Waiting on you:** Your design inspiration for the outside. Nothing of it is built before we agree.
+**Now:** The printable sheet, feet and inches, and the DXF drawing are built. Their pull request waits for the independent review.
+**Next:** After the merge, test the studio on real phones, in Safari and Firefox, and with a screen reader.
+**Waiting on you:** Two decisions about [changes in words](design/WORDS.md), and a yes or no to Vercel. Your design inspiration for the outside can wait until after the first release.
+
+## 2026-12-29 — A printable sheet, feet and inches, and DXF
+
+Yash asked for these three before the first release. The outside and two versions side by side come after it. Changes in words got a [plan with costs](design/WORDS.md) and no code.
+
+**Built:**
+
+- **Export** shows the plan on A4, A3, Letter or Tabloid at the largest standard scale that fits, to print or to save as PDF or PNG.
+- **Feet and inches** everywhere a length is shown or typed. The plan keeps millimetres. Looking at a plan in feet, or typing the text that stands there already, changes nothing in it.
+- **DXF** at 1:1 in millimetres or inches, with seven layers. A delegate (Opus 5.6) wrote this part.
+
+**Checked by the author:**
+
+| What | Result |
+| --- | --- |
+| Lint, types, unit tests, speed limits | Pass: 637 tests and 6 limits |
+| Journeys in Chromium | All 17 parts pass. The new part `units` was seen failing twice, once without the paper size and once without the exact lengths |
+| Printed PDF on all 4 papers, in both units | One page each, right paper size, and the home measures exactly the scale that the sheet names |
+| DXF opened in LibreCAD 2.2.0 | Both homes in both units. Willow 8,000 mm deep and its door 900 mm. Banyan 17,000 mm (17,001 in one of the two files, from the resolution of the PDF that was measured) and its front door 1,000 mm |
+| Time to show the sheet, Banyan, p95 of 30 | 337 ms, with a limit of 2 s. PNG takes 1.0 s and DXF 0.4 s |
+
+The laptop ran on battery for the times and the speed limits.
+
+**One expectation changed:** the journey `starts` counted all radio buttons on the page. The two for units made five out of three, so it now counts only those of its own question.
+
+**One part failed first:** `suggest` waited 10.8 s and 5.0 s for its layouts while other programs used the processor. Its limit is 4 s. Run again, two times on the old build and two times on the new one, both took 2.1 to 3.4 s and passed.
+
+**Not checked:** AutoCAD, a real printer, Safari and Firefox, and a real phone. The DXF's measurements are lines and text, so they do not follow when someone stretches the drawing.
 
 ## 2026-12-28 — Third review of the realism phase: PASS
 

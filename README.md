@@ -40,6 +40,12 @@ The studio compares arrangements of rooms, furnishes them and shows only plans t
 
 It handles rectangular homes with one level, two or three bedrooms and one bathroom. Large homes come out sparsely furnished. The rules hold planning values, not a building code.
 
+### On paper
+
+![Willow House on an A4 sheet at 1:75, with measurements, a scale bar and a list of rooms](design/pictures/sheet.webp)
+
+**Export** puts the plan on one sheet at the largest standard scale that fits, such as 1:75, or 1/8" = 1' in feet. Print it, save it as PDF or PNG, or give an architect the DXF drawing.
+
 ### On a phone
 
 ![Willow House on a phone: a wall being moved in the plan, the 3D view and the walk](design/pictures/phone.webp)
@@ -51,23 +57,22 @@ The studio is made for a desktop first. On a small screen you can still view, ed
 | Area | What you can do |
 | --- | --- |
 | Suggested layouts | Enter the size of a home with two or three bedrooms, and compare up to three furnished plans with their areas and drawbacks |
-| Plan | Start with a room by its size, draw and move walls, add doors, windows and passages, name rooms, and set clear room sizes in millimetres |
+| Plan | Start with a room by its size, draw and move walls, add doors, windows and passages, name rooms, and set clear room sizes |
 | Furniture | Place 42 kinds of object, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
 | 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
 | Walk | Explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home, and a small plan to find your way, by day or in the evening with the lamps on |
 | Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |
+| Units | Read and type every length in millimetres, or in feet and inches |
+| Print | Put a plan on A4, A3, Letter or Tabloid at a true scale, with measurements and a list of rooms, or save it as a picture |
 | Projects | Keep several plans, rename, copy and delete them, undo and redo after a reload, and save or import a JSON backup |
 | Phones and tablets | Swipe and pinch the plan, tap to select, and walk with a stick on the screen |
-| CAD | Export the older bedroom study as DXF, and view the lines of another DXF file as a reference |
+| CAD | Save a plan as a 1:1 DXF drawing with walls, doors, windows, furniture, rooms and measurements on layers of their own |
 
 ## What comes next
 
-You can draw, furnish, edit, walk through and save a home today. The next features are:
+You can draw, furnish, edit, walk through, print and save a home today. Next is the first public release, after tests on real phones, in other browsers and with five people who have not seen the studio before.
 
-1. Changes asked for in words, which you see before you accept them
-2. Two versions side by side, a printable sheet and a DXF export of your own plan
-
-[PROJECT.md](PROJECT.md#order-of-the-next-features) has the full order, including realistic pictures, a new outside view and homes with two levels.
+[PROJECT.md](PROJECT.md#order-of-the-next-features) has the full order after that. It includes [changes asked for in words](design/WORDS.md), two versions side by side, a new outside view and homes with two levels.
 
 ## How it works
 
@@ -78,6 +83,7 @@ flowchart LR
   B -->|invalid| D[Message, plan unchanged]
   C -->|Apply| E[Project history in the browser]
   E --> F[JSON backup]
+  E --> G[Sheet, picture and DXF]
 ```
 
 The [plan engine](packages/plan/README.md) stores walls, openings, rooms and furniture in millimetres. It finds the rooms from the connected walls and checks each edit before you can apply it. Edits in 3D go through the same engine, so moving a sofa there saves the same plan as moving it in Plan.
@@ -144,6 +150,7 @@ Read [PROJECT.md](PROJECT.md) for scope, [PRODUCT.md](PRODUCT.md) for goals, [CO
 
 - Homes have one level, without a roof or a designed outside.
 - We test in Chromium on Windows and Linux, with touch simulated at phone size. Real phones and tablets, Firefox and Safari have had little testing.
+- The DXF drawing opens in LibreCAD. We have not tried AutoCAD. Its measurements are lines and text, so they do not follow when someone stretches the drawing.
 - The plans are concepts. Ask a qualified professional before you build from one.
 
 ## License

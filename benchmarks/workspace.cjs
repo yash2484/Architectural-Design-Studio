@@ -199,7 +199,7 @@ async function starts(browser,width,height){
 
     await at('new').click();
     await p.getByRole('group',{name:'Start from'}).waitFor();
-    assert.equal(await p.getByRole('radio').count(),3);
+    assert.equal(await p.getByRole('group',{name:'Start from'}).getByRole('radio').count(),3);
     assert.deepEqual([await start(),await name()],['blank','Blank plan']);
     assert.equal(await p.evaluate(()=>document.activeElement.value),'blank','the keyboard starts at the choice');
     await p.keyboard.press('ArrowDown');assert.deepEqual([await start(),await name()],['willow','Willow House 2']);
