@@ -8,20 +8,11 @@ import { furnitureBounds, furnitureHeights, liesFlat } from "../packages/plan/fu
 import type { Box, FurnitureKind, Item, Opening, Plan, Point } from "../packages/plan/model.ts";
 import { BODY_MM, type Route, roomId, type Stand, walkable } from "../packages/plan/walk.ts";
 import { wall } from "./grids.ts";
+import { fault, solidBoxes } from "./looks.ts";
 
 const HALF = BODY_MM.width / 2;
 const prepare = (plan: Plan) => walkable(plan, analyze(plan));
 
-/** Everything in the way of a body, collected here on its own and not as the code under test does it. */
-function solidBoxes(plan: Plan): Box[] {
-  const view = analyze(plan), boxes = [...view.solids.values()].flat();
-  for (const opening of plan.openings) {
-    const cut = view.cuts.get(opening.id) as Box, host = plan.walls.find(({ id }) => id === opening.host);
-    if (opening.kind === "window") boxes.push(cut);
-    if (opening.kind === "door") boxes.push(doorGeometry(opening, cut, host?.start.y === host?.end.y).leaf);
-  }
-  return [...boxes, ...plan.items.filter(item => !liesFlat(item) && furnitureHeights(item)[0] < BODY_MM.head).map(furnitureBounds)];
-}
 /** The box that a body at `p` reaches into, if any. */
 const inside = (boxes: readonly Box[], { x, y }: Point) =>
   boxes.find(([left, top, w, h]) => x + HALF > left && x - HALF < left + w && y + HALF > top && y - HALF < top + h);
@@ -303,28 +294,6 @@ test("a walk starts in the selected room, beside the selected object, or else in
   }
 });
 
-/** What is wrong with the place and the first look of a stand: it has to be in its room and look into it, with nothing right ahead, and more than half of the picture has to show the home and not something near. */
-function fault(plan: Plan, floor: ReturnType<typeof prepare>, { at, towards }: Stand, id: string) {
-  const angle = Math.atan2(towards.y - at.y, towards.x - at.x), room = floor.room(at), boxes = solidBoxes(plan);
-  if (!room || (id && room !== id)) return "is somewhere else";
-  /** How far it is in a direction to a wall, a door leaf or what stands there, or to the space beside it. */
-  const free = (way: number, beside = 0) => Math.min(...boxes.map(([x, y, w, h]) => {
-    let enter = 0, leave = Infinity;
-    for (const [from, by, low, high] of [[at.x, Math.cos(way), x - beside, x + w + beside], [at.y, Math.sin(way), y - beside, y + h + beside]] as const) {
-      const one = (low - from) / by, other = (high - from) / by;
-      enter = Math.max(enter, Math.min(one, other));
-      leave = Math.min(leave, Math.max(one, other));
-    }
-    return enter < leave ? enter : Infinity;
-  }));
-  // The middle does not look exactly along an axis, where a line could slip between two parts of a wall.
-  const ahead = free(angle + 1e-5, 40), picture = Array.from({ length: 41 }, (_, i) => free(angle + (i / 40 - 0.5) * 1.24 + 1e-5));
-  if (ahead < 1000) return `looks at something ${Math.round(ahead)} mm away`;
-  if (floor.room({ x: at.x + Math.cos(angle) * 1000, y: at.y + Math.sin(angle) * 1000 }) !== room) return "looks out of the room";
-  if (picture.filter(far => far < 600).length > 20) return "has something near in most of the picture";
-  return picture.filter(far => far === Infinity).length > 20 ? "shows mostly what is outside" : "";
-}
-
 test("in a small home that someone draws, a walk and every room start inside and look into the room", () => {
   const bare = pair(), wrong: string[] = [];
   let homes = 0;
@@ -409,25 +378,24 @@ test("only the heights that furniture has anyway decide what is in the way", () 
 
 test("someone set down on the plan stands right there, or at the nearest free place of the same room", () => {
   const table = piece("coffee-table", [1500, 1500, 1000, 1000]), floor = prepare(pair([between], [table]));
-  assert.deepEqual(floor.drop({ x: 3000, y: 3000 }, 0)?.at, { x: 3000, y: 3000 }, "a free place");
-  const beside = floor.drop({ x: 2400, y: 2000 }, 0)?.at ?? assert.fail();
+  assert.deepEqual(floor.drop({ x: 3000, y: 3000 })?.at, { x: 3000, y: 3000 }, "a free place");
+  const beside = floor.drop({ x: 2400, y: 2000 })?.at ?? assert.fail();
   assert.ok(floor.free(beside) && Math.abs(beside.x - 2500 - HALF) < 1 && beside.y === 2000, `${beside.x}, ${beside.y}`);
-  for (const [x, room] of [[3890, "left"], [4110, "right"]] as const) assert.equal(floor.room(floor.drop({ x, y: 500 }, 0)?.at ?? assert.fail()), room, "at the foot of a wall one stays on that side");
-  assert.ok(floor.room(floor.drop({ x: 4000, y: 500 }, 0)?.at ?? assert.fail()), "on a wall inside the home");
-  assert.ok(floor.room(floor.drop({ x: 20, y: 2000 }, 0)?.at ?? assert.fail()), "on an outside wall one stays inside");
-  for (const p of [{ x: -200, y: 2000 }, { x: 9000, y: 2000 }, { x: 2000, y: -5000 }]) assert.equal(floor.drop(p, 0), undefined, "outside");
-  assert.equal(prepare({ ...pair(), walls: [], rooms: [] }).drop({ x: 0, y: 0 }, 0), undefined, "no home");
+  for (const [x, room] of [[3890, "left"], [4110, "right"]] as const) assert.equal(floor.room(floor.drop({ x, y: 500 })?.at ?? assert.fail()), room, "at the foot of a wall one stays on that side");
+  assert.ok(floor.room(floor.drop({ x: 4000, y: 500 })?.at ?? assert.fail()), "on a wall inside the home");
+  assert.ok(floor.room(floor.drop({ x: 20, y: 2000 })?.at ?? assert.fail()), "on an outside wall one stays inside");
+  for (const p of [{ x: -200, y: 2000 }, { x: 9000, y: 2000 }, { x: 2000, y: -5000 }]) assert.equal(floor.drop(p), undefined, "outside");
+  assert.equal(prepare({ ...pair(), walls: [], rooms: [] }).drop({ x: 0, y: 0 }), undefined, "no home");
 });
 
-test("someone set down keeps looking the same way where that is open, and into the room where it is not", () => {
-  const floor = prepare(pair()), EAST = 0, WEST = Math.PI;
-  assert.equal(floor.drop({ x: 1000, y: 2000 }, EAST)?.towards, undefined, "three metres to look");
-  const { at, towards } = floor.drop({ x: 3500, y: 2000 }, EAST) ?? assert.fail();
-  assert.ok(towards && towards.x < at.x, "a wall right ahead turns the view");
-  assert.equal(floor.drop({ x: 3500, y: 2000 }, WEST)?.towards, undefined);
+test("someone set down looks into the room, from the same place always the same way, and not out of the front door", () => {
+  const floor = prepare(pair()), way = ({ at, towards }: Stand) => ({ x: Math.sign(Math.round(towards.x - at.x)), y: Math.sign(Math.round(towards.y - at.y)) });
+  assert.equal(way(floor.drop({ x: 3500, y: 2000 }) ?? assert.fail()).x, -1, "away from the wall in the east");
+  assert.equal(way(floor.drop({ x: 500, y: 2000 }) ?? assert.fail()).x, 1, "away from the wall in the west");
+  assert.deepEqual(floor.drop({ x: 500, y: 2000 }), floor.drop({ x: 500, y: 2000 }));
   // The front door of Willow is open, but what is behind it is not the home.
-  const home = prepare(willowPlan), door = home.start("") ?? assert.fail(), out = home.drop(door.at, WEST) ?? assert.fail();
-  assert.ok(out.towards && out.towards.x > out.at.x, "not out of the front door");
+  const home = prepare(willowPlan), door = home.start("") ?? assert.fail();
+  assert.equal(way(home.drop(door.at) ?? assert.fail()).x, 1);
 });
 
 test("where furniture cuts a room in two, a walk stands in the part that leads on", () => {
@@ -445,7 +413,7 @@ test("where furniture cuts a room in two, a walk stands in the part that leads o
       shut += closed.length;
       assert.ok(leads(floor.spot(room)?.at ?? assert.fail()), `${id}: a walk from ${room}`);
       for (const p of closed) {
-        const found = floor.drop(p, 0)?.at ?? assert.fail();
+        const found = floor.drop(p)?.at ?? assert.fail();
         assert.ok(leads(found) && floor.room(found) === room, `${id}: a click at ${p.x}, ${p.y} in ${room}`);
       }
     }
@@ -466,7 +434,7 @@ test("in both homes everyone set down anywhere has room, stays in the room they 
     const door = floor.start("")?.at ?? assert.fail(), across = Math.max(...solid.map(([x, , w]) => x + w)), down = Math.max(...solid.map(([, y, , h]) => y + h));
     let placed = 0;
     for (let i = 0; i < 1500; i++) {
-      const p = { x: random() * (across + 1000) - 500, y: random() * (down + 1000) - 500 }, yaw = random() * 2 * Math.PI, room = floor.room(p), found = floor.drop(p, yaw);
+      const p = { x: random() * (across + 1000) - 500, y: random() * (down + 1000) - 500 }, room = floor.room(p), found = floor.drop(p);
       if (room) assert.ok(found, `${name} ${room}`);
       if (!found) continue;
       placed++;
@@ -477,7 +445,7 @@ test("in both homes everyone set down anywhere has room, stays in the room they 
       const leads = (from: Point) => floor.route(from, door)?.end === "there";
       assert.ok(leads(found.at), `${name} ${p.x}, ${p.y} leads to a place without a way out`);
       if (floor.free(p) && room && leads(p)) assert.deepEqual(found.at, p);
-      const way = found.towards ? Math.atan2(found.towards.y - found.at.y, found.towards.x - found.at.x) : yaw, walls = solid;
+      const way = Math.atan2(found.towards.y - found.at.y, found.towards.x - found.at.x), walls = solid;
       for (let far = 0; far < 600; far += 50) {
         const q = { x: found.at.x + Math.cos(way) * far, y: found.at.y + Math.sin(way) * far };
         assert.ok(!walls.some(([x, y, w, h]) => q.x > x && q.x < x + w && q.y > y && q.y < y + h), `${name} ${p.x}, ${p.y} looks at a wall ${far} mm away`);

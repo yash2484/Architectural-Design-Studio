@@ -35,7 +35,7 @@ module.exports=async(browser,url,only='')=>{
       notice:text=>p.locator('#notices').getByText(text),
       action:name=>p.locator('#notices').getByRole('button',{name,exact:true}),
       saved:()=>p.getByText('Saved locally',{exact:true}).waitFor(),
-      edit:async mm=>{await at('element').selectOption('partition');await at('delta').fill(String(mm));await at('apply').click();},
+      edit:async mm=>{await at('element').selectOption('partition');await at('delta').fill(String(mm));await p.keyboard.press('Enter');},
       point:(x,y)=>at('drawing').evaluate((svg,[x,y])=>{const q=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [q.x,q.y];},[x,y]),
       download:async click=>{const [file]=await Promise.all([p.waitForEvent('download'),click()]);return file.path();},
       json:async click=>JSON.parse(await readFile(await t.download(click),'utf8')),
@@ -91,9 +91,9 @@ module.exports=async(browser,url,only='')=>{
     },
     async 'leaving warns only while an applied change is not stored'(context,errors){
       const a=await tab(context,errors);await a.open();
-      await a.at('element').selectOption('partition');await a.at('delta').fill('100');assert.ok(await a.at('apply').isEnabled());
-      assert.equal(await a.warned(),false,'a preview is not applied work');
-      await a.edit(100);await a.saved();assert.equal(await a.warned(),false);
+      await a.at('element').selectOption('partition');await a.at('delta').fill('100');assert.equal(await a.at('saved').textContent(),'Editing…');
+      assert.equal(await a.warned(),true,'leaving commits a valid field and warns while saving');
+      await a.saved();assert.equal((await a.p.evaluate(read,'workspace')).plan.revision,1);assert.equal(await a.warned(),false);
       // Another connection holds the store, so the next save really waits.
       const b=await tab(context,errors);await b.p.goto(new URL('/study.html',url).href);
       await b.p.evaluate(()=>new Promise(resolve=>{
@@ -114,7 +114,7 @@ module.exports=async(browser,url,only='')=>{
       if(shots)for(const [width,height] of [[1440,900],[390,844],[1280,800]]){await a.p.setViewportSize({width,height});await a.p.screenshot({path:`${shots}/notice-failed-${width}.png`});}
       await a.p.setViewportSize({width:1280,height:800});
       await a.at('element').selectOption('north-1');assert.ok(await notice.isVisible(),'after selecting');
-      await a.at('width').fill('1500');await a.at('cancel').click();assert.ok(await notice.isVisible(),'after a preview');
+      await a.at('width').fill('1500');await a.p.keyboard.press('Escape');assert.ok(await notice.isVisible(),'after a preview');
       await a.at('model').click();await a.p.locator('#scene canvas').waitFor();assert.ok(await notice.isVisible(),'in 3D');
       if(shots)await a.p.screenshot({path:`${shots}/notice-failed-3d.png`});
       await a.at('plan').click();assert.ok(await notice.isVisible(),'back in Plan');
@@ -165,9 +165,9 @@ module.exports=async(browser,url,only='')=>{
       const b=await tab(context,errors);await b.open();
       // A second press during the first save sets nothing aside and reports no conflict.
       await b.p.evaluate(()=>{
-        const put=IDBObjectStore.prototype.put;
-        IDBObjectStore.prototype.put=function(...args){
-          IDBObjectStore.prototype.put=put;const request=put.apply(this,args);
+        const add=IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add=function(...args){
+          IDBObjectStore.prototype.add=add;const request=add.apply(this,args);
           window.pressed=[...document.querySelectorAll('#notices button')].filter(button=>button.textContent==='Set it aside and save here').map(button=>button.click()).length;
           return request;
         };
@@ -185,7 +185,7 @@ module.exports=async(browser,url,only='')=>{
       await context.addInitScript(()=>{delete Crypto.prototype.randomUUID;});
       const a=await tab(context,errors);await a.open();assert.equal(await a.p.evaluate(()=>typeof crypto.randomUUID),'undefined');
       await a.edit(100);await a.saved();
-      await a.at('Furnish').click();await a.p.locator('#catalog button').first().click();await a.p.keyboard.press('Enter');await a.at('apply').click();await a.saved();
+      await a.at('Furnish').click();await a.p.locator('#catalog button').first().click();await a.p.keyboard.press('Enter');await a.saved();
       assert.equal((await a.p.evaluate(read,'workspace')).plan.revision,2);
     },
     async 'a project saved by an earlier version opens and keeps saving'(context,errors){
@@ -212,16 +212,16 @@ module.exports=async(browser,url,only='')=>{
       await a.at('model').click();await a.p.locator('#scene canvas').waitFor();
       assert.equal(await a.at('notices').textContent(),'');
     },
-    async 'Cancel from the keyboard ends a held drag'(context,errors){
+    async 'Escape ends a held drag'(context,errors){
       const a=await tab(context,errors);await a.open();
       const [item]=await a.at('drawing').evaluate(svg=>[...svg.querySelectorAll('.furniture[data-id]')].map(n=>{const b=n.getBoundingClientRect();return {id:n.dataset.id,x:b.x+b.width/2,y:b.y+b.height/2};}));
       const [wx,wy]=await a.point(3850,1500);
       for(const {x,y} of [item,{x:wx,y:wy}]){
         await a.p.mouse.move(x,y);await a.p.mouse.down();await a.p.mouse.move(x+40,y,{steps:3});
-        assert.ok(await a.at('apply').isEnabled());
-        await a.at('cancel').focus();await a.p.keyboard.press('Enter');assert.ok(await a.at('apply').isDisabled());
-        await a.p.mouse.move(x+80,y,{steps:3});assert.ok(await a.at('apply').isDisabled(),'the preview does not come back');
-        await a.p.mouse.up();assert.ok(await a.at('apply').isDisabled());
+        assert.equal(await a.at('saved').textContent(),'Editing…');
+        await a.p.keyboard.press('Escape');assert.ok(await a.at('undo').isDisabled());
+        await a.p.mouse.move(x+80,y,{steps:3});assert.ok(await a.at('undo').isDisabled(),'the preview does not come back');
+        await a.p.mouse.up();assert.equal(await a.at('saved').textContent(),'Example home');
       }
     },
     async 'a backup of a long history can be imported again'(context,errors){

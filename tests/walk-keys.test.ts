@@ -174,15 +174,14 @@ test("the app hears of every step and turn, and of the place where someone is se
   walk.down("KeyW");
   walk.pass(0.45, 1 / 60);
   assert.ok(walk.told.at.x > start.at.x + 200 && Math.abs(walk.told.at.x - start.at.x - walk.from.x) < 1e-6);
-  // Set down in the middle of a step, someone stands still. The view stays, also how far down it looks.
+  // Set down in the middle of a step, someone stands still and has the best view of that place, wherever they looked before.
   walk.finger("down", 1, 450);
   walk.finger("move", 1, 440);
   walk.finger("up", 1, 440);
-  const looks = walk.view, { yaw } = walk.told;
-  assert.ok(yaw > 0);
+  assert.ok(walk.told.yaw > 0);
+  const { towards } = floor.drop({ x: 4000, y: 5000 }) ?? assert.fail();
   assert.equal(walk.drop({ x: 4000, y: 5000 }), true);
-  assert.deepEqual(walk.told, { at: { x: 4000, y: 5000 }, yaw });
-  assert.deepEqual(walk.view, looks);
+  assert.deepEqual(walk.told, { at: { x: 4000, y: 5000 }, yaw: Math.atan2(towards.y - 5000, towards.x - 4000) });
   walk.pass(1, 1 / 60);
   assert.deepEqual(walk.told.at, { x: 4000, y: 5000 }, "the key that was down is forgotten");
   // Right in front of the east wall the view turns into the room, and outside nothing happens.
@@ -191,6 +190,12 @@ test("the app hears of every step and turn, and of the place where someone is se
   const last = walk.told;
   assert.equal(walk.drop({ x: -4000, y: 2000 }), false);
   assert.equal(walk.told, last);
+  // Steps never turn the head, wherever they lead.
+  walk.down("KeyD");
+  walk.pass(3, 1 / 60);
+  walk.up("KeyD");
+  assert.ok(walk.told.at.y !== last.at.y || walk.told.at.x !== last.at.x);
+  assert.equal(walk.told.yaw, last.yaw);
 });
 
 test("who walks straight into the end of the hall table goes around it, and a wall still stops them", () => {

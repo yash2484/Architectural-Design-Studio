@@ -4,7 +4,7 @@
   <title>Architectural Design Studio</title>
   <meta name="description" content="Draw a home in your browser, furnish it, edit it in 3D and walk through it at eye level. No account needed.">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css">
+  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css"><link rel="stylesheet" href="/trace.css">
   <script type="module" src="/workspace.ts"></script>
 </head><body>
 <a class="skip" href="#drawing">Skip to the picture</a>
@@ -14,13 +14,18 @@
   <button type="button" id="home" aria-label="Start screen" title="Start screen"><svg aria-hidden="true" class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21V8L12 2l10 6v13H2Zm7 0V10h13M15 10v6h7"/></svg></button>
   <select id="project" aria-label="Plan"></select>
   <button type="button" id="plan-options" popovertarget="plan-menu" aria-label="Rename, copy or delete this plan" title="Rename, copy or delete this plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+  <div class="history"><button type="button" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><span class="arrow" aria-hidden="true">↶</span><span>Undo</span></button><button type="button" id="redo" aria-label="Redo" title="Redo (Ctrl+Y)"><span class="arrow" aria-hidden="true">↷</span><span>Redo</span></button></div>
   <button type="button" id="new">New plan</button>
   <div class="modes"><button type="button" id="plan" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h8V4M12 20v-5"/></svg>Plan</button><button type="button" id="model" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button><button type="button" id="walk" aria-pressed="false" title="Walk through the home at eye level"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 5.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M8 21.5l2.8-5.7-.6-5.6 1.7-2.4 2.3 3 3 1M10.8 8.2L7.6 10l-.8 3.2M10.9 14.4l3.4 2.6 1.2 4.5"/></svg>Walk</button></div>
-  <div class="actions"><small id="saved">Opening…</small><button type="button" id="undo"><span class="arrow" aria-hidden="true">↶ </span>Undo</button><button type="button" id="redo"><span class="arrow" aria-hidden="true">↷ </span>Redo</button><button type="button" id="take-out">Export</button><button type="button" id="files">Files</button><button type="button" id="help">Help</button></div>
+  <div class="actions"><small id="saved">Opening…</small><div class="transfers"><button type="button" id="import-plan">Import</button><button type="button" id="take-out">Export</button><button type="button" id="files">Files</button></div><button type="button" id="help">Help</button></div>
 </header>
 <div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="menu-export">Print or export</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
 <main>
-  <nav aria-label="Drawing tools"></nav>
+  <nav aria-label="Drawing tools">
+    <fieldset aria-label="Navigate" id="navigate"></fieldset>
+    <fieldset aria-label="Build" id="build"><strong>Build</strong></fieldset>
+    <fieldset aria-label="Interiors" id="interiors"><strong>Interiors</strong></fieldset>
+  </nav>
   <section id="canvas" aria-label="Drawing area">
     <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the drawing owns keyboard movement and cancellation -->
       <svg id="drawing" tabindex="0" aria-label="Plan. Choose something from the list and use the arrow keys to move it. Every change is saved at once, and Undo takes it back.">
@@ -35,6 +40,8 @@
       <button type="submit" class="primary">Draw this room</button><button type="button" id="begin-walls">Draw walls myself</button><button type="button" id="begin-suggest">Suggest whole layouts</button>
     </form>
     <div id="scene" hidden></div>
+    <p id="touch-guide">Tap to select · Drag to orbit · Pinch to zoom</p>
+    <input id="inline-size" aria-label="Edit dimension" hidden>
     <div id="zoom"><button type="button" id="out" aria-label="Zoom out">−</button><span id="scale"></span><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="fit">Fit</button></div>
     <section id="walk-bar" aria-label="Walk" hidden>
       <label class="walk-label" for="walk-room">Room</label><select id="walk-room" title="Choose a room to stand in it"></select><button type="button" id="walk-evening" aria-pressed="false" title="Show the home in the evening, with its lamps on"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/></svg>Evening</button><button type="button" id="walk-end">Leave walk</button>

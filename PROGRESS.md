@@ -1,8 +1,16 @@
 # Project progress
 
-**Now:** The printable sheet, feet and inches, and DXF are merged (pull request 16). The site is being prepared for Vercel: the bare address opens the studio.
-**Next:** Test on real phones, in Safari and Firefox, and with a screen reader. Then five people try it.
-**Waiting on you:** A yes before anything is published. Import the repository in Vercel only after pull request 17 is merged.
+**Now:** The combined editing, Walk, phone and import changes passed local checks on feat/easier-editing.
+**Next:** Check CI and the independent review on the combined pull request.
+**Waiting on you:** Approval before merging to the live site.
+
+## 2026-12-30 — Easier editing
+
+Integrated 0d7bfbe and b893461 over a9b14ec with the remaining saving journey and wall history fix. Direct edits save on completion. Escape keeps finished walls. Room draws shared rectangles. Furnish previews placement and snaps to walls. Build and Interiors group the tools, Colours opens finishes, and Undo and Redo sit beside the plan name. Blue dimensions edit in place. Phone properties share space with the drawing. Walk favours views into rooms and keeps furniture materials. No onboarding checklist yet.
+
+Import opens a Studio backup or scales a PNG/JPEG for tracing. References are temporary, local to the open plan and excluded from backups. Drawn walls persist.
+
+Author checks: `npm run check` passed lint, types, 675 tests, six timing checks and the build. `npm run journeys` passed all groups in Chromium 145.0.7632.6. Four recovery probes timed out with nine browsers but all 13 passed alone. Capping concurrent browsers at three let the entire suite pass with the original timeouts. Fixed a missed swatch after invalid input, a clipped phone message, snapping jitter and the view under a ceiling light. Inspected 1280 × 800 and 390 × 844 captures of Colours and checked inline replacement, Escape, Undo and Redo in both sizes. Real devices, Safari, Firefox and screen readers remain unchecked. Independent gate: INCONCLUSIVE pending review.
 
 ## 2026-12-29 — Ready for an address of its own
 

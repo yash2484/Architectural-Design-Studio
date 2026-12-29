@@ -75,7 +75,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
   const [three,flat]=await Promise.all([{viewport,reducedMotion:'reduce'},{viewport}].map(options=>open(browser,url,home,options,errors)));
   const {p,at,click,push,press,drag,saved,select,plan}=three;
   const canvas=p.locator('#scene canvas'),hint=()=>at('hint').innerText();
-  const chosen=()=>at('element').inputValue(),cursor=()=>canvas.evaluate(node=>node.style.cursor),opened=()=>at('apply').isEnabled();
+  const chosen=()=>at('element').inputValue(),cursor=()=>canvas.evaluate(node=>node.style.cursor),opened=async()=>await at('saved').textContent()==='Editing…';
   /** The view stopped turning and nothing draws any more. */
   const still=()=>p.evaluate(()=>window.rest(150));
   const source={willow:willowPlan,banyan:banyanPlan}[home];
@@ -128,7 +128,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       // Walls keep their numbers in 3D but are not dragged there.
       await select('partition');await drag(to3d(3850,1500,2700),to3d(4350,1500,2700));await p.mouse.up();
       assert.ok(!await opened(),'dragging a wall turns the view');await still();await fit();
-      await both('a wall by its number',async app=>{await app.select('partition');await app.at('delta').fill('100');await app.push('apply');});
+      await both('a wall by its number',async app=>{await app.select('partition');await app.at('delta').fill('100');await app.press('Enter');});
     }
 
     // Dragging furniture that is not selected turns the view.
@@ -145,20 +145,22 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       const here=`after turning by ${part}`;
       for(const [dx,dy] of part?moves.slice(-1):moves)await both(`the drag ${here}`,async()=>{
         await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa,here);
-        await drag(to3d(sx,sy,SEAT),to3d(sx+dx,sy+dy,SEAT));await p.mouse.up();assert.ok(await opened());await push('apply');
-      },async()=>{await flat.select(sofa);await flat.drag(await toPlan(sx,sy),await toPlan(sx+dx,sy+dy));await flat.p.mouse.up();await flat.push('apply');});
+        await drag(to3d(sx,sy,SEAT),to3d(sx+dx,sy+dy,SEAT));assert.ok(await opened());await p.mouse.up();assert.ok(!await opened());
+      },async()=>{await flat.select(sofa);await flat.drag(await toPlan(sx,sy),await toPlan(sx+dx,sy+dy));await flat.p.mouse.up();});
       const keys=['ArrowRight','Shift+ArrowUp','ArrowUp'],turnedKeys=keys.map(key=>key.replace(/Arrow\w+/,planKey));
-      await both(`the keys ${here}`,async()=>{await p.mouse.click(...to3d(sx,sy,SEAT));await press(...keys,'r','Enter');},
-        async()=>{await flat.select(sofa);await flat.at('drawing').focus();await flat.press(...turnedKeys,'r','Enter');});
+      for(const [name,orbit,plan] of [['the keys',keys,turnedKeys],['rotation',['r'],['r']]]){
+        await both(`${name} ${here}`,async()=>{await p.mouse.click(...to3d(sx,sy,SEAT));await press(...orbit);},
+          async()=>{await flat.select(sofa);await flat.at('drawing').focus();await flat.press(...plan);});
+      }
     }
     await fit();
 
     if(chapters.has('actions')){
       const actions={
-        Delete:async app=>{await app.press('Delete');assert.ok(await app.at('apply').isEnabled());await app.press('Enter');},
-        Backspace:app=>app.press('Backspace','Enter'),
-        'Control+d':async app=>{await app.press('Control+d');assert.notEqual(await app.at('element').inputValue(),sofa,'the copy is selected');assert.ok(await app.at('apply').isEnabled());await app.press('Enter');},
-        'the Duplicate button':async app=>{await app.click('duplicate');await app.press('Enter');},
+        Delete:app=>app.press('Delete'),
+        Backspace:app=>app.press('Backspace'),
+        'Control+d':async app=>{await app.press('Control+d');assert.notEqual(await app.at('element').inputValue(),sofa,'the copy is selected');},
+        'the Duplicate button':app=>app.click('duplicate'),
       };
       const made={};
       for(const [name,act] of Object.entries(actions))made[name]=await both(name,async()=>{await p.mouse.click(...to3d(sx,sy,SEAT));await act(three);},
@@ -172,7 +174,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       const [px,py]=home==='willow'?[7000,5000]:[1500,6300];
       const place=position=>async app=>{
         await app.click('Furnish');await app.p.locator('#catalog button[data-kind="plant"]').click();
-        await app.p.mouse.click(...await position(px,py));assert.ok(await app.at('apply').isEnabled());await app.press('Enter');await app.click('furniture-close');
+        await app.p.mouse.click(...await position(px,py));await app.click('furniture-close');
       };
       const [seen,drawn]=await Promise.all([outcome(three,place(to3d)),outcome(flat,place(toPlan))]);
       assert.ok(await canvas.isVisible(),'placing keeps the 3D view');assert.equal(seen.items.length,source.items.length+1);
@@ -184,14 +186,14 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
         // A click on a wall hangs a mirror flat on it, and a drag takes it to the next one.
         await click('Furnish');await p.locator('#catalog button[data-kind="mirror"]').click();assert.match(await hint(),/^Click a wall for Mirror/);
         await p.mouse.click(...to3d(3350,0,1500));assert.equal(await at('error').innerText(),'');
-        const fresh=await chosen(),where=async()=>{await press('Enter');await saved();return (await plan()).items.at(-1);},first=await where();
+        const fresh=await chosen(),where=async()=>(await plan()).items.at(-1),first=await where();
         assert.deepEqual([first.kind,first.rotation,first.footprint[1]],['mirror',0,0]);assert.equal(await chosen(),fresh);
         const x=first.footprint[0]+350;await drag(to3d(x,40,1500),to3d(40,2600,1500));await p.mouse.up();
         const next=await where();assert.equal(next.rotation,270);assert.equal(next.footprint[0]+330,0);
         await push('undo');await push('undo');await click('furniture-close');assert.deepEqual(await plan(),untouched);
       }
       // By keyboard both choose the same spot.
-      await both('placing by keyboard',async app=>{await app.click('Furnish');await app.p.keyboard.type('plant');await app.press('Enter','ArrowRight','Enter','Enter');await app.click('furniture-close');});
+      await both('placing by keyboard',async app=>{await app.click('Furnish');await app.p.keyboard.type('plant');await app.press('Enter','ArrowRight','Enter');await app.click('furniture-close');});
       assert.ok(await canvas.isVisible());
 
     }
@@ -205,25 +207,26 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
       const under=await at('warnings').innerText();
       await canvas.evaluate((node,[x,y])=>{for(const [type,dx] of [['pointerdown',0],['pointermove',90],['pointerup',90]])node.dispatchEvent(new PointerEvent(type,{pointerId:9,pointerType:'touch',button:type==='pointermove'?-1:0,buttons:1,clientX:x+dx,clientY:y,bubbles:true}));},[box.x+40,box.y+40]);
       assert.ok(await opened());assert.equal(await at('warnings').innerText(),under);await p.mouse.up();await still();
-      await click('cancel');await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa,'a second pointer did not turn the view');
+      await click('undo');await saved();await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa,'a second pointer did not turn the view');
       // The right button does not open the browser's menu over a drag, which would end it.
       await lift();assert.ok(await canvas.evaluate(node=>!node.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))),'the menu stays closed');
-      assert.ok(await opened());await p.mouse.up();await click('cancel');await still();
-      // A switch of view in the middle leaves the preview open in Plan, and further movement does nothing.
+      assert.ok(await opened());await p.mouse.up();await click('undo');await still();
+      // A switch of view saves a held drag, and further movement does nothing.
       await lift();await p.evaluate(()=>document.querySelector('#plan').click());
       const left=await p.locator(`#drawing [data-id="${sofa}"]`).getAttribute('transform');await p.mouse.move(...to3d(sx,sy,SEAT));await p.mouse.up();
-      assert.ok(await opened());assert.equal(await p.locator(`#drawing [data-id="${sofa}"]`).getAttribute('transform'),left);await click('cancel');await to3dView();await still();
-      // The snap can be released, and one more click elsewhere waits for the preview.
+      assert.notDeepEqual(await plan(),untouched);assert.equal(await p.locator(`#drawing [data-id="${sofa}"]`).getAttribute('transform'),left);await click('undo');assert.deepEqual(await plan(),untouched);await to3dView();await still();
+      // Releasing snap allows off-grid moves. The next click clears the selection.
       await select(sofa);await p.keyboard.down('Alt');await drag(to3d(sx,sy,SEAT),to3d(sx-333,sy-222,SEAT));await p.mouse.up();await p.keyboard.up('Alt');
-      await p.mouse.click(box.x+6,box.y+box.height-6);assert.match(await hint(),/is not saved yet\. Choose Apply change or Cancel first/);assert.equal(await chosen(),sofa);
-      await click('apply');const free=(await plan()).items.find(({id})=>id===sofa).footprint;assert.ok(free[0]%50||free[1]%50,`${free} is off the grid`);
-      await click('undo');await saved();
+      await p.mouse.click(box.x+6,box.y+box.height-6);assert.equal(await chosen(),'');
+      const free=(await plan()).items.find(({id})=>id===sofa).footprint;assert.ok(free[0]%50||free[1]%50,`${free} is off the grid`);
+      await click('undo');await saved();await select(sofa);
       // Locked furniture says so and stays.
       await click('lock');await saved();await drag(to3d(sx,sy,SEAT),[to3d(sx,sy,SEAT)[0]+30,to3d(sx,sy,SEAT)[1]]);await p.mouse.up();
       assert.match(await hint(),/locked/);assert.ok(!await opened());await still();await fit();
       await canvas.focus();await press('r');assert.match(await hint(),/locked/);await press('Delete');assert.match(await hint(),/locked/);assert.ok(!await opened());
-      await press('Control+d');assert.ok(await opened(),'a locked piece can be copied');assert.ok(await at('itemWidth').isEnabled(),'the copy is not locked');await press('Escape');
-      assert.equal(await chosen(),sofa,'a dropped copy gives the selection back');await click('undo');await saved();
+      const locked=await plan();assert.deepEqual(locked.items.find(item=>item.id===sofa).footprint,item(sofa).footprint);
+      await press('Control+d');assert.equal((await plan()).items.length,source.items.length+1,'a locked piece can be copied');assert.ok(await at('itemWidth').isEnabled(),'the copy is not locked');
+      await click('undo');assert.deepEqual(await plan(),locked);await click('undo');assert.deepEqual(await plan(),untouched);
 
     }
     if(chapters.has('camera')){
@@ -257,7 +260,7 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
     if(chapters.has('resources')){
       // Selecting and dragging through 20 switches leaves nothing behind, and nothing draws at rest.
       const live=()=>p.evaluate(()=>JSON.stringify(window.live)),cycle=async()=>{
-        await p.mouse.click(...to3d(sx,sy,SEAT));await p.mouse.down();await p.mouse.move(...to3d(sx-500,sy-200,SEAT));assert.ok(await opened());await p.mouse.up();await press('Escape');
+        await p.mouse.click(...to3d(sx,sy,SEAT));await p.mouse.down();await p.mouse.move(...to3d(sx-500,sy-200,SEAT));assert.ok(await opened());await press('Escape');await p.mouse.up();
         await select(source.openings[0].id);await push('plan');await push('model');await canvas.waitFor();
       };
       // The outline under the pointer gets its buffers when it is first drawn, which a slow machine may skip in the first round.
@@ -269,11 +272,11 @@ module.exports=async function scene(browser,url,width,height,home,only=CHAPTERS[
     if(chapters.has('recovery')){
       // Neither the hover cue nor the focus ring belongs in the comparison.
       const bare=async()=>{await canvas.evaluate(node=>node.blur());await p.mouse.move(box.x+4,box.y+4);await still();};
-      // A lost context in the middle of a drag keeps the preview, and the selection is marked again afterwards.
+      // Losing the context saves the move in Plan. Undo restores the selected piece.
       await select(sofa);await bare();const marked=await canvas.screenshot();
       await lift();const loss=await canvas.evaluateHandle(node=>node.getContext('webgl2').getExtension('WEBGL_lose_context'));
       await loss.evaluate(ext=>ext.loseContext());await p.locator('[data-scene-state="lost"]').waitFor({state:'attached'});await p.mouse.up();
-      assert.ok(await at('drawing').isVisible());assert.ok(await opened(),'the preview is still there');await click('cancel');
+      assert.ok(await at('drawing').isVisible());assert.notDeepEqual(await plan(),untouched);await click('undo');assert.deepEqual(await plan(),untouched);assert.equal(await chosen(),sofa);
       await loss.evaluate(ext=>ext.restoreContext());await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
       await to3dView();await bare();alike(marked,await canvas.screenshot(),'the picture came back with its selection');
       await p.mouse.click(...to3d(sx,sy,SEAT));assert.equal(await chosen(),sofa);

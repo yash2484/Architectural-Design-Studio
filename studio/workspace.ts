@@ -7,7 +7,7 @@ import {wallLengthEdits} from '../packages/plan/dimensions.ts';
 import {hangs,rotateFurniture} from '../packages/plan/furniture.ts';
 import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {axis,contains,labelPoint} from '../packages/plan/geometry.ts';
-import {roomId} from '../packages/plan/walk.ts';
+import {roomId,waysOut} from '../packages/plan/walk.ts';
 import type {Item,Opening,Plan,Point,Wall} from '../packages/plan/model.ts';
 import {type FurnitureCatalogEntry,furnitureArtDefinitions,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
@@ -40,12 +40,15 @@ import {mountSuggest} from './projects/suggest.ts';
 import {mountJoystick} from './joystick.ts';
 import {gridName,inFeet,keepUnits,lengths,onGrid,plain,recallUnits,stepped,type Units,units,useUnits} from './units.ts';
 import {mountWalkMap} from './walk-map.ts';
+import {mountTrace} from './plan/trace.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
 const button=(id:string)=>el<HTMLButtonElement>(id);
 const input=(id:string)=>el<HTMLInputElement>(id);
 const element=el<HTMLSelectElement>('element'),projects=el<HTMLSelectElement>('project');
 const svg=el<SVGSVGElement>('drawing'),sceneBox=el('scene');
+const trace=mountTrace(svg,()=>current().walls.length?extent(current().walls):undefined,()=>{showPlan();fit();focusDrawing();},()=>button('files').click());
+button('import-plan').onclick=()=>trace.show();
 const message=(error:unknown)=>error instanceof Error?error.message:String(error);
 const icons={Select:'M5 3l14 10-7 1-3 7z',Pan:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',Wall:'M3 5h18v5H8v11H3z',Door:'M3 21V4a17 17 0 0 1 17 17H3',Window:'M2 6h20v12H2zM2 10h20M2 14h20M6 6v12M18 6v12',Passage:'M2 6h5v12H2zM17 6h5v12h-5zM7 12h10',Room:'M4 4h16v16H4zM8 12h8M12 8v8'};
 type Tool=keyof typeof icons;
@@ -169,7 +172,7 @@ function camera(){
 function fit(){
   if(model){scene?.fit();return;}
   unfitted=false;
-  const b=extent(current().walls);
+  const b=trace.bounds()??extent(current().walls);
   center={x:b.left+b.width/2,y:b.top+b.height/2};
   span=Math.max(b.width+2400,(b.height+2400)*svg.clientWidth/Math.max(1,svg.clientHeight));
   zoom=1;camera();
@@ -338,7 +341,9 @@ const whereabouts=()=>here?`You are in ${roomName(here)}`:'You are outside the h
 const tell=(text:string)=>{hint(text);el('walk-note').textContent=text;};
 function listRooms(){
   const names=base.faces.map((face,i)=>[roomId(face,i),face.room?.name??`Space ${i+1}`] as const);
-  const outside=new Option('Outside','');outside.hidden=true;
+  const outside=new Option('Outside','');
+  // Without a way out nobody can be there. The list still needs a name for it.
+  outside.hidden=outside.disabled=!waysOut(doc.plan,base).length;
   walkRoom.replaceChildren(outside,...names.map(([id,name])=>new Option(name,id)));
   walkRoom.value=here;
   walkMap.draw(doc.plan,base,new Map([['','Outside'],...names]),!walking);
@@ -423,24 +428,43 @@ button('walk-evening').onclick=event=>{
 };
 /** Who has looked around or walked knows how. In a small window that makes the bar smaller. */
 sceneBox.addEventListener('pointerup',()=>el('walk-bar').classList.toggle('known',walking));
+/** What someone last used on a list during a walk. */
+let chooses:'mouse'|'keys'|undefined;
 walkRoom.onchange=()=>{
   const room=walkRoom.value;
-  if(scene?.goTo(room)){told=here;tell('');hint(whereabouts());return;}
+  if(scene?.goTo(room)){told=here;tell('');hint(whereabouts());el('walk-note').textContent=chooses==='keys'?'Press Enter to walk from here with W A S D.':'';return;}
   walkRoom.value=here;
   tell(`${roomName(room)} has no free spot to stand in.`);
 };
-/** After a choice with the mouse the letters walk again. With the keyboard they stay with the list, to choose another entry. */
+/** After a choice with the mouse the letters walk again. With the keyboard they stay with the list, to choose another entry by arrow or by its first letters, until Enter. */
 for(const list of [walkRoom,projects]){
-  let pointed=false;
-  list.addEventListener('pointerdown',()=>{pointed=true;});
-  list.addEventListener('keydown',()=>{pointed=false;});
-  list.addEventListener('change',()=>{if(walking&&pointed)focusDrawing();});
+  const walkOn=()=>{el('walk-note').textContent='';focusDrawing();};
+  let chosen=false;
+  list.addEventListener('pointerdown',()=>{chooses='mouse';});
+  list.addEventListener('keydown',event=>{
+    // Whoever picked the same room again, or closed the list, has the focus still in it. Then the first letter walks.
+    const {key,code}=event,closed=CSS.supports('selector(:open)')&&!list.matches(':open');
+    if(walking&&chooses==='mouse'&&closed&&/^Key[WASDQE]$/.test(code)&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+      event.preventDefault();event.stopPropagation();focusDrawing();
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));return;
+    }
+    // Enter would open the closed list. Right after a choice by arrow or letter it means that this is the one.
+    if(walking&&chosen&&key==='Enter'){event.preventDefault();walkOn();return;}
+    chooses='keys';
+  });
+  list.addEventListener('blur',()=>{chosen=false;});
+  list.addEventListener('change',()=>{chosen=true;if(walking&&chooses==='mouse')focusDrawing();});
+  // An open list keeps its keys to itself. Only the Enter that chose from it comes up here, after the choice.
+  list.addEventListener('keyup',event=>{if(walking&&chosen&&event.key==='Enter')walkOn();});
 }
 
 /** Why the view changed from 3D to Plan. It stays in the status line until the first click. */
 let moved='';
 const PAN_HINT='Drag to pan · Scroll to zoom';
+let colouring=false;
 function setTool(value:Tool){
+  colouring=false;
+  el('selection').classList.remove('colouring');
   tool=value;row=undefined;start=undefined;space=undefined;moved='';snapTarget=undefined;pointer=undefined;arm();
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===(furniture.open?'Furnish':tool)));
   scene?.pan(value==='Pan');
@@ -460,9 +484,29 @@ for(const key of Object.keys(icons) as Tool[]){
     select('');if(!model||key==='Pan')setTool(key);
     if(from3d&&!model){moved=`${{Wall:'Walls are drawn',Room:'Rooms are drawn'}[key as string]??`${key}s are placed`} in Plan`;hint(`${moved} · ${el('hint').textContent}`);}
   };
-  document.querySelector('nav')?.append(b);
+  el(key==='Select'||key==='Pan'?'navigate':'build').append(b);
 }
 document.querySelector('nav')?.insertAdjacentHTML('beforeend','<button type="button" id="Furnish" aria-pressed="false" aria-controls="furniture-panel"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 11h3v4h12v-4h3v7H3zM6 18v2M18 18v2"/></svg>Furnish</button>');
+
+button('Wall').before(button('Room'));
+el('interiors').append(button('Furnish'));
+el('interiors').insertAdjacentHTML('beforeend','<button type="button" id="Colours" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h14v6H4zM18 6h3v6h-9v3M10 15h4v6h-4z"/></svg>Colours</button>');
+button('Colours').onclick=()=>{
+  settle();furniture.hide();
+  const id=selected;
+  select('');colouring=true;
+  button('Select').setAttribute('aria-pressed','false');button('Colours').setAttribute('aria-pressed','true');
+  pickColour(id);
+};
+function pickColour(id:string){
+  choose(id);
+  const available=!el('finishes').hidden;
+  el('selection').classList.toggle('colouring',available);
+  const text=available?'Choose a finish below, or pick another room or object.':'Choose a named room or a piece of furniture to change its colours.';
+  hint(text);note(text);
+  if(available){openSheet(true);side.scrollTop=0;}
+  else el('fields').textContent=text;
+}
 
 /** Shows what these edits would do, or tells why they do not work. */
 function propose(edits:Edit[],how:How='other',id=selected){
@@ -585,7 +629,46 @@ function reading(edits:()=>Edit[],how:()=>How,id=selected){
 }
 // What is typed is saved when its field is left, and when anything else is pressed, also where that leaves the focus in the field.
 onLeaving(el('fields'),settle);
-document.addEventListener('click',e=>{if(!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))settle();},true);
+// Keep the swatch under the pointer until click. On blur an invalid size gets
+// a longer explanation above the palette, which can move the intended target.
+el('finishes').addEventListener('mousedown',e=>{
+  if(wrong&&el('fields').contains(document.activeElement))e.preventDefault();
+});
+el('finishes').addEventListener('change',e=>{if(e.target instanceof HTMLInputElement)e.target.focus();});
+const inline=input('inline-size');
+// Reuse the inspector's exact millimetres, parsing, preview and validation.
+function editSize(field:HTMLInputElement,x:number,y:number){
+  if(field.matches(':disabled')){hint('Unlock the selection to change its size.');return;}
+  inline.defaultValue=inline.value=field.value;
+  inline.inputMode=field.inputMode;
+  inline.style.left=`${Math.max(8,Math.min(innerWidth-168,x-80))}px`;
+  inline.style.top=`${Math.max(8,Math.min(innerHeight-52,y-22))}px`;
+  inline.hidden=false;
+  inline.oninput=()=>{
+    field.value=inline.value;
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    inline.setAttribute('aria-invalid',String(wrong));
+  };
+  inline.onblur=()=>{
+    inline.hidden=true;inline.removeAttribute('aria-invalid');
+    settle();
+  };
+  inline.focus();inline.select();
+}
+inline.ondblclick=()=>inline.select();
+inline.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape'||e.key==='Enter'){
+    e.stopPropagation();e.preventDefault();
+    if(e.key==='Escape'){error('');restore();}
+    else if(wrong){inline.select();return;}
+    inline.blur();focusDrawing();
+  }else if(e.ctrlKey||e.metaKey)e.stopPropagation();
+};
+document.addEventListener('click',e=>{
+  if(e.target===inline||e.target instanceof Node&&el('finishes').contains(e.target))return;
+  if(!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))settle();
+},true);
 function rotate(){
   const item=chosenItem();
   if(item&&!item.locked)change([{type:'updateItem',item:turned(item)}]);
@@ -632,7 +715,7 @@ function select(id:string,at?:Point){
   if(model)hintScene();
   if(space){hint('This space has no name yet · Type one under Properties');note('This space has no name yet. Open the panel to name it.');}
 }
-element.onchange=()=>{const id=element.value;settle();select(id);};
+element.onchange=()=>{const id=element.value;settle();if(colouring)pickColour(id);else select(id);};
 /** Everything that changes the project comes through here. `view` is what the engine made of the plan, if that is known already. */
 function save(next:Project,view?:View,id=selected){
   // A held drag still refers to the previous document.
@@ -644,7 +727,7 @@ function save(next:Project,view?:View,id=selected){
   if(saving)void keeper.save();
 }
 /** Opens another plan. Nothing that was begun in the last one goes on in it. */
-function openOther(next:Project){save(next);select(selected);}
+function openOther(next:Project){trace.clear();save(next);select(selected);}
 /** One step back or forward. What is dragged or typed is a step already. */
 function undo(way:-1|1){
   settle();
@@ -653,7 +736,9 @@ function undo(way:-1|1){
   }
   const branch=doc.branches[doc.active],before=saved();
   if(!branch?.steps[branch.cursor+way]){hint(`Nothing to ${way<0?'undo':'redo'}.`);return;}
-  save(travel(doc,way));
+  const next=travel(doc,way);
+  // While walls are drawn the last one that is left can go on being changed.
+  save(next,undefined,wallsOf(row,next.plan).at(-1)?.id??selected);
   const what=way<0?changeBetween(saved(),before):changeBetween(before,saved()),text=[way<0?'Undone':'Redone',what].filter(Boolean).join(' · ');
   hint([text,start?'Click the next corner':''].filter(Boolean).join(' · '));note(text);
 }
@@ -702,7 +787,7 @@ const sheet=button('sheet'),side=document.querySelector('aside') as HTMLElement;
 function openSheet(on:boolean){side.classList.toggle('open',on);sheet.setAttribute('aria-expanded',String(on));}
 sheet.onclick=()=>openSheet(!side.classList.contains('open'));
 /** An empty plan offers a first room by its size. Drawing, placing and 3D have their own way to begin. */
-function showBegin(){el('begin').hidden=model||tool==='Wall'||tool==='Room'||!!preview||!!placing||doc.plan.walls.length>0;}
+function showBegin(){el('begin').hidden=model||tool==='Wall'||tool==='Room'||!!preview||!!placing||doc.plan.walls.length>0||!!trace.bounds();}
 button('begin-walls').onclick=()=>{setTool('Wall');focusDrawing();};
 (el('begin') as unknown as HTMLFormElement).onsubmit=e=>{
   e.preventDefault();
@@ -938,9 +1023,10 @@ function press(e:PointerEvent){
   if(spacePan||tool==='Pan'){
     drag={pointer:e.pointerId,origin,center,item:undefined,pan:true,moved:false};hold(e);return;
   }
+  if(colouring){pickColour(id||base.faces.find(f=>contains(f.outline,origin))?.room?.id||'');return;}
   const fieldId=target.closest('[data-field]')?.getAttribute('data-field');
   if(fieldId&&tool==='Select'&&input(fieldId)){
-    input(fieldId).focus();input(fieldId).select();return;
+    editSize(input(fieldId),e.clientX,e.clientY);return;
   }
   if(tool==='Wall'){
     const p=snap(e);
@@ -1018,7 +1104,7 @@ function dragItem(to:Point,free:boolean){
   else if(!freely&&!hangs(item)){
     // On its way through a wall the piece still belongs to the room it comes from.
     drag.floor=floorAt(centre)??drag.floor??floorAt(to);
-    const flat=drag.floor&&flush(next,drag.floor,drag.sides);
+    const flat=drag.floor&&flush(next,drag.floor,drag.sides,{x:to.x-origin.x-(nx-x),y:to.y-origin.y-(ny-y)});
     if(flat){next=flat.item;drag.sides=flat.sides;}else delete drag.sides;
   }
   // Between two steps of the grid there is nothing new to show.
@@ -1042,6 +1128,7 @@ const hands:SceneApp={
   },
   click(target,free){
     settle();
+    if(colouring){pickColour(target?.id??'');return;}
     if(tool==='Pan')return;
     if(placing){
       const anchor=landingSpot(target);
@@ -1053,7 +1140,7 @@ const hands:SceneApp={
   },
   grab(target){
     settle();
-    const item=placing||drag||tool==='Pan'||target.id!==selected?undefined:chosenItem();
+    const item=colouring||placing||drag||tool==='Pan'||target.id!==selected?undefined:chosenItem();
     if(!item)return false;
     if(item.locked){hint('This furniture is locked. Unlock it to move or rotate it.');return false;}
     drag={pointer:-1,origin:target.at,center,item,pan:false,moved:false};

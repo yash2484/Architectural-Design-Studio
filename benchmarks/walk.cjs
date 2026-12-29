@@ -31,7 +31,7 @@ async function enter(browser,url,options,errors){
   },id),{fits:true,drawn:true},`${id} shows no empty or stretched picture`);
   const go=room=>at('walk-room').selectOption(room);
   // One change and its undo, so that there is a saved plan to compare with.
-  await sheet(p);await app.select('partition');await at('delta').fill('100');await app.push('apply');await app.push('undo');await p.getByText('Saved locally',{exact:true}).waitFor();
+  await sheet(p);await app.select('partition');await at('delta').fill('100');await app.press('Enter');await app.push('undo');await p.getByText('Saved locally',{exact:true}).waitFor();
   await app.select('');await sheet(p,false);await show();
   // Without a graphics card a picture takes a second or more, so the patterns that are drawn after the first one share the next.
   const opening=await p.evaluate(()=>window.pictures);assert.ok(opening<=4,`the 3D view opened with ${opening} pictures`);
@@ -62,6 +62,9 @@ async function moving(browser,url,errors){
   const focus=()=>p.evaluate(()=>document.activeElement.id);
   try{
     const before=await plan(),orbit=await picture();
+    // Fit in the middle of a view that still slides on takes it back exactly.
+    await p.mouse.move(640,400);await p.mouse.down({button:'right'});await p.mouse.move(760,470,{steps:4});await p.mouse.up({button:'right'});await push('fit');
+    await still();await p.mouse.move(5,300);alike(orbit,await picture(),'Fit leaves nothing of a drag');
     // Neither the smaller nor the larger picture may flash by empty or stretched.
     await atOnce('walk');await atOnce('walk-end');alike(orbit,await picture());
     await start();assert.equal(await hint(),'You are in Entry');await layout(p);
@@ -88,6 +91,16 @@ async function moving(browser,url,errors){
     await go('living');assert.equal(await hint(),'You are in Living');await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     const once=await draws();await p.waitForTimeout(400);assert.equal(await draws(),once,'no walk through the home');const chosen=await picture();await go('bedroom-2');await go('living');alike(chosen,await picture(),'always the same view of a room');
 
+    // The list works with the keyboard alone, by arrow and by first letters. It says how to walk on, and Enter does it.
+    const rooms=at('walk-room'),note=()=>at('walk-note').textContent(),dot=()=>p.locator('#walk-map .marker').first().evaluate(node=>node.style.transform);
+    await rooms.focus();await rooms.selectOption('hall');await press('ArrowUp');assert.equal(await rooms.inputValue(),'bath');assert.equal(await focus(),'walk-room','the arrows stay with the list');assert.match(await note(),/^Press Enter to walk/);
+    await press('l');assert.equal(await rooms.inputValue(),'living','so do letters');const listed=await dot();
+    await press('Enter');assert.equal(await p.evaluate(()=>document.activeElement.tagName),'CANVAS');assert.equal(await note(),'');
+    await p.keyboard.down('d');await p.waitForFunction(old=>document.querySelector('#walk-map .marker').style.transform!==old,listed);await p.keyboard.up('d');await still();
+    // Whoever opens it with the mouse and picks nothing new walks on with the first letter.
+    await rooms.click();await press('Escape');assert.ok(await at('walk-bar').isVisible(),'Escape only closes the list');const closed=await dot();
+    if(await focus()==='walk-room'){await p.keyboard.down('a');await p.waitForFunction(old=>document.querySelector('#walk-map .marker').style.transform!==old,closed);await p.keyboard.up('a');assert.equal(await p.evaluate(()=>document.activeElement.tagName),'CANVAS');}await still();
+
     // Escape gives back the same picture, and nothing was saved.
     await canvas.focus();await press('Escape');assert.ok(await at('walk-bar').isHidden());assert.equal(await focus(),'walk','the focus goes back to the button');
     await p.mouse.move(5,300);alike(orbit,await picture(),'the view of the home is as it was');assert.deepEqual(await plan(),before);
@@ -108,8 +121,10 @@ async function moving(browser,url,errors){
     await p.setViewportSize({width:1440,height:900});alike(larger,await picture());await p.setViewportSize({width:1280,height:720});
     assert.deepEqual(await plan(),before);
     // A room without a door is seen from the list only.
-    await select('door-bath');await p.locator('[data-remove]').click();await push('apply');await select('');await saved();await start();
+    await select('door-bath');await p.locator('[data-remove]').click();await select('');await saved();await start();
     await go('bath');assert.equal(await hint(),'You are in Bath');await press('Escape');
+    // Without a front door nobody can choose to be outside.
+    assert.ok(await rooms.locator('option[value=""]').isEnabled());await select('entry');await p.locator('[data-remove]').click();await select('');await saved();await start();assert.ok(await rooms.locator('option[value=""]').isDisabled());await press('Escape');
   }catch(error){console.error('walk, moving',await hint().catch(()=>''));throw error;}finally{await app.context.close();}
 }
 
@@ -139,17 +154,14 @@ async function steady(browser,url,errors){
     await select('item-8');await start();assert.equal(await hint(),'You are in Living','a walk starts beside the selected sofa');
     await go('living');alike(plain,await picture(),'nothing marks the selection');
     for(const key of ['r','Delete','Backspace','Control+d','Enter','f','g'])await press(key);
-    alike(plain,await picture());assert.ok(await at('apply').isDisabled());assert.equal(await at('element').inputValue(),'item-8');assert.ok(await at('furniture-panel').isHidden());
+    alike(plain,await picture());assert.equal(await at('saved').textContent(),'Saved locally');assert.equal(await at('element').inputValue(),'item-8');assert.ok(await at('furniture-panel').isHidden());
     assert.deepEqual(await plan(),before);
     await press('Escape');assert.equal(await at('element').inputValue(),'item-8','the selection is still there');assert.match(await hint(),/^Drag the selected furniture/);
 
-    // An open preview has to be settled first. Undo and redo keep the place.
-    await select('item-9');await canvas.focus();await press('r');assert.ok(await at('apply').isEnabled());const ask=p.locator('[data-topic=walk]'),answer=name=>ask.getByRole('button',{name}).click();
-    await click('walk');assert.match(await ask.innerText(),/^The change to .+ is not saved yet\. Keep it or drop it before you walk\./);assert.ok(await at('walk-bar').isHidden());
-    await click('cancel');await ask.waitFor({state:'detached'});assert.ok(await at('apply').isDisabled());
-    await canvas.focus();await press('r');await click('walk');await answer('Drop it and walk');await at('walk-bar').waitFor();assert.deepEqual(await plan(),before);await press('Escape');
-    await canvas.focus();await press('r');await click('walk');await answer('Keep it and walk');await at('walk-bar').waitFor();await saved();assert.notDeepEqual(await plan(),before);assert.ok(await ask.isHidden());await still();await go('bedroom-2');const kept=await picture();
-    await click('undo');await saved();await still();assert.ok(await at('walk-bar').isVisible());assert.equal(await hint(),'You are in Bedroom 2');
+    // Escape drops typing. A rotation persists into Walk. Undo and redo keep the place.
+    await select('item-9');await at('itemWidth').fill('1000');await press('Escape');await start();assert.deepEqual(await plan(),before);await press('Escape');
+    await canvas.focus();await press('r');await click('walk');await at('walk-bar').waitFor();await saved();assert.notDeepEqual(await plan(),before);assert.ok(await p.locator('[data-topic=walk]').isHidden());await still();await go('bedroom-2');const kept=await picture();
+    await click('undo');await saved();await still();assert.ok(await at('walk-bar').isVisible());assert.equal(await hint(),'Undone · Coffee table, turned');assert.equal(await at('walk-room').inputValue(),'bedroom-2');
     alike(kept,await picture(),'undo changes another room and keeps the place');
     await canvas.focus();await press('Control+Shift+z');await saved();alike(kept,await picture());await press('Control+z');await saved();await still();
     assert.deepEqual(await plan(),before);
@@ -186,11 +198,11 @@ async function steady(browser,url,errors){
 const marked=(p,plan,at,yaw)=>p.evaluate(style=>{const node=document.createElement('i');node.style.transform=style;return [document.querySelector('#walk-map .marker').style.transform,node.style.transform];},markerAt(frameOf(analyze(plan)),at,yaw));
 /** The spot of the page that shows a place of the plan on the small plan. */
 const onMap=async(p,plan,x,y)=>{const {left,top,width,height}=frameOf(analyze(plan)),box=await p.locator('#walk-map .map').boundingBox();return [box.x+(x-left)/width*box.width,box.y+(y-top)/height*box.height];};
-const way=({at,towards},yaw)=>towards?Math.atan2(towards.y-at.y,towards.x-at.x):yaw;
+const way=({at,towards})=>Math.atan2(towards.y-at.y,towards.x-at.x);
 
 /** The small plan: it follows every step, a click on it goes there, and it can be put away. */
 async function map(browser,url,errors){
-  const app=await enter(browser,url,{viewport:{width:1280,height:800}},errors),{p,at,canvas,still,hint,picture,inRoom,show,start,go,press,plan,click,select,saved,push}=app;
+  const app=await enter(browser,url,{viewport:{width:1280,height:800}},errors),{p,at,canvas,still,hint,picture,inRoom,show,start,go,press,plan,click,select,saved}=app;
   const card=p.locator('#walk-map'),toggle=card.locator('button'),place=()=>card.locator('.place').textContent(),lit=()=>card.locator('.here').evaluateAll(all=>all.map(one=>one.dataset.room));
   const transform=()=>card.locator('.marker').first().evaluate(node=>node.style.transform),stands=async(home,spot,yaw,about)=>{const [is,should]=await marked(p,home,spot,yaw);assert.equal(is,should,about);};
   try{
@@ -208,16 +220,22 @@ async function map(browser,url,errors){
     await p.keyboard.down('q');await p.waitForTimeout(300);await p.keyboard.up('q');await still();const turned=await transform();assert.equal(spot(turned),spot(there),'Q only turns');assert.notEqual(turn(turned),turn(there));
     await p.mouse.move(700,450);await p.mouse.down();await p.mouse.move(800,450,{steps:3});await p.mouse.up();await still();assert.equal(spot(await transform()),spot(turned));assert.notEqual(turn(await transform()),turn(turned),'a drag turns the marker too');
 
-    // A click stands there at once and keeps the view, unless a wall is right in front. On the sofa it means the place beside it.
-    await press('Escape');await start();const sofa=willowPlan.items.find(({kind})=>kind==='sofa').footprint;let yaw=EAST;
-    for(const [x,y,room] of [[4000,5000,'Living'],[10600,3950,'Entry'],[sofa[0]+sofa[2]/2,sofa[1]+sofa[3]/2,'Living'],[1500,2700,'Bedroom 1']]){
+    // A click stands there at once and turns to the best view of that room, wherever someone looked before. On the sofa it means the place beside it.
+    await press('Escape');await start();const sofa=willowPlan.items.find(({kind})=>kind==='sofa').footprint;
+    for(const [x,y,room] of [[4000,5000,'Living'],[10600,3950,'Entry'],[sofa[0]+sofa[2]/2,sofa[1]+sofa[3]/2,'Living'],[1500,2700,'Bedroom 1'],[5000,3000,'Bedroom 2'],[9300,2300,'Bath'],[3000,1700,'Bedroom 1']]){
       await p.mouse.click(...await onMap(p,willowPlan,x,y));await still();assert.equal(await hint(),`You are in ${room}`);assert.equal(await place(),room);
       const id=willowPlan.rooms.find(({name})=>name===room).id;assert.equal(await at('walk-room').inputValue(),id,'the list follows');assert.deepEqual(await lit(),[id]);
       // A pixel is 40 mm, so the marker is only that close to where the place itself would be.
-      const [left,top,angle]=(await transform()).match(/-?[\d.]+/g).map(Number),{left:l,top:t,width,height}=frameOf(analyze(willowPlan)),found=floor.drop({x,y},yaw);yaw=way(found,yaw);
+      const [left,top,angle]=(await transform()).match(/-?[\d.]+/g).map(Number),{left:l,top:t,width,height}=frameOf(analyze(willowPlan)),found=floor.drop({x,y}),yaw=way(found);
       assert.ok(Math.hypot(l+left/100*width-found.at.x,t+top/100*height-found.at.y)<150,`${room}: ${left}, ${top}`);assert.ok(Math.abs(Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw)))<.3,`${room}: ${angle}, ${yaw}`);
     }
     const seen=await picture();await go('bath');await still();assert.ok(!seen.equals(await picture()));
+
+    // The list leads outside too: a few steps before the front door, with a look at the home, and one can walk in.
+    const out=floor.spot('');await go('');await still();assert.equal(await hint(),'You are outside the home');assert.equal(await place(),'Outside');assert.equal(await at('walk-note').textContent(),'');await stands(willowPlan,out.at,way(out),'before the front door');
+    await canvas.focus();await p.keyboard.down('w');await inRoom('Entry');await p.keyboard.up('w');
+    // From a wardrobe one sees it, and no open door.
+    await press('Escape');const wardrobe=willowPlan.items.find(({kind})=>kind==='wardrobe').id,by=floor.start(wardrobe);await select(wardrobe);await start();await stands(willowPlan,by.at,way(by),'beside the wardrobe');await press('Escape');await select('');await start();
 
     // It goes away and stays away, also after a reload, and comes back.
     assert.equal(await toggle.getAttribute('aria-label'),'Hide the small plan');await toggle.focus();await press('Enter');assert.ok(await card.locator('.map').isHidden());
@@ -228,7 +246,7 @@ async function map(browser,url,errors){
 
     // The mouse marks where a click leads, with the name of another room. A click on the small plan leaves the keys with the picture.
     const bare=await canvas.screenshot(),area=await canvas.boundingBox(),aimed=async(x,y)=>{await p.mouse.move(...eyeAt(willowPlan,area,door.at,EAST,TILT).to(x,y));await still();return p.locator('#walk-aim').textContent();};
-    assert.equal(await aimed(3200,4200),'');assert.ok(!bare.equals(await canvas.screenshot()),'a ring lies on the floor');assert.equal(await aimed(9000,5160),willowPlan.rooms.find(({id})=>id===floor.room({x:9000,y:5160})).name);
+    assert.equal(await aimed(4300,4200),'');assert.ok(!bare.equals(await canvas.screenshot()),'a ring lies on the floor');assert.equal(await aimed(9000,5160),willowPlan.rooms.find(({id})=>id===floor.room({x:9000,y:5160})).name);
     await p.mouse.click(...await onMap(p,willowPlan,3000,1700));await still();assert.equal(await p.evaluate(()=>document.activeElement.tagName),'CANVAS');await go('hall');
 
     // At every size it lies clear of the bar and of a long notice, open and put away.
@@ -249,7 +267,7 @@ async function map(browser,url,errors){
     await p.setViewportSize({width:1280,height:800});await card.locator('.map').waitFor();await toggle.click();assert.ok(await card.locator('.map').isHidden());await toggle.click();assert.ok(await card.locator('.map').isVisible());
 
     // A room without a name has one here too, and undo gives it back during the walk.
-    await press('Escape');await select('bath');await p.locator('[data-remove]').click();await push('apply');await select('');await saved();await start();
+    await press('Escape');await select('bath');await p.locator('[data-remove]').click();await select('');await saved();await start();
     await p.mouse.click(...await onMap(p,willowPlan,9600,2300));await still();assert.match(await place(),/^Space \d$/);assert.equal(await hint(),`You are in ${await place()}`);assert.equal((await lit()).length,1);
     await click('undo');await saved();await still();assert.equal(await place(),'Bath');assert.deepEqual(await lit(),['bath']);assert.deepEqual(await plan(),before);
 
@@ -314,9 +332,22 @@ async function evening(browser,url,errors){
   }catch(error){console.error('walk, evening',await hint().catch(()=>''));throw error;}finally{await app.context.close();}
 }
 
+/** Furniture that overlaps something has the warning colour from above and never at eye level, also in the evening. */
+async function real(browser,url,errors){
+  const app=await enter(browser,url,{viewport:{width:1280,height:720},reducedMotion:'reduce'},errors),{at,still,picture,show,start,go,press,click,select,saved}=app;
+  /** Pixels in the red of a warning, which nothing else in Willow has. */
+  const red=picture=>{const {data,channels:n}=pixels(picture);let count=0;for(let i=0;i<data.length;i+=n)if(data[i]>90&&data[i]>2.6*data[i+1]&&data[i]>3*data[i+2])count++;return count;};
+  try{
+    const none=red(await picture());await at('plan').click();await select('item-9');await at('drawing').focus();for(let i=0;i<8;i++)await press('Shift+ArrowDown');
+    await saved();await select('');await show();const above=red(await picture());assert.ok(above>none+400,`from above the table and the sofa warn: ${above}, ${none}`);
+    await start();await go('living');for(const hour of ['day','evening']){assert.ok(red(await picture())<50,`${hour}: ${red(await picture())} red pixels`);await click('walk-evening');}
+    await press('Escape');await still();assert.equal(red(await picture()),above,'the warning is back');
+  }catch(error){console.error('walk, real');throw error;}finally{await app.context.close();}
+}
+
 /** A mirror shows what is behind the visitor. Taking that away changes the glass and nothing around it. */
 async function mirror(browser,url,errors){
-  const app=await enter(browser,url,{viewport:{width:1280,height:720},reducedMotion:'reduce'},errors),{p,at,still,picture,start,draws,press,push,saved}=app;
+  const app=await enter(browser,url,{viewport:{width:1280,height:720},reducedMotion:'reduce'},errors),{p,at,still,picture,start,draws,press,saved}=app;
   const kind=async(id,name)=>{await at('plan').click();await at('element').selectOption(id);assert.match(await at('element').locator('option:checked').textContent(),name);};
   /** How many pixels differ clearly in the part of the picture that the glass fills, and how many beside it. */
   const compare=(one,other)=>{
@@ -333,13 +364,13 @@ async function mirror(browser,url,errors){
     await p.waitForTimeout(400);assert.equal(await draws(),rest,'a mirror draws nothing while standing still');
     await press('Escape');await still();
     const toilet=await at('element').locator('option').evaluateAll(all=>all.find(one=>/^Toilet/.test(one.textContent)).value);
-    await kind(toilet,/^Toilet/);await p.locator('[data-remove]').click();if(await at('apply').isEnabled())await push('apply');await saved();
+    await kind(toilet,/^Toilet/);await p.locator('[data-remove]').click();await saved();
     assert.equal(await at('element').locator(`option[value="${toilet}"]`).count(),0);await kind('item-52',/^Mirror/);await start();
     const {glass,around}=compare(before,await picture());assert.ok(glass>4000,`the toilet is gone from the mirror: ${glass}`);assert.ok(around<200,`and nothing else moved: ${around}`);
   }catch(error){console.error('walk, mirror');throw error;}finally{await app.context.close();}
 }
 
-const chapters={moving,steady,map,touch,evening,mirror};
+const chapters={moving,steady,map,touch,evening,real,mirror};
 module.exports=async(browser,url,only)=>{
   const errors=[];
   for(const name of only)await chapters[name](browser,url,errors);

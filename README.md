@@ -81,7 +81,7 @@ flowchart LR
   A[Edit in Plan or 3D] --> B[Plan engine]
   B -->|valid| C[Preview in both views]
   B -->|invalid| D[Message, plan unchanged]
-  C -->|Apply| E[Project history in the browser]
+  C -->|Finish edit| E[Project history in the browser]
   E --> F[JSON backup]
   E --> G[Sheet, picture and DXF]
 ```

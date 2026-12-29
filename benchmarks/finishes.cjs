@@ -64,7 +64,7 @@ module.exports=async function finishes(browser,url,width,height){
 
     // Clicking the floor that a name gave keeps it when the name changes.
     await select('bath');await choose('floor','tile');
-    await at('roomName').fill('Study');await click('apply');await saved();
+    await at('roomName').fill('Study');await press('Enter');await saved();
     assert.equal((await chosen()).floor,'tile');
 
     // 3D, with the mouse and the keyboard. The view stays.
@@ -91,15 +91,15 @@ module.exports=async function finishes(browser,url,width,height){
     await click('plan');assert.notEqual(await symbol('item-8'),linen);
     assert.match(await symbol('item-8'),/art-twill-blue/);
 
-    // A change that waits for Apply is neither lost nor saved by a click on a swatch.
-    for(const [value,open] of [['2000',true],['20x',false]]){
+    // A swatch saves a valid size first. An invalid size is dropped without an undo step.
+    for(const [value,valid] of [['2000',true],['20x',false]]){
       await at('itemWidth').fill(value);
       await swatch('fabric','clay').click();
-      assert.match(await at('finishes').locator('[role=alert]').innerText(),open?/ is not saved yet\. Choose Apply change or Cancel first\. The finish stays/:/ has a number that cannot be used\. Correct it, or choose Cancel\. The finish stays/);
-      assert.deepEqual(await chosen(),{fabric:'blue'});
-      assert.equal(await at('itemWidth').inputValue(),value);assert.equal(await at('apply').isEnabled(),open);
-      await click('cancel');assert.equal(await at('itemWidth').inputValue(),'2180');
-      assert.equal(await at('finishes').locator('[role=alert]').innerText(),'');
+      await saved();assert.deepEqual(await chosen(),{fabric:'clay'});
+      assert.equal(await at('itemWidth').inputValue(),valid?value:'2180');
+      await click('undo');await saved();assert.deepEqual(await chosen(),{fabric:'blue'});
+      if(valid){assert.equal(await at('itemWidth').inputValue(),value);await click('undo');await saved();}
+      assert.equal(await at('itemWidth').inputValue(),'2180');
     }
     await click('lock');await saved();assert.ok(await radio('fabric','clay').isDisabled());
     assert.match(await at('finishes').innerText(),/Locked/);await click('lock');await saved();
@@ -124,22 +124,21 @@ module.exports=async function finishes(browser,url,width,height){
     await at('project').selectOption('2');await saved();assert.deepEqual(await all(),kept);
 
     // A space without a name has no finishes, and Properties says what to do.
-    await select('hall');await p.locator('[data-remove]').click();await click('apply');await saved();
+    await select('hall');await p.locator('[data-remove]').click();await saved();
     await p.mouse.click(...await point(5000,4050));assert.ok(await at('finishes').isHidden());
-    assert.match(await at('fields').innerText(),/Choose Room, click inside the space and name it/);
-    await click('Room');await p.mouse.click(...await point(5000,4050));assert.ok(await at('finishes').isHidden());
-    await at('roomName').fill('Hall');await click('apply');await saved();
+    assert.equal(await at('roomName').inputValue(),'');
+    await at('roomName').fill('Hall');await press('Enter');await saved();
     assert.deepEqual(await chosen(),{floor:'boards',walls:'white'});await choose('floor','dark-tile');
 
-    // Below the furniture list the warning, Apply and the swatches all stay on screen.
+    // Below the furniture list the warning and the swatches stay on screen.
     await click('Furnish');await select('item-0');await choose('fabric','clay');
     const inside=async id=>{
       const box=await at(id).boundingBox(),aside=await p.locator('aside').boundingBox();
       assert.ok(box&&box.height>0&&box.y>=aside.y&&box.y+box.height<=aside.y+aside.height+.5,`${id} is on screen: ${JSON.stringify([box,aside])}`);
     };
     await inside('finishes');await inside('furniture-search');
-    await at('itemWidth').fill('4200');await inside('apply');await inside('warnings');assert.match(await at('warnings').innerText(),/overlaps/);
-    await click('apply');await saved();await inside('warnings');await inside('finishes');
+    await at('itemWidth').fill('4200');await inside('itemWidth');await inside('warnings');assert.match(await at('warnings').innerText(),/overlaps/);
+    await press('Enter');await saved();await inside('warnings');await inside('finishes');
     await choose('wood','black');assert.deepEqual(await chosen(),{fabric:'clay',wood:'black'});await inside('itemWidth');
     assert.ok(await p.locator('aside').evaluate(aside=>aside.scrollHeight<=aside.clientHeight+1),'the panel itself does not scroll');
     assert.deepEqual(errors,[]);console.log(width,'finishes passed',browser.version());

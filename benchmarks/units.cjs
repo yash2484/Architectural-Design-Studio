@@ -16,25 +16,25 @@ module.exports=async(browser,url)=>{
       const drawn=await at('lines').innerHTML();
       // Another way to show the same plan, so nothing is saved and nothing waits to be applied.
       await units('feet');
-      assert.equal(await value('width'),`2' 11 7/16"`);assert.ok(await at('apply').isDisabled());assert.equal(await at('undo').isDisabled(),true);
+      assert.equal(await value('width'),`2' 11 7/16"`);assert.equal(await at('undo').isDisabled(),true);
       assert.equal(await at('saved').textContent(),'Example home');
       assert.doesNotMatch(await p.evaluate(()=>['areas','lines','warnings','fields','catalog'].map(id=>document.getElementById(id).textContent).join(' ')),/\d (?:mm|m²)/);
       // Its 6700 mm would come back as 6699. Typing what stands there already is still no change.
       const shown=await value('offset');
-      await at('offset').fill(`${shown} `);await at('offset').fill(shown);assert.ok(await at('apply').isDisabled(),'the rounded text does not move the door');
-      await at('offset').fill(shown.replace(' ','').replace("'",'’').replace('"','”'));assert.ok(await at('apply').isDisabled(),'nor does the same length as a phone writes it');
-      await at('offset').fill('6699 mm');assert.ok(await at('apply').isEnabled(),'millimetres mean what they say');await at('offset').fill(shown);
-      await at('width').fill('36');assert.match(await at('error').textContent(),/Enter feet and inches, such as 11' 6" or 9"/);assert.ok(await at('apply').isDisabled());
+      await at('offset').fill(`${shown} `);await at('offset').fill(shown);assert.ok(await at('undo').isDisabled(),'the rounded text does not move the door');
+      await at('offset').fill(shown.replace(' ','').replace("'",'’').replace('"','”'));assert.ok(await at('undo').isDisabled(),'nor does the same length as a phone writes it');
+      await at('offset').fill('6699 mm');assert.equal(await at('saved').textContent(),'Editing…','millimetres mean what they say');await at('offset').fill(shown);
+      await at('width').fill('36');assert.match(await at('error').textContent(),/Enter feet and inches, such as 11' 6" or 9"/);assert.ok(await at('undo').isDisabled());
       await at('width').fill(touch?'3’ 0”':`3'`);assert.match(await at('change').textContent(),/^Door 3, now 3' 0" wide$/);
-      // Someone who changes the units now answers the open change first.
-      await p.locator('[name=units][value=metric]')[press]();assert.ok(await p.locator('[name=units][value=feet]').isChecked());assert.match(await at('change').textContent(),/not saved yet/);
-      await at('apply')[press]();await saved();
+      // Leaving the field saves the length in the units used to type it.
+      await units('metric');await saved();assert.ok(await p.locator('[name=units][value=metric]').isChecked());assert.equal(await value('width'),'914');await units('feet');
       if(!touch){
-        await pick('partition');await at('drawing').focus();for(let i=0;i<3;i++)await p.keyboard.press('ArrowRight');assert.equal(await value('delta'),'3"');await p.keyboard.press('Shift+ArrowLeft');assert.equal(await value('delta'),'-7"');await p.keyboard.press('Escape');
+        await pick('partition');const wall=()=>p.locator('[data-id=partition] polyline').getAttribute('points');await at('drawing').focus();
+        for(let i=0;i<3;i++)await p.keyboard.press('ArrowRight');assert.match(await wall(),/^3926,/);await p.keyboard.press('Shift+ArrowLeft');assert.match(await wall(),/^3672,/);await at('undo').click();await saved();assert.match(await wall(),/^3850,/);
       }
       // The choice stays in this browser and not in the plan.
       await p.reload();await opened(p);await sheet(p);await pick('door-2');assert.equal(await value('width'),`3' 0"`);
-      await units('metric');assert.equal(await value('width'),'914');await at('width').fill('900');await at('apply')[press]();await saved();
+      await units('metric');assert.equal(await value('width'),'914');await at('width').fill('900');await p.keyboard.press('Enter');await saved();
       await pick('door-2');assert.equal(await at('lines').innerHTML(),drawn,'back in metric the plan is drawn as it was');
       await sheet(p,false);
 
@@ -66,11 +66,10 @@ module.exports=async(browser,url)=>{
         // In feet the paper follows, until someone has chosen one. That was A3 here, so a new visit begins with Letter.
         await at('units').click();await p.reload();await opened(p);await open();assert.equal(await out.locator('[name=paper]').inputValue(),'letter');assert.equal((await dxf()).unit,'1');
         await printed(279.4,215.9,8*304.8/96);await p.keyboard.press('Escape');
-        // Only what is saved goes out.
-        await pick('door-2');await at('width').fill(`3'`);assert.ok(await at('take-out').isDisabled());await p.keyboard.press('Escape');
+        await pick('door-2');await at('width').fill(`3'`);await open();await saved();await p.keyboard.press('Escape');assert.equal(await value('width'),`3' 0"`);await at('undo').click();await saved();
         // Names in wide letters stay on the paper, within their room and clear of other texts. Only a browser knows how wide they are.
         await planMenu(p,'rename');await at('name').fill('我们在上海的新家平面图第二版');await at('confirm').click();await saved();
-        for(const [id,name] of [['bedroom-1','MASTER BEDROOM WWWWWWWWW'],['bath','客厅和餐厅还有厨房']]){await pick(id);await at('roomName').fill(name);await at('apply').click();await saved();}
+        for(const [id,name] of [['bedroom-1','MASTER BEDROOM WWWWWWWWW'],['bath','客厅和餐厅还有厨房']]){await pick(id);await at('roomName').fill(name);await p.keyboard.press('Enter');await saved();}
         await open();await p.evaluate(()=>dispatchEvent(new Event('beforeprint')));await p.emulateMedia({media:'print'});
         const amiss=await p.evaluate(()=>{
           const at=node=>node.getBoundingClientRect(),paper=at(document.querySelector('#paper svg')),mm=paper.width/279.4,found=[];

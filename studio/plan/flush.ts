@@ -20,7 +20,7 @@ function facesOf(outline:readonly Point[]){
  * The item with its sides on the faces of the walls that it touches, enters or almost touches, and which sides those are.
  * `held` are the sides that lay on a wall a moment ago. Where the room is too small for the item there is no such place.
  */
-export function flush(item:Item,outline:readonly Point[],held:Sides=new Set()):{readonly item:Item;readonly sides:Sides}|undefined{
+export function flush(item:Item,outline:readonly Point[],held:Sides=new Set(),offGrid:Point={x:0,y:0}):{readonly item:Item;readonly sides:Sides}|undefined{
   const [x,y,w,h]=furnitureBounds(item),faces=facesOf(outline);
   let left=x,top=y;
   /** How far the item has to go from each wall beside it. More than zero is out of the wall. */
@@ -40,7 +40,11 @@ export function flush(item:Item,outline:readonly Point[],held:Sides=new Set()):{
   }
   for(const near of pushes().filter(({into})=>into<0).sort((a,b)=>b.into-a.into)){
     const before=[left,top] as const,now=pushes().find(({side,at,low})=>side===near.side&&at===near.at&&low===near.low);
-    if(!now||now.into>=0||-now.into>(held.has(near.side)?HOLD_MM:CATCH_MM))continue;
+    if(!now||now.into>=0)continue;
+    // A tiny tremor can cross a whole grid step. Release a held side by
+    // pointer distance, while still placing the released item on the grid.
+    const drift={left:offGrid.x,right:-offGrid.x,top:offGrid.y,bottom:-offGrid.y}[near.side];
+    if(held.has(near.side)?-now.into+drift>HOLD_MM:-now.into>CATCH_MM)continue;
     put(now);
     if(pushes().some(({into})=>into>0))[left,top]=before;
   }

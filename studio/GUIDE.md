@@ -3,7 +3,7 @@
 How to use the studio. The [README](../README.md) explains how to start it.
 
 - [Start](#start)
-- [Preview and apply](#preview-and-apply)
+- [Editing and Undo](#editing-and-undo)
 - [Suggested layouts](#suggested-layouts)
 - [Plan](#plan)
 - [Furniture](#furniture)
@@ -32,9 +32,11 @@ The answer shows up to three furnished plans with their floor areas, what sets e
 
 The search knows rectangular homes on one level, with two or three bedrooms, one bathroom and a living room with a dining place. The smallest rooms it accepts are listed in [its rules](../packages/layout/README.md). They are planning values and no building rule. The layouts are concepts only, so verify dimensions and consult a qualified professional.
 
-## Preview and apply
+## Editing and Undo
 
-Most edits start as a preview. The status line below the plan names what changes, such as the rooms that grow or shrink. Check the dashed outlines, floor areas and messages, then choose **Apply change** or press Enter to keep it. Escape cancels it. While a change is open, the studio asks you to answer it before you start something else. Each applied change is one step for Undo. Finishes save at once.
+When you place something or finish a drag, the studio saves the edit. Click a blue dimension to select its number, type a replacement and press Enter or leave the field. Escape cancels unfinished typing or a drag. **Undo** (Ctrl+Z) reverses a finished edit. **Redo** (Ctrl+Y or Ctrl+Shift+Z) brings it back.
+
+**Import** opens a Studio backup or places a PNG or JPEG behind the plan. To trace a drawing, start with a blank plan and enter the real width of the whole image in millimetres, including margins. Use Import again to hide or remove it. The image stays in this tab until you reload or change plans. The walls you draw are saved with the plan.
 
 When a change does not work, the message in Properties says why and what to do about it. A door, window or passage that is in the way gets a frame and the words "In the way" on the plan.
 
@@ -46,17 +48,17 @@ Click a blue measurement on the plan to edit its value.
 
 **A blank plan** offers a first room. Enter its width and depth in metres or feet, or draw the walls yourself.
 
-**Walls.** Choose Wall and click from corner to corner. Each wall begins where the last one ended, until you reach a wall that is there. Enter keeps all of them in one step, Backspace takes the last one back, and Escape drops them. You can type the length of the last wall. The guide shows the ends and middles of walls, points in line with them and the 50 mm grid. Hold Alt to turn off snapping. Drag a wall to move it, or type its length and choose which end stays fixed. The length runs from wall centre to wall centre. A wall that continues another one in a straight line cannot move on its own. Delete the doors and windows in a wall before you delete the wall.
+**Walls.** Choose Wall and click from corner to corner. Each completed wall stays when you press Escape. You can type the length of the last wall. The guide shows the ends and middles of walls, points in line with them and the 50 mm grid. Hold Alt to turn off snapping. Drag a wall to move it, or type its length and choose which end stays fixed. The length runs from wall centre to wall centre. A wall that continues another one in a straight line cannot move on its own. Delete the doors and windows in a wall before you delete the wall.
 
 **Doors, windows and passages.** Choose the tool and click a solid piece of wall. Set the distance from the end shown in Properties. For a door, choose the hinge and the side it opens to. Heights are fixed. The studio warns about doors narrower than 700 mm.
 
-**Rooms.** Use Room to name an enclosed space. Select a rectangular room to edit its name, width or depth, and choose which side stays fixed. These sizes are measured inside, from wall to wall. For other shapes, edit the walls. **Remove name** takes the name off a room and leaves its walls. Do this before you merge two named rooms.
+**Rooms.** Choose Room and drag from one corner to the opposite corner. The room shares walls along its edges. Click an enclosed space to name it. Select a rectangular room to edit its name, width or depth, and choose which side stays fixed. These sizes are measured inside, from wall to wall. For other shapes, edit the walls. **Remove name** takes the name off a room and leaves its walls. Do this before you merge two named rooms.
 
 **Moving around.** Scroll to zoom at the pointer. Hold Space and drag, or choose Pan, to move the view. **Fit** shows the whole home. On a touch screen a swipe moves the plan and two fingers zoom. Tap something to select it, then drag it. On a phone, Properties are in the sheet at the bottom.
 
 ## Furniture
 
-Choose **Furnish** to open 42 objects in seven groups: Sleeping, Living, Dining, Kitchen, Bath, Work and Lighting. Search by name, group or a common word such as couch. Pick an object, click a floor in Plan or in 3D, and apply it.
+Choose **Furnish** to open 42 objects in seven groups: Sleeping, Living, Dining, Kitchen, Bath, Work and Lighting. Search by name, group or a common word such as couch. Pick an object, check its outline and click a floor in Plan or in 3D.
 
 Mirrors, wall lights and wall cabinets go onto a wall by themselves. Click a wall, or a spot near it, and they turn to face the room. A mirror or a light also finds the middle of what stands below it. Drag one to slide it along or to take it to another wall, and press R for the next wall. Hold Alt during a drag, or turn off **Snap to walls & 50 mm grid**, to put it anywhere.
 
@@ -66,7 +68,7 @@ Projects from before the furniture models keep their nightstands, chairs, stools
 
 ## Finishes
 
-Select a room to choose its floor and walls, or an object to choose its fabric, wood or worktop. The swatches are in Properties, in both views. Keep or drop an open change first. A space needs a name before it can keep a finish.
+Choose **Colours** and select a named room to change its floor and walls, or an object to change its fabric, wood or worktop. The swatches are also in Properties in both views.
 
 ## 3D
 
@@ -74,19 +76,19 @@ Click a wall, opening, room or object to select it. Drag selected furniture to m
 
 ## Walk
 
-Choose **Walk** at the top, in Plan or in 3D, to stand in the home with your eyes 1.6 m above the floor. You start in the selected room, beside the selected furniture or opening, or else inside the front door. A selected room also has its own button, **Walk from this room**. If a change is still open, you are asked to keep or drop it first.
+Choose **Walk** at the top, in Plan or in 3D, to stand in the home with your eyes 1.6 m above the floor. You start in the selected room, or beside the selected furniture or opening. With nothing selected you start inside the front door, or in the living room if the entry shows only a bare corridor. A selected room also has its own button, **Walk from this room**. If a change is still open, you are asked to keep or drop it first.
 
 - **Look around** by dragging, with a mouse or one finger.
 - **Walk** by clicking or tapping a floor, or with W A S D or the arrow keys. A click finds the way through the doors. A ring marks the spot under the mouse, and the next room has its name beside it. On a touch screen you can also use the stick at the lower left.
-- **Go to a room** at once by choosing it from the list at the top.
-- **Find your way** with the small plan in the corner. The blue dot is you, and the cone is where you look. Click a place on it to stand there at once. The cross puts it away.
+- **Go to a room** at once by choosing it from the list at the top. You then look at the best view of that room. **Outside** puts you a few steps before the front door, if the home has one. With the keyboard, choose with the arrows or by typing the first letters, and press Enter to walk on with W A S D.
+- **Find your way** with the small plan in the corner. The blue dot is you, and the cone is where you look. Click a place on it to stand there at once and look into the room. The cross puts it away.
 - **Leave** with **Leave walk** or Escape. You are back in the view that you came from, as you left it. **Plan** and **3D** at the top end the walk too.
 
-Walls, windows, open doors and furniture stop you, and you go around the end of a table on your own. You can step onto rugs, and you can go a few metres outside through the front door. A walk never changes your plan, but Undo and Redo work. If your system asks for reduced motion, a click takes you there without gliding.
+Walls, windows, open doors and furniture stop you, and you go around the end of a table on your own. You can step onto rugs, and you can go a few metres outside through the front door. A walk never changes your plan, but Undo and Redo work. Furniture that overlaps something has its real colour here, and the warning colour in Plan and in 3D. If your system asks for reduced motion, a click takes you there without gliding.
 
 ## Print and export
 
-Choose **Export** at the top, or **Print or export** in the menu beside the plan's name. The sheet shows the saved plan, so keep or drop an open change first.
+Choose **Export** at the top, or **Print or export** in the menu beside the plan's name. The sheet shows the saved plan.
 
 - **Paper** is A4, A3, Letter or Tabloid. The plan gets the largest standard scale that fits, and the sheet names it. Rooms that are too small for their name get a number, which the list of rooms explains.
 - **Print or save as PDF** opens your browser's print window. Print at 100 %. Then check the bar on the sheet with a ruler.
@@ -113,9 +115,9 @@ Use **Files** to download a JSON backup or add the plans of a downloaded project
 | --- | --- | --- |
 | Arrows | Plan | Move the selection by 10 mm, or by 100 mm with Shift. In feet and inches, move it to the next whole inch, or by 10 inches with Shift |
 | Arrows | 3D | Move the selected furniture. With no furniture selected, slide the view |
-| Enter, Escape | Plan and 3D | Keep or drop the open change |
+| Enter, Escape | Plan and 3D | Save or discard the number or name you are typing |
 | R | Plan and 3D | Turn furniture by 90° |
-| Delete or Backspace | Plan and 3D | Ask before deleting what is selected. Enter deletes it, Escape keeps it |
+| Delete or Backspace | Plan and 3D | Delete the selection. Undo brings it back |
 | Ctrl+D, or Cmd+D on a Mac | Plan and 3D | Copy the selected furniture |
 | F | Plan, with Furnish open | Go back to the furniture search |
 | Alt | While drawing or dragging | Turn off snapping |
@@ -127,7 +129,7 @@ Use **Files** to download a JSON backup or add the plans of a downloaded project
 | Q, E | Walk | Turn left or right |
 | Escape | Walk | Leave the walk |
 
-To place furniture without a mouse, type in the search field and press Enter, or press the down arrow and choose from the list. Use the arrows to choose a room, press Enter to preview, move the preview with the arrows and press Enter again.
+To place furniture without a mouse, type in the search field and press Enter, or press the down arrow and choose from the list. Use the arrows to choose a room and press Enter to place the object.
 
 ## Earlier studies
 
