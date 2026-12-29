@@ -1,8 +1,24 @@
 # Project progress
 
-**Now:** The printable sheet, feet and inches, and the DXF drawing are built. Their pull request (16) passed the independent review and waits for your yes to merge.
-**Next:** After the merge, fix the four small remarks of the review, then test the studio on real phones, in Safari and Firefox, and with a screen reader.
-**Waiting on you:** A yes to merge, two decisions about [changes in words](design/WORDS.md), and a yes or no to Vercel. Your design inspiration for the outside can wait until after the first release.
+**Now:** The printable sheet, feet and inches, and DXF are merged (pull request 16). The site is being prepared for Vercel: the bare address opens the studio.
+**Next:** Test on real phones, in Safari and Firefox, and with a screen reader. Then five people try it.
+**Waiting on you:** A yes before anything is published. Import the repository in Vercel only after pull request 17 is merged.
+
+## 2026-12-29 — Ready for an address of its own
+
+Yash agreed to Vercel for a free beta. Changes in words come later and may become a paid part.
+
+**Changed:** The studio opens at `/`. `/workspace.html` still leads there, and saved projects stay, because the browser keeps them for the whole address. The earlier study moved to `/study.html`. `vercel.json` holds the build settings.
+
+**The four remarks of the review are fixed:** `6699 mm` typed in feet mode moves a door by 1 mm. On a sheet with very many rooms, each number on the plan is in the list. A long Chinese name after a short word fills its line. The sheet sets its own digits, and a room number keeps clear of the walls.
+
+**Loading a first visit** at 20 Mbps and 50 ms, 8 times each, with the built app on this laptop and nothing compressed: the first screen is there after 0.5 s, and after 1.2 s with a processor four times slower. Choosing 3D right away shows it 2.2 s after the start, or 4.8 s at most on the slower one. The limit is 5 s. A real server is farther away.
+
+**Checked:** lint, types, 638 unit tests and all 17 journey parts pass on Yash's laptop. 288 sheets with difficult names are still without a fault.
+
+**Independent review: PASS** for `2d8daf1`, by a reviewer that did not write the code (Opus 5.6, medium). Only this file changed after that commit. A project saved at the old address by the older version was still there with its undo steps. In 10,297 generated sheets with 2 to 130 rooms, no number lacked its line in the list, touched a wall or covered another text. It left two small remarks: on a sheet with very many small rooms, some rooms have neither a name nor a number, and a very long word in Latin letters is split across two lines.
+
+**Not checked:** `vercel.json` on Vercel itself, because nothing has been published.
 
 ## 2026-12-29 — Second review of the sheet, feet and DXF: PASS
 
@@ -10,7 +26,7 @@
 
 **Evidence:** 638 unit tests, 6 speed limits, and the journeys `units`, `phone` and `1280` passed there. In 1,972 generated sheets with the real letters, no name or measurement left its margin, covered another or lay on a wall. The same script finds the earlier faults in `72c7ed6`. In 2,969 tries over every free length field in feet, no real change was swallowed.
 
-**Small points left open,** none of which blocks the merge:
+**Small points,** none of which blocked the merge. They were fixed the same day, see above:
 
 - In feet mode, `6699 mm` typed over 6700 mm counts as no change, because both read the same in feet.
 - On a sheet with very many rooms, the list is cut and does not explain every number on the plan. This was so in 35 of 296 generated homes on A4.

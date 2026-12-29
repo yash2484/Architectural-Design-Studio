@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173/workspace.html>. Vite prints another port if 5173 is taken.
+Open <http://localhost:5173>. Vite prints another port if 5173 is taken.
 
 Then take a short tour:
 

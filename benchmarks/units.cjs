@@ -23,6 +23,7 @@ module.exports=async(browser,url)=>{
       const shown=await value('offset');
       await at('offset').fill(`${shown} `);await at('offset').fill(shown);assert.ok(await at('apply').isDisabled(),'the rounded text does not move the door');
       await at('offset').fill(shown.replace(' ','').replace("'",'’').replace('"','”'));assert.ok(await at('apply').isDisabled(),'nor does the same length as a phone writes it');
+      await at('offset').fill('6699 mm');assert.ok(await at('apply').isEnabled(),'millimetres mean what they say');await at('offset').fill(shown);
       await at('width').fill('36');assert.match(await at('error').textContent(),/Enter feet and inches, such as 11' 6" or 9"/);assert.ok(await at('apply').isDisabled());
       await at('width').fill(touch?'3’ 0”':`3'`);assert.match(await at('change').textContent(),/^Door 3, now 3' 0" wide$/);
       // Someone who changes the units now answers the open change first.

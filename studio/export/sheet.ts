@@ -99,7 +99,7 @@ function home(plan:Plan,view:View,furniture:boolean,line:number){
   return `${under.join('')}<path d="${walls}" fill="#282d30"/><g fill="none" stroke="#424b51" stroke-width="${n(.18*line)}">${openings.join('')}</g>${over.join('')}`;
 }
 
-/** The rooms with the texts that fit into them. Where not even the name fits, a number leads to the list of rooms. */
+/** The rooms with the texts that fit into them. Where not even the name fits, a number leads to the list of rooms, and `mark` draws it. */
 function rooms(view:View,scale:number,at:(p:Point)=>Point){
   let unnamed=0,numbered=0;
   const labels:string[]=[],list=view.faces.map(face=>{
@@ -115,11 +115,10 @@ function rooms(view:View,scale:number,at:(p:Point)=>Point){
       if(!place)continue;
       const {x,y}=at(place);
       labels.push(shown.map(([text,font],i)=>words(x,y-h/2+3.3+i*3.4,text,font,{anchor:'middle',bold:!i,halo:true})).join(''));
-      return {name,floor,number:0};
+      return {name,floor,number:0,mark:''};
     }
-    const {x,y}=at(anchor),number=++numbered;
-    labels.push(words(x,y+1,String(number),2.9,{anchor:'middle',bold:true,halo:true}));
-    return {name,floor,number};
+    const number=++numbered,{x,y}=at([anchor,labelPoint(outline)].find(p=>within(p,wide(String(number),2.9,true)+.8,3.6))??labelPoint(outline));
+    return {name,floor,number,mark:words(x,y+1,String(number),2.9,{anchor:'middle',bold:true,halo:true})};
   });
   return {labels:labels.join(''),list};
 }
@@ -179,7 +178,13 @@ export function sheet(plan:Plan,view:View,{paper,furniture,measures,name,date}:S
   const about=`Sizes in ${inFeet()?'feet and inches':'millimetres'}. ${walls}${measures?' Around the home: doors and windows, then rooms from wall to wall, then the whole.':''}`;
   const table=(x:number,y:number,w:number,all:readonly (typeof list)[number][])=>all.map(({name:room,floor,number},i)=>words(x,y+i*4.6,short(`${number?`${number}  `:''}${room}`,2.5,w-wide(floor,2.5)-2),2.5)+words(x+w,y+i*4.6,floor,2.5,{anchor:'end'})).join('');
   const total=(x:number,y:number,w:number)=>`<path d="M${n(x)} ${n(y-3.4)}h${n(w)}" stroke="${MUTED}" stroke-width=".15"/>${words(x,y,'Net floor area',2.5,{bold:true})}${words(x+w,y,area(view.netAreaMm2),2.5,{anchor:'end',bold:true})}`;
-  const kept=(count:number)=>list.length<=count?{shown:list,more:''}:{shown:list.slice(0,count-1),more:`and ${list.length-count+1} more rooms`};
+  // Where the list is too short for all rooms, those with a number come first. A number that the list cannot explain is not drawn.
+  let marks='';
+  const kept=(count:number)=>{
+    const shown=list.length<=count?list:[...list.filter(({number})=>number),...list.filter(({number})=>!number)].slice(0,count-1),left=list.length-shown.length;
+    marks=shown.map(({mark})=>mark).join('');
+    return {shown,more:left?`and ${left} more rooms`:''};
+  };
   const paragraph=(x:number,y:number,w:number,text:string,rowsOf=6)=>lines(text,2.3,w,rowsOf).map((line,i)=>words(x,y+i*3.2,line,2.3,{fill:MUTED})).join('');
   const check=(x:number,y:number,w:number)=>{
     const bar=scaleBar(x,y+3,scale,w);
@@ -203,5 +208,5 @@ export function sheet(plan:Plan,view:View,{paper,furniture,measures,name,date}:S
   }
   const note=words(MARGIN,height-MARGIN/2+.5,NOTE,2.3,{fill:MUTED});
   const picture=`<g data-home="" transform="translate(${n(left-outer.left/scale)} ${n(top-outer.top/scale)}) scale(${1/scale})">${home(plan,view,furniture,scale)}</g>`.replace(/url\(#(art-[\w-]+)\)/g,(_,id:string)=>plainColour(id));
-  return {width,height,scale,scaleName,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}" font-family="${FONTS}" role="img" aria-label="${clean(`${name}, scale ${scaleName}`)}"><rect width="${width}" height="${height}" fill="#fff"/>${picture}${drawn}${labels}${info}${note}</svg>`};
+  return {width,height,scale,scaleName,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}" font-family="${FONTS}" style="font-variant-numeric:normal" role="img" aria-label="${clean(`${name}, scale ${scaleName}`)}"><rect width="${width}" height="${height}" fill="#fff"/>${picture}${drawn}${labels}${marks}${info}${note}</svg>`};
 }

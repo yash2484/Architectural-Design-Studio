@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
-if (!existsSync(path("../studio/dist/workspace.html"))) throw new Error("Run npm run build first.");
+if (!existsSync(path("../studio/dist/index.html"))) throw new Error("Run npm run build first.");
 const server = await preview({
   root: path("../studio"),
   logLevel: "warn",
