@@ -7,7 +7,7 @@ import {dressSymbol} from '../furnishings/dressing.ts';
 import {floorParts} from './floors.ts';
 import {openingName,overlapWarnings,type Warning} from './names.ts';
 import type {Box,Item,Plan,Point,Wall} from '../../packages/plan/model.ts';
-import {area,change} from '../study-plan.ts';
+import {area,change,inFeet,length as shown} from '../units.ts';
 
 export type View=ReturnType<typeof analyze>;
 export const escapeText=(value:string)=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
@@ -43,7 +43,7 @@ interface Measure {field:string;length:number;vertical:boolean;along:number;side
 
 // Lay out the selected dimensions in plan coordinates so zooming cannot move a badge.
 function placeMeasure({field,length,vertical,along,sides}:Measure,occupied:Box[]){
-  const half=Math.max(585,(String(length).length+3)*59+65);
+  const half=Math.max(585,shown(length).length*59+65);
   const shifts=length>2*half?[0,-length/4,length/4]:[0];
   const candidates=shifts.flatMap(shift=>sides.map(across=>{
     const x=vertical?across:along+shift,y=vertical?along+shift:across;
@@ -55,7 +55,7 @@ function placeMeasure({field,length,vertical,along,sides}:Measure,occupied:Box[]
   if(!position)return '';
   occupied.push(position.box);
   return `<g class="measure" data-field="${field}" transform="translate(${position.x} ${position.y}) rotate(${vertical?-90:0})">
-    <rect x="${-half}" y="-170" width="${2*half}" height="340" rx="76"/><text y="65">${length} mm</text></g>`;
+    <rect x="${-half}" y="-170" width="${2*half}" height="340" rx="76"/><text y="65">${shown(length)}</text></g>`;
 }
 
 /** Centre of the box, or of the roomiest horizontal band when that centre lies outside the floor. */
@@ -111,7 +111,7 @@ function report(plan:Plan,view:View,base:View,selected:string){
       stopped.set(o.id,obstruction);
       warnings.push({id:o.id,text:`${openingName(plan,o)} cannot open fully, because ${obstruction==='wall'?'a wall':'furniture'} is in the way`,advice:'Change its hinge or the side it opens to.'});
     }
-    if(o.width<700)warnings.push({id:o.id,text:`${openingName(plan,o)} is narrow at ${o.width} mm`,advice:'From 700 mm it is easier to walk through.'});
+    if(o.width<700)warnings.push({id:o.id,text:`${openingName(plan,o)} is narrow at ${shown(o.width)}`,advice:`From ${inFeet()?`2' 4"`:'700 mm'} it is easier to walk through.`});
   }
   const items=plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b));
   const overlaps=items.flatMap(item=>{
@@ -230,7 +230,7 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
       <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${round?w/2:40}" ry="${round?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);
   }
   // An empty plan has nothing to measure.
-  if(plan.walls.length&&width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${width} mm between wall centres</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${height} mm</text></g>`);
+  if(plan.walls.length&&width&&height)lines.push(`<g class="dimensions" transform="translate(${left} ${top})"><path d="M0 ${-topGap-100}v200m0 -100h${width}m0 -100v200 M${-leftGap-100} 0h200m-100 0v${height}m-100 0h200"/><text x="${width/2}" y="${-topGap-170}">${shown(width)} between wall centres</text><text transform="translate(${-leftGap-160} ${height/2}) rotate(-90)">${shown(height)}</text></g>`);
   const badges=measures.map(m=>placeMeasure(m,occupied)).filter(Boolean);
   return {floors,lines:[...rugs,...lines,`<g class="labels">${labels.join('')}</g>`,...badges]};
 }

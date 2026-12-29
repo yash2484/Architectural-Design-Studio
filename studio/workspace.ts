@@ -17,11 +17,11 @@ import {clearSize,draw,extent,openingMark,type View} from './plan/drawing.ts';
 import {mountFinishes} from './plan/finishes.ts';
 import {centres,hang,hangAgain,hangOnNext,hangsOnWall,isHung,slides} from './plan/hang.ts';
 import {partsIn} from './plan/parts.ts';
-import {caption,field,furnitureFields,openingFields,roomFields,wallFields} from './plan/inspector.ts';
+import {caption,field,furnitureFields,lengthField,openingFields,roomFields,wallFields} from './plan/inspector.ts';
 import {explain,FieldError,heldBy,type How,inTheWay,noLongerTouches,type Removal,removal,summary,unanswered} from './plan/messages.ts';
 import {kindTitle,listed,objectName,type Warning} from './plan/names.ts';
 import {snapWall,type SnapResult} from './plan/snap.ts';
-import {copyName,freeName,STARTS,startFrom} from './projects/starts.ts';
+import {aboutStart,copyName,freeName,STARTS,startFrom} from './projects/starts.ts';
 import {openStore,SaveConflict} from './projects/storage.ts';
 import {mountWelcome,pictureOf} from './projects/welcome.ts';
 import {type Outline,sameOutline} from './scene/framing.ts';
@@ -29,6 +29,7 @@ import type {SceneApp,WalkApp} from './scene/index.ts';
 import {firstRoom} from './projects/begin.ts';
 import {mountSuggest} from './projects/suggest.ts';
 import {mountJoystick} from './joystick.ts';
+import {gridName,inFeet,keepUnits,length as shown,lengths,onGrid,plain,recallUnits,stepped,typed,type Units,units,useUnits} from './units.ts';
 import {mountWalkMap} from './walk-map.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
@@ -481,14 +482,26 @@ document.querySelector('nav')?.insertAdjacentHTML('beforeend','<button type="but
 function doorValues(){
   return {hinge:input('hinge').value==='max'?'max':'min',swing:input('swing').value==='positive'?'positive':'negative'} as const;
 }
+/** The length in a field. While its text is the one that was filled in, that is the exact length and not the rounded one shown. */
 function mm(id:string){
-  const value=input(id).value.trim().replace('−','-');
+  const {value:text,defaultValue,dataset}=input(id);
+  if(text===dataset.text)return Number(dataset.moved);
+  if(text===defaultValue)return Number(dataset.mm);
+  const length=typed(text,Number(dataset.mm));
+  if(length!==undefined)return length;
+  if(inFeet())throw new FieldError(`Enter feet and inches, such as 11' 6" or 9".`);
+  const value=text.trim();
   if(id==='clearWidth'||id==='clearDepth'){
     if(!/^\d+(?:\.[05])?$/.test(value)||!Number.isSafeInteger(Number(value)*2))throw new FieldError('Enter the size in whole or half millimetres, such as 3800 or 3799.5.');
     return Number(value);
   }
-  if(!/^[+-]?\d+$/.test(value)||!Number.isSafeInteger(Number(value)))throw new FieldError('Enter a whole number of millimetres.');
-  return Number(value);
+  throw new FieldError('Enter a whole number of millimetres.');
+}
+/** Fills a length into a field, as typing does. */
+function fillIn(id:string,length:number){
+  const box=input(id);
+  box.dataset.moved=String(length);box.dataset.text=box.value=plain(length);
+  box.dispatchEvent(new Event('input',{bubbles:true}));
 }
 function propose(edits:Edit[],how:How='other'){
   pending=undefined;removing=undefined;
@@ -791,9 +804,9 @@ function snap(e:MouseEvent,free=e.altKey){
   const {point:p,kind,reference}=snapTarget;
   const length=start?Math.hypot(p.x-start.x,p.y-start.y):0;
   const guide=kind==='alignment'&&reference?`<path d="M${reference.x} ${reference.y}L${p.x} ${p.y}" stroke-dasharray="65 45" stroke="#2056d9" vector-effect="non-scaling-stroke"/>`:'';
-  const segment=start?`<path class="highlight" d="M${start.x} ${start.y}L${p.x} ${p.y}"/><text x="${(p.x+start.x)/2}" y="${(p.y+start.y)/2-180}">${length} mm</text>`:'';
+  const segment=start?`<path class="highlight" d="M${start.x} ${start.y}L${p.x} ${p.y}"/><text x="${(p.x+start.x)/2}" y="${(p.y+start.y)/2-180}">${shown(length)}</text>`:'';
   el('guide').innerHTML=`${guide}${segment}<circle cx="${p.x}" cy="${p.y}" r="${scale*5}" stroke="#2056d9" fill="white" stroke-width="${scale*2}"/>`;
-  hint(`${moved&&`${moved} · `}${{endpoint:'End of a wall',axis:'Middle of a wall',alignment:'In line with the end of a wall',grid:'50 mm grid',free:'Placed freely'}[kind]} · ${p.x}, ${p.y} mm · Click where the wall ${start?'ends':'starts'}${kind==='free'?'':' · Hold Alt to place it freely'}`);
+  hint(`${moved&&`${moved} · `}${{endpoint:'End of a wall',axis:'Middle of a wall',alignment:'In line with the end of a wall',grid:gridName(),free:'Placed freely'}[kind]} · ${lengths(p.x,p.y,', ')} · Click where the wall ${start?'ends':'starts'}${kind==='free'?'':' · Hold Alt to place it freely'}`);
   return p;
 }
 const walled=(walls:readonly Wall[])=>walls.map((wall):Edit=>({type:'createWall',wall}));
@@ -817,7 +830,7 @@ function drawWalls(walls:readonly Wall[]){
   if(![...element.options].some(option=>option.value===last.id))element.add(new Option(caption(pending.plan,last.id),last.id));
   element.value=last.id;
   const r=axis(last),fields=el('fields');
-  fields.innerHTML=`<p>${walls.length>1?`${walls.length} new walls, not saved yet. The last one:`:'New, and not saved yet.'}</p>${field('length','New wall length (mm)',r.max-r.min)}${field('thickness','Thickness (mm)',last.thickness)}`;
+  fields.innerHTML=`<p>${walls.length>1?`${walls.length} new walls, not saved yet. The last one:`:'New, and not saved yet.'}</p>${lengthField('length','New wall length',r.max-r.min)}${lengthField('thickness','Thickness',last.thickness)}`;
   fields.oninput=()=>{
     try{
       const length=mm('length');
@@ -925,7 +938,7 @@ function press(e:PointerEvent){
   if(!continues&&(pending||chain.length)&&!(placing||previewItem()&&id===selected)){remind();return;}
   if(tool==='Wall'){
     const p=snap(e);
-    if(!start){start=p;snapTarget=undefined;moved='';hint(`Starts at ${p.x}, ${p.y} mm · Click where the wall ends`);return;}
+    if(!start){start=p;snapTarget=undefined;moved='';hint(`Starts at ${lengths(p.x,p.y,', ')} · Click where the wall ends`);return;}
     if(p.x===start.x&&p.y===start.y){error('The wall needs a length. Click a second point away from the first.');return;}
     drawWalls([...chain,{id:nextId('wall'),start,end:p,thickness:chain.at(-1)?.thickness??100}]);return;
   }
@@ -961,10 +974,9 @@ let byHand=false;
 function moveBy(delta:number){
   const o=chosenOpening(),wall=chosenWall();
   if(!o&&!wall||o?.locked||wall?.locked)return;
-  const field=input(o?'offset':'delta');
-  if(!field)return;
-  field.value=String((o?.offset??0)+delta);
-  byHand=true;field.dispatchEvent(new Event('input',{bubbles:true}));byHand=false;
+  const field=o?'offset':'delta';
+  if(!input(field))return;
+  byHand=true;fillIn(field,(o?.offset??0)+delta);byHand=false;
 }
 svg.onpointermove=e=>{
   if(fingers.has(e.pointerId)){
@@ -989,8 +1001,8 @@ svg.onpointermove=e=>{
   if(activeDrag.item){dragItem(p,e.altKey);return;}
   const o=chosenOpening(),w=chosenWall()??doc.plan.walls.find(w=>w.id===o?.host);
   if(!w)return;
-  const r=axis(w),k=o?r.along:r.across,step=e.altKey||!input('snap').checked?1:50;
-   const delta=Math.round((p[k]-activeDrag.origin[k])/step)*step*(o?r.sign:1);
+  const r=axis(w),k=o?r.along:r.across,step=e.altKey||!input('snap').checked?Math.round:onGrid;
+   const delta=step(p[k]-activeDrag.origin[k])*(o?r.sign:1);
    if(delta||activeDrag.moved){activeDrag.moved=true;moveBy(delta);}
 };
 /** Moves the held item to follow a point of the plan, from either view. */
@@ -998,8 +1010,8 @@ function dragItem(to:Point,free:boolean){
   if(!drag?.item)return;
   const {item,origin}=drag,source=current().items.find(({id})=>id===item.id)??item;
   if(!drag.moved&&Math.hypot(to.x-origin.x,to.y-origin.y)<=2)return;
-  const freely=free||!input('snap').checked,step=freely?1:50,[x,y,width,depth]=item.footprint,[,,w,h]=source.footprint;
-  const nx=x+Math.round((to.x-origin.x)/step)*step,ny=y+Math.round((to.y-origin.y)/step)*step;
+  const freely=free||!input('snap').checked,step=freely?Math.round:onGrid,[x,y,width,depth]=item.footprint,[,,w,h]=source.footprint;
+  const nx=x+step(to.x-origin.x),ny=y+step(to.y-origin.y);
   if(!freely&&hangsOnWall(item)){
     // It follows the pointer along its wall and from wall to wall.
     const onto=hang(item,to,saved(),{centre:{x:nx+width/2,y:ny+depth/2},catches:centres(item)?40:0});
@@ -1149,7 +1161,7 @@ document.addEventListener('keydown',e=>{
         return;
       }
       if(item&&e.key.startsWith('Arrow')&&!item.locked){
-        e.preventDefault();const step=e.shiftKey?100:10,[x,y,w,h]=item.footprint;
+        e.preventDefault();const step=stepped(0,e.shiftKey?10:1),[x,y,w,h]=item.footprint;
         // In 3D an arrow moves the item the way it points on screen.
         const [dx,dy]=(model?scene?.direction(e.key):PLAN_STEPS[e.key])??[0,0];
         const wall=onWall(item),slide=wall?slides(item):undefined;
@@ -1166,12 +1178,15 @@ document.addEventListener('keydown',e=>{
   if(!w)return;
   const r=axis(w),horizontal=o?r.horizontal:!r.horizontal;
   if(horizontal!==['ArrowLeft','ArrowRight'].includes(e.key))return;
-  const previous=o?Number(input('offset')?.value)-o.offset:Number(input('delta')?.value);
-  moveBy(previous+(e.shiftKey?100:10)*(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)*(o?r.sign:1));
+  const id=o?'offset':'delta',steps=(e.shiftKey?10:1)*(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)*(o?r.sign:1);
+  if(!input(id))return;
+  let before:number;
+  try{before=mm(id);}catch(e){refuse(e);return;}
+  moveBy(stepped(before,steps)-(o?.offset??0));
 });
 
 const dialog=el<HTMLDialogElement>('dialog');
-el('starts').innerHTML=STARTS.map(({id,name,about,size})=>`<label><input type="radio" name="start" value="${id}">${pictureOf(id)}<span>${name}<small>${about}${size?` · ${size}`:''}</small></span></label>`).join('');
+el('starts').innerHTML=STARTS.map(({id,name})=>`<label><input type="radio" name="start" value="${id}">${pictureOf(id)}<span>${name}<small data-about="${id}"></small></span></label>`).join('');
 const chosenStart=()=>startFrom(el('starts').querySelector<HTMLInputElement>(':checked')?.value);
 // The name follows the choice until someone types their own.
 let named=false;
@@ -1256,10 +1271,32 @@ const welcome=mountWelcome(el<HTMLDialogElement>('welcome'),id=>{
   hint(plan.walls.length?'Click a wall, a room or furniture to change it. 3D and Walk are at the top.':'Enter the size of a first room, or draw the walls yourself.');
 });
 button('home').onclick=button('again').onclick=()=>welcome.show();
+/** Every length and area that is on the page, in the units that were chosen. */
+function showUnits(){
+  const feet=inFeet();
+  for(const one of document.querySelectorAll<HTMLInputElement>('[name=units]'))one.checked=one.value===units();
+  el('units').textContent=feet?'ft, in':'mm';
+  el('units').title=`Show lengths in ${feet?'millimetres':'feet and inches'}`;
+  el('grid-name').textContent=gridName();
+  for(const id of ['begin-width','begin-depth']){
+    el(`${id}-unit`).textContent=feet?'ft':'m';
+    input(id).value=id==='begin-width'?feet?'16':'5':feet?'13':'4';
+  }
+  for(const one of document.querySelectorAll<HTMLElement>('[data-about]'))one.textContent=aboutStart(startFrom(one.dataset.about));
+  furniture.measure();
+}
+/** Shows everything in other units. The plan stays as it is. An open change is answered first, because its fields are filled in again. */
+function chooseUnits(next:Units){
+  if(unfinished()){showUnits();remind();return;}
+  useUnits(next);keepUnits();showUnits();select(selected);
+  hint(`Lengths are in ${inFeet()?'feet and inches':'millimetres'} now. The plan stays exactly as it is.`);
+}
+button('units').onclick=()=>chooseUnits(inFeet()?'metric':'feet');
+for(const one of document.querySelectorAll<HTMLInputElement>('[name=units]'))one.onchange=()=>chooseUnits(one.value as Units);
 const help=()=>el<HTMLDialogElement>('guide-help').showModal();
 button('help').onclick=button('menu-help').onclick=help;
 async function load(){
-  document.body.inert=true;
+  document.body.inert=true;recallUnits();showUnits();
   try{store=await openStore();}catch{store=undefined;}
   finally{document.body.inert=false;}
   saving=!!store&&!store.unreadable;

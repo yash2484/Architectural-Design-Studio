@@ -1,4 +1,4 @@
-import {STARTS} from './starts.ts';
+import {aboutStart,STARTS} from './starts.ts';
 
 /** Pictures of the homes to start from. The blank plan is drawn instead. */
 const PICTURES:Readonly<Record<string,string>>={
@@ -19,7 +19,7 @@ function remember(){try{localStorage.setItem(KEY,'yes');}catch{/* It comes again
 export function mountWelcome(dialog:HTMLDialogElement,choose:(id:string)=>void){
   const homes=dialog.querySelector('#homes');
   // A furnished home shows more of the studio than an empty sheet, so the blank plan comes last here.
-  if(homes)homes.innerHTML=[{id:'suggest',name:'Suggested layouts',about:'Up to three plans for your size and rooms',size:''},...STARTS.slice(1),STARTS[0]].map(({id,name,about,size})=>`<button type="button" class="home" data-start="${id}">${pictureOf(id)}<span><b>${name}</b>${about}${size?` · ${size}`:''}</span></button>`).join('');
+  const list=()=>{if(homes)homes.innerHTML=[{id:'suggest',name:'Suggested layouts',about:'Up to three plans for your size and rooms',size:0},...STARTS.slice(1),STARTS[0]].map(({id,name,...what})=>`<button type="button" class="home" data-start="${id}">${pictureOf(id)}<span><b>${name}</b>${aboutStart(what)}</span></button>`).join('');};
   dialog.addEventListener('click',e=>{
     const id=(e.target as Element).closest('[data-start]')?.getAttribute('data-start');
     if(!id&&!(e.target as Element).closest('#skip'))return;
@@ -31,6 +31,6 @@ export function mountWelcome(dialog:HTMLDialogElement,choose:(id:string)=>void){
   return {
     known,
     /** The title takes the focus, so that no home looks chosen already. */
-    show(){dialog.showModal();dialog.querySelector<HTMLElement>('h1')?.focus();dialog.scrollTop=0;},
+    show(){list();dialog.showModal();dialog.querySelector<HTMLElement>('h1')?.focus();dialog.scrollTop=0;},
   };
 }

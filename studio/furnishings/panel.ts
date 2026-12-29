@@ -1,4 +1,5 @@
 import { type FurnitureCatalogEntry, furnitureCatalog } from "./catalog.ts";
+import { lengths } from "../units.ts";
 import { bestMatch, groupFurniture, pictureScale, searchFurniture } from "./search.ts";
 
 export interface FurniturePanel {
@@ -12,6 +13,8 @@ export interface FurniturePanel {
   mark(entry?: FurnitureCatalogEntry): void;
   /** Returns focus to the entry that was picked last. */
   focusPicked(): void;
+  /** Tells the sizes again, after someone changed the units. */
+  measure(): void;
 }
 
 const MARGIN = 80;
@@ -70,8 +73,7 @@ export function mountFurniturePanel(pick: (entry: FurnitureCatalogEntry) => void
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.kind = entry.kind;
-      button.setAttribute("aria-label", `Place ${entry.name}, ${entry.width} by ${entry.height} millimetres`);
-      button.innerHTML = `${picture(entry)}<span>${entry.name}<small>${entry.width} × ${entry.height} mm</small></span>`;
+      button.innerHTML = `${picture(entry)}<span>${entry.name}<small></small></span>`;
       button.onclick = () => choose(entry);
       buttons.set(entry.id, button);
       grid.append(button);
@@ -79,6 +81,17 @@ export function mountFurniturePanel(pick: (entry: FurnitureCatalogEntry) => void
     section.append(heading, grid);
     list.append(section);
   }
+
+  /** Tells every size in the units that are shown. */
+  function measure() {
+    for (const entry of catalog) {
+      const button = buttons.get(entry.id), size = button?.querySelector("small");
+      if (!button || !size) continue;
+      button.setAttribute("aria-label", `Place ${entry.name}, ${lengths(entry.width, entry.height, " by ").replace(/ mm$/, " millimetres")}`);
+      size.textContent = lengths(entry.width, entry.height);
+    }
+  }
+  measure();
 
   list.addEventListener("focusin", (event) => {
     const button = event.target as HTMLButtonElement;
@@ -153,6 +166,7 @@ export function mountFurniturePanel(pick: (entry: FurnitureCatalogEntry) => void
       for (const button of buttons.values()) button.removeAttribute("aria-current");
       if (entry) buttons.get(entry.id)?.setAttribute("aria-current", "true");
     },
+    measure,
     focusPicked() { (picked && !buttons.get(picked)?.hidden ? buttons.get(picked) : search)?.focus(); },
   };
 }
