@@ -85,6 +85,21 @@ test('what a name holds stays text, and the picture needs nothing from the page'
   for(const [name,colour] of [['linen','#f3eee5'],['grain','#efe6d6'],['grain-v','#efe6d6'],['weave-sage','#d9e0d3']])assert.ok(svg.includes(`fill="${colour}"`),name);
 });
 
+/** Chinese letters are as wide as they are high, and capitals are wider than small letters. */
+const roomy=(text:string,size:number)=>[...text].reduce((sum,letter)=>sum+(letter==='\u200d'?0:letter>='\u2e80'?1:/[MW]/.test(letter)?.93:/[A-Z]/.test(letter)?.7:.5),0)*size;
+
+test('names in wide letters stay within the page, on two lines at most',()=>{
+  const names=['我们在上海的新家平面图第二版','我们在上海的新家平面图第二版的第二个版本的设计方案比较','MR AND MRS WILLIAMSON, HOME ON MAIN STREET','W'.repeat(60),'👨‍👩‍👧‍👦'.repeat(20)];
+  for(const name of names)for(const plan of [willowPlan,turned(banyanPlan)]){
+    const {svg,width}=make({...plan,rooms:plan.rooms.map(room=>({...room,name}))},{name}),title=texts(svg).filter(({size})=>size===5);
+    assert.ok(title.length<=2&&title.length>0);
+    for(const {text,x,size} of title){assert.ok(x+roomy(text,size)<=width-9.9,`"${text}" ends on the paper`);assert.ok(!/^\u200d|\u200d(?:…|$)/u.test(text),'a joined sign stays whole');}
+    const list=texts(svg).filter(({size,text})=>size===2.5&&text.endsWith('…')||size===2.5&&names.some(one=>text.endsWith(one)));
+    for(const {text,x} of list)assert.ok(x+roomy(text,2.5)<=width-10-roomy('12.92 m²',2.5)+1,`"${text}" leaves room for the floor area`);
+  }
+  assert.deepEqual(texts(make(willowPlan,{name:names[0] as string}).svg).filter(({size})=>size===5).map(({text})=>text).join(''),names[0],'a name with 14 letters is whole');
+});
+
 test('a plan without walls has no sheet',()=>{
   const blank:Plan={...willowPlan,walls:[],openings:[],rooms:[],items:[]};
   assert.equal(sheet(blank,analyze(blank),{paper:'a4',furniture:true,measures:true,name:'',date:''}),undefined);

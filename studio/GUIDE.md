@@ -38,13 +38,13 @@ Most edits start as a preview. The status line below the plan names what changes
 
 When a change does not work, the message in Properties says why and what to do about it. A door, window or passage that is in the way gets a frame and the words "In the way" on the plan.
 
-Sizes are in millimetres, or in feet and inches. The button **mm** or **ft, in** below the plan changes between them, and so does **Units** under Properties. Your browser remembers the choice. In feet, type `11' 6"`, `9"` or `11 ft 6 in`. Fractions such as `3 1/2"` work too. A number alone is refused, because it could mean either. The plan itself does not change: it keeps millimetres, and the studio shows feet to the nearest sixteenth of an inch.
+Sizes are in millimetres, or in feet and inches. The button **mm** or **ft, in** below the plan changes between them, and so does **Units** under Properties. Your browser remembers the choice. In feet, type `11' 6"`, `9"` or `11 ft 6 in`. Fractions such as `3 1/2"` work too. A number alone is refused, because it could mean either. Only the forms for a first room and for suggested layouts take it, as feet. The plan itself does not change: it keeps millimetres, and the studio shows feet to the nearest sixteenth of an inch.
 
 Click a blue measurement on the plan to edit its value.
 
 ## Plan
 
-**A blank plan** offers a first room. Enter its width and depth in metres, or draw the walls yourself.
+**A blank plan** offers a first room. Enter its width and depth in metres or feet, or draw the walls yourself.
 
 **Walls.** Choose Wall and click from corner to corner. Each wall begins where the last one ended, until you reach a wall that is there. Enter keeps all of them in one step, Backspace takes the last one back, and Escape drops them. You can type the length of the last wall. The guide shows the ends and middles of walls, points in line with them and the 50 mm grid. Hold Alt to turn off snapping. Drag a wall to move it, or type its length and choose which end stays fixed. The length runs from wall centre to wall centre. A wall that continues another one in a straight line cannot move on its own. Delete the doors and windows in a wall before you delete the wall.
 

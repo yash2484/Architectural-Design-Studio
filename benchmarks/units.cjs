@@ -22,6 +22,7 @@ module.exports=async(browser,url)=>{
       // Its 6700 mm would come back as 6699. Typing what stands there already is still no change.
       const shown=await value('offset');
       await at('offset').fill(`${shown} `);await at('offset').fill(shown);assert.ok(await at('apply').isDisabled(),'the rounded text does not move the door');
+      await at('offset').fill(shown.replace(' ','').replace("'",'’').replace('"','”'));assert.ok(await at('apply').isDisabled(),'nor does the same length as a phone writes it');
       await at('width').fill('36');assert.match(await at('error').textContent(),/Enter feet and inches, such as 11' 6" or 9"/);assert.ok(await at('apply').isDisabled());
       await at('width').fill(touch?'3’ 0”':`3'`);assert.match(await at('change').textContent(),/^Door 3, now 3' 0" wide$/);
       // Someone who changes the units now answers the open change first.
@@ -66,6 +67,21 @@ module.exports=async(browser,url)=>{
         await printed(279.4,215.9,8*304.8/96);await p.keyboard.press('Escape');
         // Only what is saved goes out.
         await pick('door-2');await at('width').fill(`3'`);assert.ok(await at('take-out').isDisabled());await p.keyboard.press('Escape');
+        // Names in wide letters stay on the paper, within their room and clear of other texts. Only a browser knows how wide they are.
+        await planMenu(p,'rename');await at('name').fill('我们在上海的新家平面图第二版');await at('confirm').click();await saved();
+        for(const [id,name] of [['bedroom-1','MASTER BEDROOM WWWWWWWWW'],['bath','客厅和餐厅还有厨房']]){await pick(id);await at('roomName').fill(name);await at('apply').click();await saved();}
+        await open();await p.evaluate(()=>dispatchEvent(new Event('beforeprint')));await p.emulateMedia({media:'print'});
+        const amiss=await p.evaluate(()=>{
+          const at=node=>node.getBoundingClientRect(),paper=at(document.querySelector('#paper svg')),mm=paper.width/279.4,found=[];
+          const texts=[...document.querySelectorAll('#paper text')].map(node=>({text:node.textContent,box:at(node),level:!node.hasAttribute('transform')})),walls=document.querySelector('#paper [data-home] path[fill="#282d30"]');
+          for(const [i,{text,box,level}] of texts.entries()){
+            if(box.left<paper.left+9*mm||box.right>paper.right-9*mm)found.push(`${text} leaves the page`);
+            if(level)for(let part=0;part<=40;part++){const q=new DOMPoint(box.left+box.width*part/40,(box.top+box.bottom)/2).matrixTransform(walls.getScreenCTM().inverse());if(walls.isPointInFill(q)){found.push(`${text} is on a wall`);break;}}
+            for(const other of texts.slice(i+1))if(level&&other.level&&Math.min(box.right,other.box.right)-Math.max(box.left,other.box.left)>.2*mm&&Math.min(box.bottom,other.box.bottom)-Math.max(box.top,other.box.top)>.45*Math.min(box.height,other.box.height))found.push(`${text} and ${other.text}`);
+          }
+          return {found,count:texts.length};
+        });
+        await p.emulateMedia({media:null});assert.ok(amiss.count>30);assert.deepEqual(amiss.found,[]);await p.keyboard.press('Escape');
         await at('new').click();await at('confirm').click();await saved();await at('take-out').click();
         assert.match(await out.locator('.preview').textContent(),/nothing to print yet/);for(const name of ['print','png','dxf'])assert.ok(await out.locator(`.${name}`).isDisabled(),name);
       }

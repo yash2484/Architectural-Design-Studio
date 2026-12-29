@@ -4,6 +4,20 @@
 **Next:** After the merge, test the studio on real phones, in Safari and Firefox, and with a screen reader.
 **Waiting on you:** Two decisions about [changes in words](design/WORDS.md), and a yes or no to Vercel. Your design inspiration for the outside can wait until after the first release.
 
+## 2026-12-29 — First review of the sheet, feet and DXF: FAIL by one fault, and what was fixed
+
+**Verdict: FAIL** for `72c7ed6`, by a reviewer that did not write the code (Opus 5.6, medium). The rest held up: 637 unit tests, 6 speed limits, 8 journey parts, 952 generated homes, 158 DXF files read with another program, and 630 fields retyped in feet without a change to the plan.
+
+| Fault | Now |
+| --- | --- |
+| Names in Chinese or Japanese ran off the sheet, and names in capitals ran into walls. The sheet took every letter for equally wide | The browser measures each text with the letters it prints. A name without spaces goes on in a second line |
+| The same length typed with other marks or spaces, such as `21'11 3/4”`, moved a door by 1 mm (not blocking) | It counts as no change |
+| Two inexact sentences in the guide and in the plan for changes in words (not blocking) | Corrected |
+
+**GitHub's tests also failed** on that version. Their letters are wider, so the hint below the plan of a tablet stuck out of the window by 1 px. Two lines fit there now.
+
+**Checked after the fixes:** 288 sheets with difficult names, in Latin capitals, Chinese, Japanese, Hindi, Arabic and emoji, on 4 papers in both units. Measured in Chromium, no text leaves its margin, touches a wall or covers another. The new unit test and both new journey steps fail on the old code.
+
 ## 2026-12-29 — A printable sheet, feet and inches, and DXF
 
 Yash asked for these three before the first release. The outside and two versions side by side come after it. Changes in words got a [plan with costs](design/WORDS.md) and no code.

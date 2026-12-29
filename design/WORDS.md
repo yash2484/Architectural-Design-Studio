@@ -47,9 +47,9 @@ Prices per million tokens on 2026-12-29, from [Anthropic's price list](https://p
 
 **These are estimates.** Willow is 6,141 characters as JSON and Banyan 21,134. I counted 2.5 characters per token, 3,000 tokens for the instructions, and 1,000 tokens for the answer including the model's thinking. Real counts need an account. There is no free tier, and the smallest credit is $5.
 
-The [decision brief](DECISION-BRIEF.md) sets a limit of $0.01 per request on average. By this estimate only Haiku 5.5 stays under it. Whether Haiku understands the requests well enough is open, and step 3 answers it. If it does not, the unclear requests alone could go to Sonnet 5.6. With one in five sent on, 1,000 requests would cost about $5 to $9.
+The [decision brief](DECISION-BRIEF.md) sets a limit of $0.01 per request on average. By this estimate only Haiku 5.5 stays under it. Whether Haiku understands the requests well enough is open, and step 3 answers it. If it does not, the unclear requests alone could go to Sonnet 5.6. With one in five sent on, 1,000 requests would cost about $5 to $8.
 
-**Limits I would set:** 20 requests per visitor and day, and $10 per month for everyone together, after which the field switches itself off. With Haiku that is roughly 6,000 to 9,000 requests.
+**Limits I would set:** 20 requests per visitor and day, and $10 per month for everyone together, after which the field switches itself off. With Haiku that is roughly 6,000 to 9,500 requests.
 
 ## Checks before it goes live
 

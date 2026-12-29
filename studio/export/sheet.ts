@@ -7,6 +7,7 @@ import {feetAndInches} from '../../packages/plan/units.ts';
 import {furnitureArtDefinitions} from '../furnishings.ts';
 import {artOf,clearSize,escapeText,labelPoint,type View} from '../plan/drawing.ts';
 import {area,inFeet,plain} from '../units.ts';
+import {FONTS,lines,short,wide} from './letters.ts';
 
 /** Papers on their long side, in millimetres. */
 export const PAPERS={
@@ -26,28 +27,12 @@ const METRIC=[20,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,300
 const FEET:readonly (readonly [number,string])[]=[[16,'3/4"'],[24,'1/2"'],[32,'3/8"'],[48,'1/4"'],[64,'3/16"'],[96,'1/8"'],[128,'3/32"'],[192,'1/16"'],[384,'1/32"']];
 const scales=():readonly (readonly [number,string])[]=>inFeet()?[...FEET.map(([scale,inch])=>[scale,`${inch} = 1' 0"`] as const),...METRIC.filter(scale=>scale>=500).map(scale=>[scale,`1:${scale}`] as const)]:METRIC.map(scale=>[scale,`1:${scale}`] as const);
 
-/** Letters in the widest of the fonts below take about this much, so a text never needs more room than it gets. */
-const wide=(text:string,size:number)=>text.length*size*.57;
 /** An SVG that is a file of its own allows no control characters. */
 const clean=(text:string)=>escapeText(text.replace(/\p{Cc}/gu,' '));
 const n=(value:number)=>String(Math.round(value*1000)/1000);
 function words(x:number,y:number,text:string,size:number,{anchor='start',bold=false,fill=INK,halo=false,turn=false}:{anchor?:'start'|'middle'|'end';bold?:boolean;fill?:string;halo?:boolean;turn?:boolean}={}){
   return `<text ${turn?`transform="translate(${n(x)} ${n(y)}) rotate(-90)"`:`x="${n(x)}" y="${n(y)}"`} font-size="${size}"${anchor==='start'?'':` text-anchor="${anchor}"`}${bold?' font-weight="600"':''} fill="${fill}"${halo?` stroke="#fff" stroke-width="${n(size*.32)}" stroke-linejoin="round" paint-order="stroke"`:''}>${clean(text)}</text>`;
 }
-/** As much of a text as there is room for. */
-const short=(text:string,size:number,room:number)=>wide(text,size)<=room?text:`${text.slice(0,Math.max(1,Math.floor(room/size/.57)-1)).trimEnd()}…`;
-/** A text on several lines. What does not fit on the last one is cut. */
-function lines(text:string,size:number,room:number,most:number):string[]{
-  const found:string[]=[];
-  for(const word of text.split(/\s+/)){
-    const last=found.at(-1);
-    if(last!==undefined&&wide(`${last} ${word}`,size)<=room)found[found.length-1]=`${last} ${word}`;else found.push(word);
-  }
-  const kept=found.slice(0,most);
-  if(found.length>most)kept[most-1]=found.slice(most-1).join(' ');
-  return kept.map(line=>short(line,size,room));
-}
-
 /** The texts of one row of measurements. One that is wider than its stretch moves outwards, to the first level with room for it. */
 function row({side,kind,stretches}:Chain,scale:number){
   const levels:(readonly [number,number])[][]=[],texts:{at:number;text:string;level:number}[]=[];
@@ -124,7 +109,7 @@ function rooms(view:View,scale:number,at:(p:Point)=>Point){
     const within=(p:Point,w:number,h:number)=>[[-1,-1],[1,-1],[1,1],[-1,1]].every(([a,b])=>contains(outline,{x:p.x+(a as number)*w/2*scale,y:p.y+(b as number)*h/2*scale}));
     const anchor=room?.anchor??labelPoint(outline);
     for(const count of texts.length>2?[3,2]:[2]){
-      const shown=texts.slice(0,count),w=Math.max(...shown.map(([text,font])=>wide(text,font)))+1,h=count*3.4+.8;
+      const shown=texts.slice(0,count),w=Math.max(...shown.map(([text,font],i)=>wide(text,font,!i)))+1,h=count*3.4+.8;
       const near=(value:number,from:number,to:number,half:number)=>from+half>to-half?(from+to)/2:Math.max(from+half,Math.min(to-half,value));
       const place=[anchor,{x:near(anchor.x,minX,maxX,w/2*scale),y:near(anchor.y,minY,maxY,h/2*scale)},labelPoint(outline)].find(p=>within(p,w,h));
       if(!place)continue;
@@ -201,7 +186,7 @@ export function sheet(plan:Plan,view:View,{paper,furniture,measures,name,date}:S
     return `${words(x,y,`Scale ${scaleName} on ${paperName}`,2.8,{bold:true})}${bar.svg}${paragraph(x,y+12,w,`Print at 100 % for this scale. The bar is then ${inFeet()?feetAndInches(bar.long):`${bar.long.toFixed(1)} mm`} long.`,2)}`;
   };
   const heading=(x:number,y:number,w:number)=>{
-    const title=lines(name,5,w,2),low=y+(title.length-1)*6;
+    const title=lines(name,5,w,2,true),low=y+(title.length-1)*6;
     return {svg:`${title.map((line,i)=>words(x,y+i*6,line,5,{bold:true})).join('')}${words(x,low+5,date,2.5,{fill:MUTED})}`,end:low+5};
   };
   let info:string;
@@ -218,5 +203,5 @@ export function sheet(plan:Plan,view:View,{paper,furniture,measures,name,date}:S
   }
   const note=words(MARGIN,height-MARGIN/2+.5,NOTE,2.3,{fill:MUTED});
   const picture=`<g data-home="" transform="translate(${n(left-outer.left/scale)} ${n(top-outer.top/scale)}) scale(${1/scale})">${home(plan,view,furniture,scale)}</g>`.replace(/url\(#(art-[\w-]+)\)/g,(_,id:string)=>plainColour(id));
-  return {width,height,scale,scaleName,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}" font-family="'Segoe UI',system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif" role="img" aria-label="${clean(`${name}, scale ${scaleName}`)}"><rect width="${width}" height="${height}" fill="#fff"/>${picture}${drawn}${labels}${info}${note}</svg>`};
+  return {width,height,scale,scaleName,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}" font-family="${FONTS}" role="img" aria-label="${clean(`${name}, scale ${scaleName}`)}"><rect width="${width}" height="${height}" fill="#fff"/>${picture}${drawn}${labels}${info}${note}</svg>`};
 }

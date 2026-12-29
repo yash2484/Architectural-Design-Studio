@@ -490,6 +490,8 @@ function mm(id:string){
   if(text===dataset.text)return Number(dataset.moved);
   if(text===defaultValue)return Number(dataset.mm);
   const length=typed(text,Number(dataset.mm));
+  // The same length with other marks or spaces, as a phone may write them, is still the exact one.
+  for(const exact of [dataset.moved,dataset.mm])if(exact!==undefined&&length!==undefined&&typed(plain(Number(exact)),Number(exact))===length)return Number(exact);
   if(length!==undefined)return length;
   if(inFeet())throw new FieldError(`Enter feet and inches, such as 11' 6" or 9".`);
   const value=text.trim();
