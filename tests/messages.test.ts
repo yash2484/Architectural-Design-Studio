@@ -9,7 +9,7 @@ import type {Item,Plan,Wall} from '../packages/plan/model.ts';
 import {leftBehind} from '../studio/plan/against.ts';
 import {openingMark} from '../studio/plan/drawing.ts';
 import {caption} from '../studio/plan/inspector.ts';
-import {explain,FieldError,heldBy,type How,inTheWay,noLongerTouches,removal,summary,unanswered} from '../studio/plan/messages.ts';
+import {changeBetween,explain,FieldError,heldBy,type How,inTheWay,noLongerTouches,removed,summary} from '../studio/plan/messages.ts';
 import {listed,openingPlace,overlapWarnings} from '../studio/plan/names.ts';
 
 const wall=(id:string,x:number,y:number,u:number,v:number,thickness=100):Wall=>({id,start:{x,y},end:{x:u,y:v},thickness});
@@ -49,25 +49,35 @@ test('a list names three things, or two and how many more',()=>{
   assert.deepEqual([[],['A'],['A','B'],['A','B','C'],['A','B','C','D'],['Study, small','B']].map(names=>listed(names)),['','A','A and B','A, B and C','A, B and 2 more','Study, small and B']);
 });
 
-test('an open change says what waits and which buttons answer it',()=>{
-  const old=state(willow);
-  assert.equal(unanswered(old,undefined,'partition'),'The change to Inner wall is not saved yet.');
-  assert.equal(unanswered(old,after(willow,{type:'createItem',item:{id:'x',kind:'plant',footprint:[5000,4000,400,400]}}),'x'),'The new plant is not saved yet.');
-});
-
-test('deleting names the object, in the question, on the button and afterwards',()=>{
-  const words=(id:string)=>{const {question,button,done}=removal(willow,id);return [question,button,done];};
-  assert.deepEqual(words('item-8'),['Delete Sofa?','Delete sofa','Sofa deleted · Undo brings it back']);
-  assert.deepEqual(words('partition').slice(0,2),['Delete Inner wall?','Delete wall']);
-  assert.deepEqual(words('door-1').slice(0,2),['Delete Door 2?','Delete door']);
-  assert.deepEqual(words('north-1').slice(0,2),['Delete Window 1?','Delete window']);
-  assert.deepEqual(words('living-entry').slice(0,2),['Delete Passage 1?','Delete passage']);
-  assert.deepEqual(words('living'),['Remove the name Living?','Remove name','Name Living removed · Undo brings it back']);
-  assert.doesNotMatch(removal(willow,'living').detail,/finishes/);
-  assert.match(removal(applyEdit(willow,{type:'setFinish',id:'living',use:'floor',name:'stone'},0),'living').detail,/The finishes chosen for this room go with its name/);
+test('what is deleted is named, with the way to get it back',()=>{
+  assert.equal(removed(willow,'item-8'),'Sofa deleted · Undo brings it back');
+  assert.equal(removed(willow,'partition'),'Inner wall deleted · Undo brings it back');
+  assert.equal(removed(willow,'living'),'Name Living removed · Undo brings it back');
+  assert.equal(removed(applyEdit(willow,{type:'setFinish',id:'living',use:'floor',name:'stone'},0),'living'),'Name Living and its finishes removed · Undo brings it back');
   const held=(host:string)=>heldBy(willow,host,willow.openings.filter(o=>o.host===host));
   assert.equal(held('hall-top'),'Hall top wall has 3 doors in it. Delete them first, then the wall.');
   assert.equal(held('west'),'West wall has a door in it. Delete it first, then the wall.');
+});
+
+test('undo and redo tell which change they are about',()=>{
+  const told=(...edits:Edit[])=>changeBetween(state(willow),after(willow,...edits));
+  assert.equal(told({type:'moveItem',id:'item-8',x:8000,y:6500}),'Sofa, moved');
+  assert.equal(told({type:'deleteItem',id:'item-8'}),'Sofa deleted');
+  assert.equal(told({type:'unassignRoom',id:'living'}),'Name Living removed');
+  assert.equal(told({type:'renameRoom',id:'bath',name:'Shower room'}),'Bath, now called Shower room');
+  assert.equal(told({type:'setFinish',id:'living',use:'floor',name:'stone'}),'Living, with another finish');
+  assert.equal(told({type:'setDoorSwing',id:'door-1',hinge:'max',swing:'positive'}),'Door 2, now opens another way');
+  assert.equal(told({type:'moveWall',id:'partition',delta:200}),'Bedroom 1 +0.68 m², Bedroom 2 −0.68 m²');
+  assert.equal(told({type:'moveWall',id:'west',delta:-1}),'West wall, moved','it is the wall itself, and not the ones that reach to it');
+  assert.equal(told({type:'createItem',item:{id:'tv',kind:'tv-unit',footprint:[5000,5000,1800,420]}}),'New TV unit');
+  assert.equal(told({type:'createWall',wall:wall('n',12000,0,12000,3000)}),'New wall');
+  const box=[wall('n',20000,0,23000,0),wall('e',23000,0,23000,3000),wall('s',23000,3000,20000,3000),wall('w',20000,3000,20000,0)].map((one):Edit=>({type:'createWall',wall:one}));
+  assert.equal(told(...box),'4 new walls');
+  assert.equal(told(...box,{type:'assignRoom',room:{id:'x',name:'Studio',anchor:{x:21000,y:1000}}}),'New room: Studio');
+  const locked=(is:boolean,plan=willow)=>applyEdit(plan,{type:'lock',id:'item-8',locked:is},plan.revision);
+  assert.equal(changeBetween(state(willow),state(locked(true))),'Sofa locked');
+  assert.equal(changeBetween(state(locked(true)),state(locked(false,locked(true)))),'Sofa unlocked');
+  assert.equal(changeBetween(state(willow),state(willow)),'');
 });
 
 test('a door is called by what it connects, and the only one to the outside is the front door',()=>{
@@ -117,7 +127,8 @@ test('every refusal that a person can meet is told without the words and IDs of 
     [willow,'opening',()=>[{type:'resizeOpening',id:'north-1',offset:800,width:3400}],/^It does not fit there\. Another wall meets this one in that place\. Make it narrower, or change its distance\.$/],
     [willow,'opening',()=>[{type:'resizeOpening',id:'north-1',offset:800,width:9000}],/^Another wall meets this one on the way\. Make it narrower/],
     [willow,'opening',()=>[{type:'resizeOpening',id:'north-1',offset:-5,width:900}],/^Enter a width above zero/],
-    [willow,'place',()=>[{type:'createOpening',opening:{id:'n',kind:'door',host:'west',offset:3700,width:900}}],/^It does not fit there.*Click a longer free piece of wall\.$/],
+    [willow,'place',()=>[{type:'createOpening',opening:{id:'n',kind:'door',host:'west',offset:3700,width:900}}],/^It does not fit there.*Click a longer free piece of wall, or choose a smaller width\.$/],
+    [willow,'place',()=>[{type:'createOpening',opening:{id:'n',kind:'door',host:'west',offset:-200,width:900}}],/^It does not fit there\. It would go past the end of the wall\. Click a longer free piece of wall/],
     [willow,'draw',()=>[{type:'createWall',wall:wall('n',5000,5500,6000,5500)}],/^A wall cannot stand on its own inside a room\. Connect/],
     [willow,'draw',()=>[{type:'createWall',wall:wall('n',3850,0,3850,3000)}],/^The new wall would lie on top of Inner wall/],
     [willow,'draw',()=>[{type:'createWall',wall:wall('n',2900,3450,2900,4650)}],/^The door between Bedroom 1 and Entry is in the way\. Move the door first, or draw the wall somewhere else\.$/],

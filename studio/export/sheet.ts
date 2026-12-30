@@ -1,11 +1,11 @@
 import {doorGeometry} from '../../packages/plan/door.ts';
 import {furnitureBounds,furnitureLayer,isEarlierCounter,liesFlat} from '../../packages/plan/furniture.ts';
-import {axis,bounds,contains} from '../../packages/plan/geometry.ts';
+import {axis,bounds,contains,labelPoint} from '../../packages/plan/geometry.ts';
 import {type Chain,chains,type SideOfPlan} from '../../packages/plan/measures.ts';
 import type {Item,Plan,Point} from '../../packages/plan/model.ts';
 import {feetAndInches} from '../../packages/plan/units.ts';
 import {furnitureArtDefinitions} from '../furnishings.ts';
-import {artOf,clearSize,escapeText,labelPoint,type View} from '../plan/drawing.ts';
+import {artOf,clearSize,escapeText,type View} from '../plan/drawing.ts';
 import {area,inFeet,plain} from '../units.ts';
 import {FONTS,lines,short,wide} from './letters.ts';
 

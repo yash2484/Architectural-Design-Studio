@@ -1,7 +1,7 @@
 #nameLabel[hidden],#confirm[hidden],#zoom [hidden]{display:none}
 fieldset{border:0;padding:0;margin:0;min-width:0}
 label{display:block;margin:12px 0}
-input:not([type=checkbox]),#fields select{display:block;width:100%;margin-top:4px;border:1px solid #c7ccd3;border-radius:6px;padding:7px 10px;font-size:14px;background:white}
+input:not([type=checkbox]),:is(#fields,#tool-options) select{display:block;width:100%;margin-top:4px;border:1px solid #c7ccd3;border-radius:6px;padding:7px 10px;font-size:14px;background:white}
 dialog h1,dialog p{margin-bottom:16px}
 /* Two lines fit in the footer where the letters are wide. */
 footer span{font-size:12px}footer>span+span{white-space:nowrap}#hint{line-height:15px}
@@ -14,8 +14,12 @@ footer span{font-size:12px}footer>span+span{white-space:nowrap}#hint{line-height
 @media(pointer:coarse){.units .pick{min-height:44px}}
 #project{max-width:180px}
 @media(min-width:741px){main{grid-template:auto minmax(0,1fr)/78px minmax(0,1fr) 284px}nav,#canvas{grid-row:1/3}#notices,aside{grid-column:3}#notices{max-height:45dvh}}
+.history,.transfers,nav fieldset{display:flex;align-items:center;gap:2px}
+nav fieldset{flex-direction:column;flex:none;border:0;margin:0;padding:0}
+nav strong{font-size:11px;font-weight:600;color:var(--muted);padding:9px 0 4px;border-top:1px solid var(--line);width:100%;text-align:center}
 nav{overflow:auto;gap:4px}
 nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;padding:5px}
+.history button{padding:0 7px;gap:5px}
 #scene{position:absolute;inset:0}
 #scene canvas{display:block;width:100%;height:100%}
 /* Chromium rings a focused drawing after a click or a tap too. */
@@ -76,17 +80,16 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 #begin label{display:block;margin-bottom:12px;font-size:13px}#begin .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #begin button{min-height:40px;padding:0 16px;border:1px solid var(--line);margin:0 8px 6px 0}#begin .primary{background:var(--blue);border-color:var(--blue);color:white}
 #begin-problem:empty{display:none}#begin #begin-problem{color:#963b22}
-#fields .pair select{height:36px;padding:5px}
-#fields input:focus{outline:2px solid var(--blue);outline-offset:1px}
-#fields fieldset>label{margin:9px 0}
-#fields p{font-size:12px}
+#selection .pair select{height:36px;padding:5px}
+#selection input:focus{outline:2px solid var(--blue);outline-offset:1px}
+:is(#fields fieldset,#tool-options)>label{margin:9px 0}
+#fields p{font-size:12px}#tool-options{margin-bottom:12px}#tool-options p{line-height:1.5}
 #fields fieldset{position:relative}
 #drawing .labels,.dimensions,.collision,.ghost{pointer-events:none}
 .draft #floors polygon{fill:white}
 #element{width:100%;background:#f0f2f5;font-weight:600;margin-bottom:8px}
-#fields button{height:30px;background:#f1f3f6;margin:6px 6px 6px 0}
+#fields button,#change-last{height:30px;background:#f1f3f6;margin:6px 6px 6px 0}
 #fields button[data-remove]{color:#963b22}
-#commit{gap:6px;margin-top:10px;padding:4px 0 0}
 #areas div{justify-content:space-between;gap:6px;padding-top:6px;margin-top:6px;font-size:13px}
 #areas span{overflow-wrap:anywhere;flex:1}
 #areas b{font-weight:550;white-space:nowrap}
@@ -101,22 +104,39 @@ nav button{height:58px;width:66px;flex-direction:column;font-size:12px;gap:4px;p
 #kept button{display:flex;width:100%;height:auto;min-height:34px;padding:6px 10px;margin-bottom:6px;text-align:left;border:1px solid var(--line)}
 footer{justify-content:space-between;gap:14px}
 dialog{border:1px solid var(--line);border-radius:10px;padding:24px;width:360px;color:inherit}dialog::backdrop{background:#17233340}
-#confirm,#download{background:var(--blue);color:white}
+#confirm{background:var(--blue);color:white}
 #home{padding:0;width:34px;margin-right:2px}#home .mark{margin:0}
 #plan-options{width:34px;padding:0;margin-left:-8px;color:var(--muted)}#plan-options .icon{stroke-width:3}
-#plan-menu{position:fixed;inset:auto;margin:0;width:224px;padding:6px;border:1px solid var(--line);border-radius:9px;background:white;color:inherit;box-shadow:0 8px 24px #18243a26}
-#plan-menu button{display:flex;justify-content:start;width:100%}
+#files-menu,#plan-menu{position:fixed;inset:auto;margin:0;width:224px;padding:6px;border:1px solid var(--line);border-radius:9px;background:white;color:inherit;box-shadow:0 8px 24px #18243a26}
+:is(#files-menu,#plan-menu) button{display:flex;justify-content:start;width:100%}
 #plan-menu [hidden]{display:none}
 #plan-menu #remove:enabled{color:#963b22}
 #plan-menu p{padding:0 10px 6px;font-size:12px}
-#plan-menu hr{width:auto;margin:6px 10px}
+:is(#files-menu,#plan-menu) hr{width:auto;margin:6px 10px}
 #fields #walk-here{display:flex;width:100%;height:36px;margin:2px 0 10px;border:1px solid var(--blue);background:white;color:var(--blue);font-weight:600}
 #fields #walk-here:hover{background:var(--ice)}
 #walk-here .icon{width:17px;height:17px}
-@media(max-width:1050px){.modes{position:static;transform:none;grid-template-columns:repeat(3,64px);margin-left:6px}.modes .icon{display:none}header{gap:3px;overflow:auto}header button{white-space:nowrap}#plan-options{margin:0}#saved{max-width:95px}#project{max-width:180px;text-overflow:ellipsis}}
+/* The switch is in the middle of the window. Both sides get the same width, and a long plan name gives way. */
+header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);z-index:6}
+header .modes{position:static;transform:none}
+header .own{display:flex;align-items:center;gap:8px;min-width:0}
+header .actions{justify-content:end;margin:0;gap:4px;min-width:0}
+#project{flex:0 1 auto;min-width:0;text-overflow:ellipsis}
+#saved{margin-right:6px}
+#new .icon{display:none}
+#files{gap:3px}#files .icon{width:16px;height:16px}
+#undo,#redo{position:relative;width:36px;padding:0}
+/* Only the arrow fades, so the words beside it stay readable. */
+:is(#undo,#redo):disabled{opacity:1}:is(#undo,#redo):disabled .icon{opacity:.4}
+.tip{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:none;gap:10px;padding:6px 10px;border-radius:6px;background:#23282f;color:white;font-size:12px;font-weight:500;pointer-events:none}
+.tip kbd{font:inherit;color:#c3c9d1}
+:is(#undo,#redo):focus-visible:not(.pressed) .tip{display:flex}
+@media(hover:hover){:is(#undo,#redo):hover:not(.pressed) .tip{display:flex}}
+@media(max-width:1050px){.modes{grid-template-columns:repeat(3,64px)}.modes .icon{display:none}header .own{gap:4px}#plan-options{margin:0}}
+/* The start screen and Help are also in the menu of the plan. */
+@media(max-width:900px){#home,#help{display:none}#new{width:36px;padding:0}#new .icon{display:block}#new span{display:none}}
 
 /* The first screen. It fills the window, because there is nothing else to do yet. */
-@media(max-width:1180px){#help{display:none}}
 #welcome{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:auto;background:#f8f8f6}
 .welcome{width:min(1040px,100%);min-height:100%;margin:0 auto;padding:22px 32px 28px;display:flex;flex-direction:column}
 .welcome .top{display:flex;align-items:center;gap:6px;font-size:15px}
@@ -135,8 +155,10 @@ aside.furnishing{display:flex;flex-direction:column}
 aside.furnishing>#furniture-panel{flex:1 1 0;min-height:300px;display:flex;flex-direction:column}
 aside.furnishing>#selection{flex:none;padding:12px 16px;border-top:1px solid var(--line);border-bottom:0}
 /* With nothing selected only the list of elements and an error remain. */
-aside.furnishing>#selection:not(:has(#fields fieldset,#apply:enabled)) :is(#fields,#commit){display:none}
-aside.furnishing>#selection:not(:has(#fields fieldset,#apply:enabled)) #element{margin-bottom:0}
+aside.furnishing #fields{position:relative}
+aside.furnishing>#selection:not(:has(fieldset)) #fields{display:none}
+#selection.colouring:not(.furnishing) #fields{display:none}
+aside.furnishing>#selection:not(:has(#fields fieldset)) #element{margin-bottom:0}
 aside.furnishing #error:not(:empty){margin-bottom:0}
 #furniture-panel .heading{flex:none}
 #furniture-close,#furniture-clear{width:32px;height:32px;padding:0;color:var(--muted)}
@@ -161,16 +183,17 @@ body:has(#model[aria-pressed=true]) #furniture-in-3d{display:block}
 #catalog span{font-size:13px;line-height:1.25}
 #catalog small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
 /* A placed object keeps its fields and warnings, in little space so the list stays usable. */
-aside.furnishing #selection:not(:has(#apply:enabled,#error:not(:empty))) #commit{display:none}
-aside.furnishing #fields{position:relative}
 aside.furnishing #fields fieldset~#lock{position:absolute;right:0;bottom:0;margin-right:0}
 aside.furnishing #warnings{max-height:118px;overflow:auto;margin-bottom:0}
-/* The next object has to wait until the preview is applied or cancelled. */
-#catalog button[aria-disabled]{opacity:.5}
 @media(max-width:740px){aside.furnishing>#furniture-panel{flex:none}#catalog{flex:none;max-height:60vh}}
 @media(prefers-reduced-motion:reduce){#Furnish,#furniture-panel button{transition:none}}
 
 /* Finishes. Each swatch is a radio button with its name, and a tick, a ring and heavier type mark the chosen one. */
+/* What a click or the end of a drag puts there. */
+#guide .coming{fill:#2056d9;fill-opacity:.1;stroke:#2056d9;stroke-width:36}
+#guide .drawn{fill:none;stroke:#2056d9;stroke-width:2;stroke-dasharray:7 5;vector-effect:non-scaling-stroke}
+#guide .drawn.wrong{stroke:#a22e18}
+#panel-title{margin:0;font-size:inherit;font-weight:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #drawing .tint{fill:#2056d9;fill-opacity:.07;stroke:#2056d9;stroke-width:80;pointer-events:none}
 #finishes{margin-top:12px;padding-top:4px;border-top:1px solid var(--line)}
 #finishes[hidden]{display:none}
@@ -190,11 +213,10 @@ aside.furnishing #warnings{max-height:118px;overflow:auto;margin-bottom:0}
 #finishes fieldset label:has(:focus-visible){outline:2px solid var(--blue);outline-offset:-1px}
 #finishes fieldset:disabled label{cursor:default;background:none}
 #finishes fieldset:disabled .swatch{opacity:.55}
-/* Below the furniture list the swatches scroll, so that the fields, the warnings and Apply always fit. */
+/* Below the furniture list the swatches scroll, so that the fields and the warnings always fit. */
 aside.furnishing>#selection{display:flex;flex-direction:column;max-height:calc(100% - 300px)}
 aside.furnishing>#selection>*{flex:none}
 aside.furnishing>#selection>#finishes{flex:0 1 auto;min-height:76px;overflow:auto;margin:10px -16px 0;padding:0 16px 6px}
-aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 
 /* Walking through the home. The picture takes all the room below the header, and the bar lies over it. */
 .walking :is(nav,aside,#zoom),#walk-bar[hidden],.by-touch{display:none}
@@ -222,7 +244,7 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 @media(pointer:coarse){
   header :is(select,button),header .modes button{height:44px;min-width:44px}
   .by-mouse{display:none}.by-touch{display:inline}
-  #walk-bar :is(select,button),#zoom button,#plan-menu button,#fields #walk-here{height:44px;min-width:44px}
+  #walk-bar :is(select,button),#zoom button,:is(#files-menu,#plan-menu) button,#fields #walk-here{height:44px;min-width:44px}
   #notices button{min-height:44px;min-width:44px}
   /* An iPhone zooms the page for a list in smaller type. */
   #walk-room{font-size:16px}
@@ -276,21 +298,19 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 
 /* The header of a narrow window has two rows: the alternatives, then the view and the history. */
 @media(max-width:740px){
-  header{height:auto;min-height:90px;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px;overflow:visible}
+  header{height:auto;align-items:center;gap:4px;padding:6px 8px}
+  header .own{grid-column:1/4}
   header .actions{display:contents}
-  /* As wide as the row without the two buttons, so the switch always starts the second row. */
-  #project{flex:1 1 calc(100% - 220px);max-width:none;justify-content:start;text-overflow:ellipsis}
-  /* Never narrower than its longest word. If the letters are too wide for the row, the last button goes below. */
-  #saved{flex:1 1 0;min-width:min-content;max-width:none;font-size:12px;line-height:1.2;text-align:right}
-  header :is(#undo,#redo,#files){padding:0 5px;gap:4px}
-  header .arrow{display:none}
-  .modes{grid-template-columns:repeat(3,auto)}
-  .modes .icon{display:none}
-  .modes button{padding:0 9px}
+  #project{flex:1;max-width:none;justify-content:start}
+  #saved{grid-area:2/1;margin:0;padding-left:4px;font-size:12px;line-height:1.2}
+  header .modes{grid-area:2/2;grid-template-columns:repeat(3,auto)}
+  header .modes button{min-width:44px;padding:0 5px}
+  header .transfers{grid-area:2/3;justify-content:end}
+  header .transfers button{display:flex;padding:0 4px;font-size:13px}
+  #files .icon{display:none}
   /* The columns are as wide as their words here, so the mark stays with the word instead of sliding. */
   .modes::before{display:none}
   .modes button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #1e2b4333,0 0 0 1px #aeb8c6}
-  #home{display:none}#plan-options{margin:0}
 }
 @media(max-width:740px) and (pointer:coarse){
   .modes{padding:0 3px}
@@ -313,9 +333,8 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
 #warnings summary{padding:5px 0;color:var(--muted);cursor:pointer}
 #warnings .other{display:block;width:100%;height:auto;min-height:30px;padding:5px 0;color:#4b545e;font-weight:400;line-height:1.35;text-align:left;text-decoration:underline #a4acb6;text-underline-offset:3px}
 #warnings .other:hover{color:var(--blue);background:none;text-decoration-color:currentColor}
-/* What is open, beside the buttons that answer it. On a wide screen the status line says it until someone goes on without an answer. */
+/* A narrow window has no status line, so there the sheet tells what was done and what a tool does. */
 #change{display:none;margin-top:10px;color:#23282f;line-height:1.45;overflow-wrap:anywhere}
-#change.asked{display:block;padding:9px 10px;border:1px solid var(--blue);border-radius:5px;background:var(--ice)}
 @media(max-width:740px){#change:not(:empty){display:block}.walking #said{display:none}}
 @media(pointer:coarse){#warnings .other{min-height:44px}#warnings summary{padding:12px 0}}
 .in-the-way{fill:none;stroke:#a22e18;stroke-width:44;stroke-linejoin:round}
@@ -359,15 +378,37 @@ aside.furnishing>#selection:has(#apply:enabled)>#finishes{display:none}
   aside.open #sheet .icon{transform:rotate(180deg)}
   aside>.heading{display:none}
   aside:not(.open)>#selection{padding:0 18px 12px;border:0}
-  /* Closed, only the answer to a change stays. */
-  aside:not(.open)>:not(#sheet,#selection),aside:not(.open) #selection>:not(#answer),body:not(.changing) aside:not(.open)>#selection:not(:has(#change:not(:empty))),body:not(.changing) aside:not(.open) #commit{display:none}
-  body.changing aside:not(.open) #commit{margin-top:8px}
+  /* Closed, only what was done and why something does not work stays. */
+  aside:not(.open)>:not(#sheet,#selection),aside:not(.open) #selection>:not(#answer),aside:not(.open)>#selection:not(:has(#change:not(:empty),#error:not(:empty))){display:none}
 }
 @media(pointer:coarse){
-  #fields :is(input,select,button),#element,#commit button,#finishes button{min-height:44px}
-  #fields :is(input:not([type=checkbox]),select),#element,#furniture-search{height:44px;font-size:16px}
+  #selection :is(input,select,button),#element{min-height:44px}
+  #selection :is(input:not([type=checkbox],[type=radio]),select),#element,#furniture-search{height:44px;font-size:16px}
 }
-/* Where there is little room, the answer to an open change stays in sight below the fields. */
+/* Where there is little room, the reason why something does not work stays in sight below the fields. */
 @media(max-width:740px),(max-height:560px){
-  .changing #answer{position:sticky;z-index:1;bottom:0;margin:0 -18px;padding:8px 18px 12px;background:white;border-top:1px solid var(--line)}
+  #answer:has(#error:not(:empty)){position:sticky;z-index:1;bottom:0;margin:0 -18px;padding:8px 18px 12px;background:white;border-top:1px solid var(--line)}
+}
+
+#inline-size{position:fixed;z-index:5;width:160px;height:44px;background:white;text-align:center;font-size:16px;border:2px solid var(--blue);border-radius:6px;box-shadow:0 3px 12px #18243a26}
+#inline-size[hidden]{display:none}
+#inline-size[aria-invalid=true]{border-color:#a33d20}
+#touch-guide{display:none}
+@media(max-height:680px){nav button{height:46px;gap:2px}nav{padding-top:4px}}
+@media(max-width:1180px){header{gap:8px;padding-inline:8px}}
+@media(max-width:740px),(pointer:coarse){
+  body:not(.walking) #scene:not([hidden])+#touch-guide{display:block;position:absolute;top:8px;left:50%;transform:translateX(-50%);margin:0;padding:6px 10px;border-radius:6px;background:#fffffff0;font-size:12px;white-space:nowrap;pointer-events:none}
+}
+@media(max-width:740px){
+  nav fieldset{flex-direction:row}
+  nav strong{display:none}
+  nav fieldset+fieldset{padding-left:5px;border-left:1px solid var(--line)}
+  nav fieldset[aria-label] button{width:56px;height:52px;gap:2px}
+  body:not(.walking) main{grid-template-rows:auto minmax(0,1fr) auto auto;padding-bottom:0}
+  #notices{grid-row:1}#canvas{grid-row:2}nav{grid-row:3;border-top:1px solid var(--line)}
+  main aside{position:relative;grid-row:4;max-height: min(40dvh,calc(100dvh - 300px));min-height:var(--closed)}
+  main aside:not(.open){max-height:100px}
+  main aside.open{height:40dvh}
+  aside.open #answer:has(#change:not(:empty)){position:sticky;bottom:0;z-index:1;margin:0 -18px;padding:6px 18px;background:white;border-top:1px solid var(--line)}
+  main aside #change{margin:0;font-size:12px}
 }

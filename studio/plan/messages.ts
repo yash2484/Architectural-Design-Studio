@@ -1,3 +1,4 @@
+import {RoomError,SMALLEST_ROOM_MM} from '../../packages/plan/add-room.ts';
 import {DimensionError} from '../../packages/plan/dimensions.ts';
 import {analyze} from '../../packages/plan/engine.ts';
 import {furnitureBounds} from '../../packages/plan/furniture.ts';
@@ -30,14 +31,16 @@ function deed({plan}:State,{plan:next}:State,id:string):string{
   }
   if(room){
     const was=find(plan.rooms);
-    return was?`${was.name}, now called ${room.name}`:`New name: ${room.name}`;
+    if(!was)return `New name: ${room.name}`;
+    return was.name!==room.name?`${was.name}, now called ${room.name}`:`${room.name}, with another finish`;
   }
   if(!item)return name;
   const was=find(plan.items);
   if(!was)return `New ${kindWord(next,id)}`;
   const [,,w,h]=furnitureBounds(item),[,,u,v]=furnitureBounds(was);
   if(w!==u||h!==v)return `${name}, now ${lengths(w,h)}`;
-  return (item.rotation??0)!==(was.rotation??0)?`${name}, turned`:`${name}, moved`;
+  if((item.rotation??0)!==(was.rotation??0))return `${name}, turned`;
+  return item.footprint.some((mm,i)=>mm!==was.footprint[i])?`${name}, moved`:`${name}, with another finish`;
 }
 
 /** What a preview changes, in one short line: the rooms that grow and shrink, or else the object. */
@@ -52,34 +55,38 @@ export function summary(before:State,after:State,id:string):string{
   return after.plan.walls.length>before.plan.walls.length?`New wall · ${shown}`:shown;
 }
 
+/** What the step from one saved plan to the next one did, for whoever takes it back or does it again. */
+export function changeBetween(before:State,after:State):string{
+  const all=({plan}:State)=>[...plan.rooms,...plan.walls,...plan.openings,...plan.items],old=new Map(all(before).map(one=>[one.id,one])),now=new Map(all(after).map(one=>[one.id,one]));
+  const gone=[...old.keys()].filter(id=>!now.has(id)),fresh=[...now.keys()].filter(id=>!old.has(id));
+  if(gone[0])return gone.length>1?`${gone.length} things deleted`:deleted(before.plan,gone[0]);
+  const room=after.plan.rooms.find(({id})=>fresh.includes(id)),walls=after.plan.walls.filter(({id})=>fresh.includes(id)).length;
+  if(room&&walls)return `New room: ${room.name}`;
+  if(walls>1)return `${walls} new walls`;
+  if(fresh[0])return summary(before,after,fresh[0]);
+  // Walls that reach to the one that moved change as well, but only in length.
+  const changed=[...now.values()].filter(one=>JSON.stringify(one)!==JSON.stringify(old.get(one.id)));
+  const moved=after.plan.walls.find(wall=>{const was=before.plan.walls.find(({id})=>id===wall.id);return was&&(axis(was).at!==axis(wall).at||was.thickness!==wall.thickness);});
+  const id=(moved??changed[0])?.id;
+  if(id===undefined)return '';
+  const [was,is]=[old.get(id)?.locked===true,now.get(id)?.locked===true];
+  return was!==is?`${objectName(after.plan,id)} ${is?'locked':'unlocked'}`:summary(before,after,id);
+}
+
 export function noLongerTouches(plan:Plan,items:readonly Item[]):string{
   if(!items.length)return '';
   return `${listed(items.map(item=>itemName(plan,item)))} no longer ${items.length>1?'touch':'touches'} the wall`;
 }
 
-/** What is still open when someone goes on to something else. How to answer it depends on where they go. */
-export function unanswered({plan}:State,after:State|undefined,id:string):string{
-  const plans=after?.plan??plan,isNew=![...plan.walls,...plan.openings,...plan.rooms,...plan.items].some(one=>one.id===id);
-  return `The ${isNew?`new ${kindWord(plans,id)}`:`change to ${objectName(plan,id)}`} is not saved yet.`;
-}
-
 // Deleting --------------------------------------------------------------------------------------
 
-export interface Removal {
-  readonly question:string;readonly detail:string;readonly button:string;
-  /** What Enter does. */
-  readonly enter:string;readonly waiting:string;readonly done:string;
+/** A room keeps its walls and only loses its name. */
+function deleted(plan:Plan,id:string){
+  const room=plan.rooms.find(r=>r.id===id);
+  return room?`Name ${room.name}${room.floor||room.walls?' and its finishes':''} removed`:`${objectName(plan,id)} deleted`;
 }
-/** Every word about deleting one object. A room keeps its walls and only loses its name. */
-export function removal(plan:Plan,id:string):Removal{
-  const name=objectName(plan,id),room=plan.rooms.find(r=>r.id===id),word=kindWord(plan,id);
-  if(room)return {
-    question:`Remove the name ${name}?`,button:'Remove name',enter:'Enter removes it',waiting:`The name ${name} is not removed yet.`,
-    detail:`The walls and furniture stay.${room.floor||room.walls?' The finishes chosen for this room go with its name.':''}`,
-    done:`Name ${name} removed · Undo brings it back`,
-  };
-  return {question:`Delete ${name}?`,detail:'',button:`Delete ${word}`,enter:'Enter deletes it',waiting:`${name} is not deleted yet.`,done:`${name} deleted · Undo brings it back`};
-}
+/** What is told right after deleting, since nothing was asked before. */
+export const removed=(plan:Plan,id:string)=>`${deleted(plan,id)} · Undo brings it back`;
 
 /** Why a wall with doors or windows cannot be deleted. */
 export function heldBy(plan:Plan,id:string,held:readonly Opening[]):string{
@@ -98,12 +105,12 @@ function counted(openings:readonly Opening[]){
 export class FieldError extends Error {override name='FieldError';}
 
 /** What someone did, because the way out depends on it. */
-export type How='drag'|'distance'|'length'|'size'|'thickness'|'slide'|'opening'|'place'|'draw'|'delete'|'other';
+export type How='drag'|'distance'|'length'|'size'|'thickness'|'slide'|'opening'|'place'|'draw'|'room'|'delete'|'other';
 const WAYS:Readonly<Record<How,readonly string[]>>={
   drag:['move the wall less'],distance:['enter a smaller distance'],
   length:['change the length less','keep the other end fixed'],size:['change the size less','keep the other side fixed'],
   thickness:['enter a smaller thickness'],slide:['move it less','make it narrower'],opening:['make it narrower','change its distance'],
-  place:['click a longer free piece of wall'],draw:['draw the wall somewhere else'],delete:['keep this wall'],other:['make a smaller change'],
+  place:['click a longer free piece of wall','choose a smaller width'],draw:['draw the wall somewhere else'],room:['draw the room somewhere else'],delete:['keep this wall'],other:['make a smaller change'],
 };
 /** The ways out as one sentence. `first` is what else could be done before trying again. */
 function advice(how:How,first?:string){
@@ -121,6 +128,7 @@ export function inTheWay(plan:Plan,e:unknown):string[]{
 /** What went wrong and what to do about it, without the terms and IDs of the engine. */
 export function explain(plan:Plan,e:unknown,how:How='other',view?:State['view']):string{
   if(e instanceof FieldError)return e.message;
+  if(e instanceof RoomError)return aboutRoom(plan,e);
   const reason=e instanceof Error?e.message:String(e);
   if(e instanceof OpeningError)return aboutOpening(plan,e,how,view??analyze(plan));
   if(e instanceof TopologyError)return aboutWalls(plan,e,how);
@@ -134,6 +142,7 @@ export function explain(plan:Plan,e:unknown,how:How='other',view?:State['view'])
   if(reason.startsWith('Cannot move across a junction'))return `Another wall meets this one on the way. ${advice(how)} To have it on the other side, delete it and place a new one there.`;
   const orphan=plan.openings.find(({id})=>id===found(/^Missing host for (.+)$/));
   if(orphan)return heldBy(plan,orphan.host,plan.openings.filter(({host})=>host===orphan.host));
+  if(reason.startsWith('Invalid opening')&&how==='place')return `It does not fit there. It would go past the end of the wall. ${advice(how)}`;
   if(reason.startsWith('Invalid opening'))return 'Enter a width above zero, and a distance of zero or more.';
   const locked=found(/^Changed locked element (.+)$/);
   if(locked)return `${objectName(plan,locked)} is locked, and this would change it. ${advice(how,'Unlock it')}`;
@@ -160,9 +169,16 @@ function aboutOpening(plan:Plan,{opening,message}:OpeningError,how:How,view:Stat
   return `The ${place} is in the way${how==='drag'||how==='distance'?' of this move':''}. ${advice(how,`Move the ${o.kind}`)}`;
 }
 
+function aboutRoom(plan:Plan,{code,id=''}:RoomError){
+  if(code==='small')return `The room is too small. Inside it has to be at least ${length(SMALLEST_ROOM_MM)} each way.`;
+  if(code==='taken')return `${objectName(plan,id)} is there already. Click it to change its name.`;
+  return `${objectName(plan,id)} runs through it. Draw the room up to that wall, or somewhere else.`;
+}
+
 function aboutWalls(plan:Plan,{code,wallIds}:TopologyError,how:How){
   if(code==='hole'){
     if(how==='draw')return 'A wall cannot stand on its own inside a room. Connect one of its ends to another wall.';
+    if(how==='room')return 'A room cannot stand on its own inside another one. Let one of its sides lie on a wall.';
     return `Another wall would then stand on its own inside a room. ${how==='delete'?'Delete that wall first.':advice(how)}`;
   }
   if(code==='overlap'){

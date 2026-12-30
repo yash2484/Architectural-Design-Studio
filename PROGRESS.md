@@ -1,8 +1,36 @@
 # Project progress
 
-**Now:** The printable sheet, feet and inches, and DXF are merged (pull request 16). The site is being prepared for Vercel: the bare address opens the studio.
-**Next:** Test on real phones, in Safari and Firefox, and with a screen reader. Then five people try it.
-**Waiting on you:** A yes before anything is published. Import the repository in Vercel only after pull request 17 is merged.
+**Now:** PR 18 holds easier editing, the Walk fixes, floor plan tracing and the centred top bar. Its independent reviews passed.
+**Next:** Merge after Yash's yes, then check the live site. After that, tests on real phones, in other browsers and with five people.
+**Waiting on you:** Approval to merge PR 18 to the live site.
+
+## 2026-12-30 — The top bar
+
+Yash chose option B of the mockup. Plan, 3D and Walk stay in the middle of the window for every plan name. Undo and Redo are arrows that show their name and keys on hover and focus, until they are pressed. **Files** holds Import floor plan, Open Studio backup, Download project and Recover saved copies. Export stays beside it, also on a phone, where the bar now has two rows instead of three. At 900 px and below, Help and the start screen are only in the menu of the plan.
+
+The README had old instructions and four old pictures. Both are renewed, and it links to the live site.
+
+**Checks by the author:** `npm run check` passed. Every journey group passed in Chromium 145 on this laptop. The new `header` journey measures the switch at 16 widths and fails on the old layout, which was 13 px off. The first run found that the label of Undo stayed over the drawing after a click. That is fixed in the app.
+
+**Independent review of b459422: PASS,** no blocking findings. A non-author Opus 5.6 reviewer drove the build at seven widths with and without touch, and ran the header, trace, recovery and phone journeys. Three remarks are fixed since: the label came back only on a second hover after the last Undo by keyboard, and the journey did not check the place of the Files menu or when Help shows. The reviewer has not seen these fixes.
+
+**CI:** the Walk job failed on 47bc566, f055592 and ccb234b at the same step, walking in from outside, and passed on 236853c. A picture covers at most 0.5 s of walking, so the way in takes 8 to 11 pictures. Software drawing took 1.7 s for each on this laptop, 14 s in all, and GitHub is slower than that. On the Intel Iris Xe at 1440 × 900 the way in takes 2.5 s, with a 95th percentile of 17 ms per picture. So the step now waits up to 120 s instead of 30. It still has to end in the Entry. No speed limit changed.
+
+**Not checked:** Safari, Firefox, real phones, a screen reader and browser zoom.
+
+## 2026-12-30 — Easier editing
+
+The second 3D run also failed comparing Banyan plans. Delaying Shift+Arrow by 1100 ms reproduced a one-Undo mismatch locally: the first 10 mm movement remained after the one-second grouping window elapsed. The journey now checks each real key separately and sends a rapid sequence in one browser task to check grouping. The delayed reproduction, `npm run check` and `npm run journeys -- in-3d` passed. No product code or timeout changed.
+
+Independent gate: PASS on `47bc566` against `a9b14ec`. A non-author Astra reviewer ran all Chromium journeys and 103 focused tests. Two adjoining rooms shared a wall and survived reload. Undo and redo worked, Escape kept walls, and a rejected door conflict left history intact. The open finishes sheet left 352 px of drawing at 390 × 844. Import, placement and Walk passed. The reviewer did not rerun timing, lint, types or build. This supersedes the pending gate below.
+
+CI: the first 3D job failed comparing a Banyan plan. Walk timed out waiting for Entry after walking in from outside, although the final diagnostic showed Entry. Both jobs were rerun on the same revision.
+
+Integrated 0d7bfbe and b893461 over a9b14ec with the remaining saving journey and wall history fix. Direct edits save on completion. Escape keeps finished walls. Room draws shared rectangles. Furnish previews placement and snaps to walls. Build and Interiors group the tools, Colours opens finishes, and Undo and Redo sit beside the plan name. Blue dimensions edit in place. Phone properties share space with the drawing. Walk favours views into rooms and keeps furniture materials. No onboarding checklist yet.
+
+Import opens a Studio backup or scales a PNG/JPEG for tracing. References are temporary, local to the open plan and excluded from backups. Drawn walls persist.
+
+Author checks: `npm run check` passed lint, types, 675 tests, six timing checks and the build. `npm run journeys` passed all groups in Chromium 145.0.7632.6. Four recovery probes timed out with nine browsers but all 13 passed alone. Capping concurrent browsers at three let the entire suite pass with the original timeouts. Fixed a missed swatch after invalid input, a clipped phone message, snapping jitter and the view under a ceiling light. Inspected 1280 × 800 and 390 × 844 captures of Colours and checked inline replacement, Escape, Undo and Redo in both sizes. Real devices, Safari, Firefox and screen readers remain unchecked. Independent gate: INCONCLUSIVE pending review.
 
 ## 2026-12-29 — Ready for an address of its own
 

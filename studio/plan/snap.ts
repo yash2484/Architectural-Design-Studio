@@ -47,3 +47,21 @@ export function snapWall(p:Point,walls:readonly Wall[],mmPerPixel:number,start:P
   const from=inFeet()&&start||{x:0,y:0};
   return {point:constrained({x:from.x+onGrid(raw.x-from.x),y:from.y+onGrid(raw.y-from.y)}),kind:'grid'};
 }
+
+/** A corner of a rectangle, with the lines of walls that it lies on. */
+export interface CornerSnap {point:Point;x?:number;y?:number}
+
+/** Snaps a corner in both directions by itself, so that a rectangle lines up with walls on all four sides. */
+export function snapCorner(p:Point,walls:readonly Wall[],mmPerPixel:number,start:Point|undefined,previous:CornerSnap|undefined,enabled:boolean):CornerSnap{
+  if(!enabled)return {point:{x:Math.round(p.x),y:Math.round(p.y)}};
+  const line=(dimension:'x'|'y')=>{
+    let found:number|undefined,nearest=Infinity;
+    for(const wall of walls)for(const at of [wall.start[dimension],wall.end[dimension]]){
+      const off=Math.abs(p[dimension]-at);
+      if(off<=(previous?.[dimension]===at?12:8)*mmPerPixel&&off<nearest){nearest=off;found=at;}
+    }
+    return found;
+  };
+  const x=line('x'),y=line('y'),from=inFeet()&&start||{x:0,y:0};
+  return {point:{x:x??from.x+onGrid(p.x-from.x),y:y??from.y+onGrid(p.y-from.y)},...(x===undefined?{}:{x}),...(y===undefined?{}:{y})};
+}

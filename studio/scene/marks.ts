@@ -1,4 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, EdgesGeometry, Group, type Material, Mesh, MeshBasicMaterial, Vector2, Vector3 } from "three";
+import { furnitureBounds, furnitureHeights } from "../../packages/plan/furniture.ts";
+import type { Item } from "../../packages/plan/model.ts";
 import type { Building, Piece } from "./building.ts";
 import { lineGeometry, lineMaterial } from "./lines.ts";
 
@@ -52,9 +54,18 @@ export function shapeOf(building: Building, id: string): Shape | undefined {
   return still(edges, faces);
 }
 
+/** The outline of an item that is not there yet, in its real size on this floor. */
+export function ghostShape(item: Item, floor: number): Shape {
+  const [x, y, w, d] = furnitureBounds(item).map(value => value / 1000) as [number, number, number, number], [low, high] = furnitureHeights(item).map(value => value / 1000) as [number, number];
+  // What hangs shows its place on the floor as well.
+  const lines = low > FLAT_M ? [...boxEdges(w, d, 0, 0), ...boxEdges(w, d, low, high)] : boxEdges(w, d, 0, high < FLAT_M ? 0 : high);
+  return { key: [w, d, low, high].join(), lines, faces: [], at: [x + w / 2, floor, y + d / 2] };
+}
+
 interface Style { readonly width: number; readonly casing?: number; readonly behind: number; readonly front: number; readonly fill: number }
 /** A light edge around the blue keeps it readable on dark wood as well as on white walls. */
 const SELECTED: Style = { width: 2.6, casing: 5, behind: 0.5, front: 1, fill: 0.3 };
+const COMING: Style = { width: 2, casing: 4, behind: 0.4, front: 1, fill: 0 };
 const HOVERED: Style = { width: 1.6, behind: 0, front: 0.75, fill: 0.1 };
 
 /** One element marked in the scene, also through what stands in front of it. */
@@ -114,7 +125,7 @@ class Mark {
 }
 
 /** Element IDs. */
-export interface Marked { readonly selected?: string | undefined; readonly hovered?: string | undefined }
+export interface Marked { readonly selected?: string | undefined; readonly hovered?: string | undefined; /** Something that a click would put there. */ readonly ghost?: Shape | undefined }
 
 /** Marks the selected element clearly and the one under the pointer quietly. Add `group` to the scene, outside what rays meet. */
 export class Marks {
@@ -123,29 +134,32 @@ export class Marks {
   readonly size = new Vector2(1, 1);
   readonly #selected = new Mark(SELECTED, 20, this.size);
   readonly #hovered = new Mark(HOVERED, 10, this.size);
+  readonly #ghost = new Mark(COMING, 30, this.size);
   #ids: Marked = {};
 
-  constructor() { this.group.add(this.#hovered.group, this.#selected.group); }
+  constructor() { this.group.add(this.#hovered.group, this.#selected.group, this.#ghost.group); }
 
-  get materials(): readonly Material[] { return [...this.#selected.materials, ...this.#hovered.materials]; }
+  get materials(): readonly Material[] { return [...this.#selected.materials, ...this.#hovered.materials, ...this.#ghost.materials]; }
 
   /** Marks other elements. Returns whether the picture changed. */
   choose(building: Building | undefined, ids: Marked): boolean {
     const old = this.#ids;
     this.#ids = { ...old, ...ids };
-    const both = this.#ids.selected !== old.selected || this.#ids.hovered !== old.hovered;
-    return both && this.refresh(building);
+    const other = this.#ids.selected !== old.selected || this.#ids.hovered !== old.hovered || this.#ids.ghost !== old.ghost;
+    return other && this.refresh(building);
   }
 
   /** Follows the building after it changed. */
   refresh(building: Building | undefined): boolean {
-    const { selected, hovered } = this.#ids, shape = (id: string | undefined) => building && id ? shapeOf(building, id) : undefined;
-    const changed = this.#selected.show(shape(selected));
-    return this.#hovered.show(hovered === selected ? undefined : shape(hovered)) || changed;
+    const { selected, hovered, ghost } = this.#ids, shape = (id: string | undefined) => building && id ? shapeOf(building, id) : undefined;
+    const changed = [this.#selected.show(shape(selected)), this.#hovered.show(hovered === selected ? undefined : shape(hovered)),
+      this.#ghost.show(ghost)];
+    return changed.includes(true);
   }
 
   dispose() {
     this.#selected.dispose();
     this.#hovered.dispose();
+    this.#ghost.dispose();
   }
 }

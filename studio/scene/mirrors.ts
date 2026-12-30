@@ -21,7 +21,7 @@ const SPOTS = [0.01, 0.13, 0.25, 0.38, 0.5, 0.62, 0.75, 0.87, 0.99];
 /** The glass of a mirror. `frame` takes a square from -0.5 to 0.5, which faces +Z, to its place in the home. */
 export interface Glass { readonly frame: Matrix4; readonly middle: Vector3; readonly facing: Vector3; readonly size: readonly [w: number, h: number]; readonly ends: readonly [Point, Point] }
 
-/** The mirrors that show something. One that overlaps something keeps its warning colour, and a hidden one is not there. */
+/** The mirrors that show something. Outside a walk, one that overlaps something has the warning colour instead. A hidden one is not there. */
 export function glasses({ items }: Pick<Building, "items">): Glass[] {
   return items.flatMap(({ object, parts }) => parts.flatMap(({ mesh, part }) => {
     const box = mesh.geometry.boundingBox;

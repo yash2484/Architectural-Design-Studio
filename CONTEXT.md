@@ -12,4 +12,6 @@
 - **Finish** is the look someone chose for a floor, the walls of a room, or the fabric, wood or worktop of an object. The plan stores its name. Without one, a floor follows the room name and everything else keeps the look of its kind.
 - **Lowered wall** is an outside wall drawn at 500 mm while the viewer orbits in front of it. The plan does not change.
 - **Sheet** is a plan drawn on paper at a true scale, with measurements, a scale bar and a list of rooms. It always shows the saved plan, never an open change.
-- **Walk** is the third view beside Plan and 3D: the home at eye level, for someone 450 mm wide with eyes at 1.6 m. A **free spot** is a place where that person fits between walls, windows, open door leaves and furniture. A walk only moves the camera, never the plan.
+- **Walk** is the third view beside Plan and 3D: the home at eye level, for someone 450 mm wide with eyes at 1.6 m. A **free spot** is a place where that person fits between walls, windows, open door leaves and furniture. A walk only moves the camera, never the plan, and shows every object in its real material, also one that overlaps another.
+- **First view** is what someone sees after a start or a jump in a walk: the direction with the longest and most open look into the room and its furniture, with as little as possible of the picture taken up by an open door or a near wall. Going on foot never chooses one.
+- **Front door** is the first door that leads out of the home in the plan, or the first passage if there is no such door.

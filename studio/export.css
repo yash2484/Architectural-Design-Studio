@@ -15,7 +15,7 @@
 #export-sheet .choices button{display:flex;justify-content:center;width:100%;height:40px;margin-bottom:8px;border:1px solid #7f8791;background:white}
 #export-sheet .choices .primary{border-color:var(--blue);background:var(--blue);color:white}
 #export-sheet .choices button:disabled{opacity:.5}
-@media(max-width:740px){#take-out{display:none}#export-sheet .export{grid-template-columns:1fr;gap:16px}#export-sheet .preview{min-height:0;padding:10px}#export-sheet .preview img{max-height:52dvh}}
+@media(max-width:740px){#export-sheet .export{grid-template-columns:1fr;gap:16px}#export-sheet .preview{min-height:0;padding:10px}#export-sheet .preview img{max-height:52dvh}}
 @media(pointer:coarse){#export-sheet .choices .check,#export-sheet .choices button,#export-sheet .choices select{min-height:44px}}
 @media print{
   html.on-paper,.on-paper body{display:block;height:auto;min-height:0;margin:0;overflow:visible;background:white}

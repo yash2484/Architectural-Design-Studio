@@ -1,12 +1,12 @@
 // One fresh persistent project per viewport, driven through real Chromium input.
 const assert=require('node:assert/strict'),{join}=require('node:path');
-const {opened:ready,planMenu}=require('./visitor.cjs');
+const {filesMenu,opened:ready,planMenu}=require('./visitor.cjs');
 
 module.exports=async function furniture({p,width,errors,url,browserVersion}){
   const at=id=>p.locator(`#${id}`),click=id=>at(id).click();
   const saved=()=>p.getByText('Saved locally',{exact:true}).waitFor();
   const opened=()=>p.waitForFunction(()=>['Saved locally','Example home','Not saved'].includes(document.querySelector('#saved')?.textContent??''));
-  const apply=async()=>{assert.ok(await at('apply').isEnabled(),await at('error').innerText());await click('apply');await saved();};
+  const undo=async()=>{await click('undo');await saved();};
   const select=async id=>at('element').selectOption(id);
   const point=(x,y)=>at('drawing').evaluate((svg,[px,py])=>{
     const pos=new DOMPoint(px,py).matrixTransform(svg.getScreenCTM());return [pos.x,pos.y];
@@ -36,23 +36,21 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await click('furniture-all');assert.equal(await shown().count(),42);assert.equal(await focused(),'furniture-search');
     await search.fill('rug');await press('Escape');assert.equal(await search.inputValue(),'');assert.equal(await shown().count(),42);
 
-    // With the mouse: entry, room, Apply. The object keeps its fields while the list waits for the next one.
+    // With the mouse: entry, room. The list is ready for the next piece immediately.
     await p.locator('#catalog button[data-kind="office-chair"]').click();
     assert.equal(await p.locator('#catalog [aria-current=true]').count(),1);assert.equal(await focused(),'drawing');
     await p.mouse.click(...await point(6000,4000));
     assert.equal(await furniture().count(),before+1);assert.equal(await at('itemWidth').inputValue(),'690');
     assert.equal(await p.locator('#catalog [aria-current]').count(),0);
-    // Playwright waits for an entry marked as disabled, but a person can still press it and is told why nothing happens.
-    await p.locator('#catalog button[data-kind="office-chair"]').click({force:true});
-    assert.match(await at('hint').innerText(),/is not saved yet\. Choose Apply change or Cancel first/);assert.equal(await furniture().count(),before+1);
-    assert.equal(await p.locator('#catalog [aria-disabled=true]').count(),42);
-    await click('cancel');assert.equal(await focused(),'drawing');assert.equal(await p.locator('#catalog [aria-disabled]').count(),0);
-    await p.locator('#catalog button[data-kind="office-chair"]').click();await p.mouse.click(...await point(6000,4000));await apply();
+    await saved();const chair=await at('element').inputValue();assert.equal(await focused(),'drawing');assert.equal(await p.locator('#catalog [aria-disabled=true]').count(),0);
+    await p.locator('#catalog button[data-kind="office-chair"]').click();await p.mouse.click(...await point(6000,4000));await saved();
+    assert.equal(await furniture().count(),before+2);await undo();assert.equal(await furniture().count(),before+1);
+    await select(chair);
     assert.ok(await at('itemWidth').isVisible());assert.ok(await at('furniture-panel').isVisible());
 
     // A mirror goes onto the wall by itself: where the example has one, after a click on the washbasin.
     const stands=id=>p.locator(`#drawing [data-id="${id}"]`).getAttribute('transform'),hung=await stands('item-52');
-    await select('item-52');await at('drawing').focus();await press('Delete');await apply();
+    await select('item-52');await at('drawing').focus();await press('Delete');await saved();
     const mirror=async(x,y)=>{await p.locator('#catalog button[data-kind="mirror"]').click();assert.match(await at('hint').innerText(),/^Click a wall for Mirror/);await p.mouse.click(...await point(x,y));return p.locator('#drawing .furniture.selected').getAttribute('data-id');};
     let glass=await mirror(10900,2130);
     assert.equal(await stands(glass),hung,'it hangs on the wall over the washbasin');assert.equal(await at('warnings').innerText(),'');
@@ -62,15 +60,15 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await press('Shift+ArrowDown');assert.equal(await stands(glass),hung);
     await p.mouse.move(...await point(11230,2000));await p.mouse.down();await p.mouse.move(...await point(10000,1500),{steps:4});await p.mouse.move(...await point(8500,2900),{steps:4});
     assert.match(await stands(glass),/rotate\(270\)/);assert.equal(await p.locator(`#drawing [data-id="${glass}"].colliding`).count(),0);await p.mouse.up();
-    await p.mouse.move(...await point(10000,1000));await press('Escape');
+    await p.mouse.move(...await point(10000,1000));await undo();assert.equal(await stands(glass),hung);await undo();
     // Without snapping it goes where the pointer is.
-    await at('snap').evaluate(box=>box.click());glass=await mirror(9800,2000);assert.match(await stands(glass),/^translate\(9[78]\d\d(\.5)? (19|20)\d\d(\.5)?\)/);await press('Escape');await at('snap').evaluate(box=>box.click());
+    await at('snap').evaluate(box=>box.click());glass=await mirror(9800,2000);assert.match(await stands(glass),/^translate\(9[78]\d\d(\.5)? (19|20)\d\d(\.5)?\)/);await undo();await at('snap').evaluate(box=>box.click());
     // Something narrower than one long step stops at the end of its wall, and does not go through the next one.
     await p.locator('#catalog button[data-kind="wall-light"]').click();await p.mouse.click(...await point(3200,260));
     const light=await p.locator('#drawing .furniture.selected').getAttribute('data-id'),went=[await stands(light)];
     for(let i=0;i<8;i++){await press('Shift+ArrowRight');went.push(await stands(light));}
     assert.notEqual(went[1],went[0]);assert.equal(went[8],went[7],`it stops: ${went.join(' ')}`);assert.equal(await at('warnings').innerText(),'');
-    assert.ok(Number(/translate\(([\d.]+)/.exec(went[8])?.[1])<4000,`it is still in Bedroom 1: ${went[8]}`);await press('Escape');
+    assert.ok(Number(/translate\(([\d.]+)/.exec(went[8])?.[1])<4000,`it is still in Bedroom 1: ${went[8]}`);await undo();assert.equal(await stands(light),went[0]);await undo();
     await click('undo');await saved();assert.equal(await stands('item-52'),hung);await at('drawing').focus();
 
     // With the keyboard alone, from the object just placed to the next one, and back to an unchanged plan.
@@ -79,7 +77,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await press('Enter');assert.equal(await focused(),'drawing');
     await press('Escape');assert.equal(await focused(),'floor-lamp');
     await press('Enter','ArrowRight','Enter');assert.equal(await furniture().count(),before+2);
-    await press('Enter');await saved();assert.equal(await focused(),'drawing');
+    await saved();assert.equal(await focused(),'drawing');
     await press('Control+z');await saved();assert.equal(await furniture().count(),before+1);
     await press('Control+z');await saved();assert.equal(await furniture().count(),before);
     // Undo by keyboard also works from the button that was just clicked.
@@ -143,8 +141,8 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     for(let i=0;i<3;i++)await p.keyboard.press('Shift+ArrowDown');
     assert.match(await at('warnings').innerText(),/overlaps a wall/);
     assert.match(await at('hint').innerText(),/overlaps a wall/);
-    assert.equal(await sofa.count(),1);assert.ok(await at('apply').isEnabled());
-    await p.keyboard.press('Escape');assert.equal(await sofa.count(),0);
+    assert.equal(await sofa.count(),1);await saved();
+    await undo();assert.equal(await sofa.count(),0);
     assert.equal(await at('warnings').innerText(),'');
 
     // Its companion pieces are items now, so nothing is drawn a second time.
@@ -168,46 +166,46 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     assert.equal(await fixed(),'');
     await click('model');assert.ok(!unturned.equals(await canvas.screenshot()));await click('plan');
     assert.equal(await p.locator('[data-id="item-0"]').getAttribute('transform'),'translate(1350 1350) rotate(90)');
-    assert.ok(await at('apply').isEnabled());
+    await saved();
     await p.locator('#fields [data-rotate]').click();
     assert.equal(await at('itemWidth').inputValue(),'1600');
     await at('itemWidth').fill('1620');await at('itemHeight').fill('2200');
-    assert.ok(await at('apply').isEnabled());
+    assert.equal(await at('saved').textContent(),'Editing…');
 
     await click('model');await canvas.waitFor();
-    const preview=await canvas.screenshot();await apply();
-    assert.deepEqual(await canvas.screenshot(),preview,'3D preview differs from the applied furniture');
-    await click('undo');await saved();assert.equal(await at('itemWidth').inputValue(),'1600');
-    await click('redo');await saved();assert.equal(await at('itemWidth').inputValue(),'1620');
+    await saved();const resized=await canvas.screenshot();
+    await undo();assert.equal(await at('itemWidth').inputValue(),'1620');assert.equal(await at('itemHeight').inputValue(),'2000');
+    await undo();assert.equal(await at('itemWidth').inputValue(),'1600');
+    await click('redo');await click('redo');await saved();assert.equal(await at('itemWidth').inputValue(),'1620');
+    assert.deepEqual(await canvas.screenshot(),resized,'redo restores the resized furniture in 3D');
     await click('plan');
 
     // Place a desk beside the bed, where the two outlines only touch.
     await click('Furnish');
     await p.locator('#catalog button[data-kind="desk"]').click();
-    await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());
+    await p.keyboard.press('Escape');assert.equal(await furniture().count(),53);
     await p.locator('#catalog button[data-kind="desk"]').focus();await p.keyboard.press('Enter');
     await p.keyboard.press('ArrowRight');await p.keyboard.press('Enter');assert.equal(await furniture().count(),54);
-    await p.keyboard.press('Escape');assert.equal(await furniture().count(),53);
+    await undo();assert.equal(await furniture().count(),53);
     await p.locator('#catalog button[data-kind="desk"]').click();await p.mouse.click(...await point(2600,2800));
     assert.equal(await furniture().count(),54);
     assert.equal(await at('warnings').innerText(),'');
     const deskId=await p.locator('.furniture.selected').getAttribute('data-id');
     assert.match(deskId,/^item-/);
-    await at('itemWidth').fill('');assert.equal(await furniture().count(),54);assert.ok(await at('apply').isDisabled());
-    await p.keyboard.press('Enter');assert.ok(await at('undo').isDisabled());
+    await at('itemWidth').fill('');assert.equal(await furniture().count(),54);
+    await p.keyboard.press('Enter');assert.notEqual(await at('error').textContent(),'');assert.equal(await at('itemWidth').inputValue(),'');
     await at('itemWidth').fill('1400');assert.equal(await furniture().count(),54);
-    await apply();await saved();
+    await p.keyboard.press('Enter');await saved();
     await at('drawing').focus();
     const beforeMove=await p.locator(`[data-id="${deskId}"]`).getAttribute('transform');
     await p.keyboard.press('Shift+ArrowRight');
     const afterMove=await p.locator(`[data-id="${deskId}"]`).getAttribute('transform');
-    assert.notEqual(afterMove,beforeMove);assert.ok(await at('apply').isEnabled());
+    assert.notEqual(afterMove,beforeMove);await saved();
     await at('itemWidth').fill('1450');
     assert.equal(await p.locator(`[data-id="${deskId}"]`).getAttribute('transform'),afterMove);
     await at('itemWidth').fill('1400');
     assert.equal(await p.locator(`[data-id="${deskId}"]`).getAttribute('transform'),afterMove);
-    assert.ok(await at('apply').isEnabled());
-    await p.keyboard.press('Enter');await saved();await click('undo');await saved();await click('redo');await saved();
+    await p.keyboard.press('Enter');await saved();await undo();assert.equal(await p.locator(`[data-id="${deskId}"]`).getAttribute('transform'),beforeMove);await click('redo');await saved();
 
     // Applying or undoing during a press ends the drag, so later movement cannot start another edit.
     const desk=()=>p.locator(`[data-id="${deskId}"]`),centre=async()=>{const b=await desk().boundingBox();return [b.x+b.width/2,b.y+b.height/2];};
@@ -215,33 +213,30 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await p.mouse.move(dx,dy);await p.mouse.down();await p.mouse.move(dx+30,dy,{steps:3});
     await p.keyboard.press('Enter');await saved();
     const applied=await desk().getAttribute('transform');
-    await p.mouse.move(dx+60,dy,{steps:3});assert.ok(await at('apply').isDisabled(),'moving after Enter starts no new preview');
+    await p.mouse.move(dx+60,dy,{steps:3});assert.equal(await at('saved').textContent(),'Saved locally','moving after Enter starts no new preview');
     assert.equal(await desk().getAttribute('transform'),applied);await p.mouse.up();
     await click('undo');await saved();
     [dx,dy]=await centre();
     await at('drawing').focus();await p.mouse.move(dx,dy);await p.mouse.down();
     await p.keyboard.press('Control+z');await saved();const undone=await desk().count()?await desk().getAttribute('transform'):'';
-    await p.mouse.move(dx+40,dy,{steps:3});assert.ok(await at('apply').isDisabled(),'dragging after undo starts no preview');
+    await p.mouse.move(dx+40,dy,{steps:3});assert.equal(await at('saved').textContent(),'Saved locally','dragging after undo starts no preview');
     assert.equal(await desk().count()?await desk().getAttribute('transform'):'',undone);await p.mouse.up();
     await click('redo');await saved();await select(deskId);
 
     // Browser shortcuts that contain R do not rotate, and clicking the item clears an unfinished size.
     await at('drawing').focus();
     await at('drawing').evaluate(svg=>{for(const init of [{ctrlKey:true},{metaKey:true},{altKey:true}])svg.dispatchEvent(new KeyboardEvent('keydown',{key:'r',bubbles:true,cancelable:true,...init}));});
-    assert.ok(await at('apply').isDisabled(),'Ctrl+R must not rotate furniture');
+    assert.equal(await desk().getAttribute('transform'),afterMove,'Ctrl+R must not rotate furniture');
     await at('itemWidth').fill('1500');await at('itemWidth').fill('');
     [dx,dy]=await centre();await p.mouse.click(dx,dy);
-    assert.equal(await at('itemWidth').inputValue(),'1500');assert.equal(await at('error').textContent(),'');
-    assert.ok(await at('apply').isEnabled(),'a valid restored size can be applied');
-    await click('cancel');
+    assert.equal(await at('itemWidth').inputValue(),'1400');assert.equal(await desk().getAttribute('transform'),afterMove);
 
-    // Preview a bed over the existing bed: report the fit issue, but allow Apply.
+    // A fit issue is a warning. The bed is still placed and can be undone.
     await p.locator('#catalog button[data-kind="bed"]').first().click();
     await p.mouse.click(...await point(1300,1300));
     assert.match(await at('warnings').innerText(),/^Bed 3 overlaps Bed 1/);
     assert.equal(await p.locator('.furniture.selected').getAttribute('class').then(value=>value.includes('colliding')),true);
-    assert.ok(await at('apply').isEnabled());
-    await click('cancel');assert.ok(await at('apply').isDisabled());
+    await saved();assert.equal(await furniture().count(),55);await undo();
     assert.equal(await furniture().count(),54);
 
     await p.reload();await ready(p);
@@ -257,7 +252,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
         const element=document.querySelector('#element');
         for(const id of [...document.querySelectorAll('#drawing .furniture')].map(node=>node.dataset.id)){
           element.value=id;element.dispatchEvent(new Event('change'));
-          document.querySelector('#fields [data-remove]').click();document.querySelector('#apply').click();
+          document.querySelector('#fields [data-remove]').click();
         }
       });
       await saved();assert.equal(await furniture().count(),0);
@@ -268,7 +263,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await p.reload();await opened();
     assert.equal(await furniture().count(),1);
     assert.equal(await illustrated(),false);
-    await click('files');await at('upload').setInputFiles(join(__dirname,'../fixtures/earlier-project.json'));
+    await filesMenu(p,'backup');await at('upload').setInputFiles(join(__dirname,'../fixtures/earlier-project.json'));
     await at('dialog').waitFor({state:'hidden'});await saved();assert.equal(await furniture().count(),11);
     const drawn=await fixed();
     if(await at('furniture-panel').isVisible())await click('furniture-close');

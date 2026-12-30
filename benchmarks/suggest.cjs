@@ -29,7 +29,7 @@ module.exports=async(browser,url)=>{
       // The example that nobody touched gives way to the chosen layout, which behaves like any plan.
       const living=/Living room\s+(\d+\.\d) m²/.exec(await cards.first().innerText())[1];await cards.first().getByRole('button',{name:'Open this layout'})[press]();await saved();
       assert.deepEqual(await names(),['Suggested home']);assert.ok(await form.isHidden());await sheet(p);assert.equal(Number(/Living room\s+(\d+\.\d+) m²/.exec(await at('areas').innerText())[1]).toFixed(1),living);
-      const sofa=await at('element').locator('option',{hasText:/^Sofa/}).first().getAttribute('value');await at('element').selectOption(sofa);await p.locator('[data-remove]')[press]();await at('apply')[press]();await saved();await at('undo')[press]();await saved();await sheet(p,false);
+      const sofa=await at('element').locator('option',{hasText:/^Sofa/}).first().getAttribute('value');await at('element').selectOption(sofa);await p.locator('[data-remove]')[press]();await saved();assert.equal(await at('element').locator(`option[value="${sofa}"]`).count(),0);await at('undo')[press]();await saved();await sheet(p,false);
 
       // The layouts are still there under New plan, and another one becomes a plan beside the first.
       await at('new')[press]();await at('ask')[press]();assert.equal(await cards.count(),count);

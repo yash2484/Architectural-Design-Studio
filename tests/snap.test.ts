@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {snapWall} from '../studio/plan/snap.ts';
+import {type CornerSnap,snapCorner,snapWall} from '../studio/plan/snap.ts';
 import type {Wall} from '../packages/plan/model.ts';
 
+const wall=(id:string,x:number,y:number,u:number,v:number):Wall=>({id,start:{x,y},end:{x:u,y:v},thickness:100});
 const walls:Wall[]=[{id:'w',start:{x:0,y:0},end:{x:1000,y:0},thickness:100}];
 
 test('prefers endpoints, centerlines, then endpoint alignment',()=>{
@@ -46,4 +47,14 @@ test('a held horizontal alignment cannot extend the catch radius on the vertical
   const held=snapWall({x:-200,y:3},walls,1,undefined,undefined,true);
   assert.equal(held.kind,'alignment');
   assert.equal(snapWall({x:10,y:200},walls,1,undefined,held,true).kind,'grid');
+});
+
+test('a corner of a room goes to the lines of walls in each direction by itself, and else to the grid',()=>{
+  const home=[wall('a',0,0,4010,0),wall('b',4010,0,4010,3020)] as const,at=(x:number,y:number,held?:CornerSnap)=>snapCorner({x,y},home,10,undefined,held,true);
+  assert.deepEqual(at(4070,3090),{point:{x:4010,y:3020},x:4010,y:3020});
+  assert.deepEqual(at(4070,1777),{point:{x:4010,y:1800},x:4010});
+  assert.deepEqual(at(6333,1777),{point:{x:6350,y:1800}});
+  // It lets go a little later than it catches, so a hand at the edge does not make it jump.
+  assert.equal(at(4110,1777).x,undefined);assert.equal(at(4110,1777,at(4070,1777)).x,4010);assert.equal(at(4135,1777,at(4070,1777)).x,undefined);
+  assert.deepEqual(snapCorner({x:4070.4,y:3090.6},home,10,undefined,undefined,false),{point:{x:4070,y:3091}});
 });

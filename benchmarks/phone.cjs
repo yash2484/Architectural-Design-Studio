@@ -23,7 +23,7 @@ module.exports=async(browser,url)=>{
       const letters=await p.locator('#drawing .label text:first-child').evaluateAll(all=>all.map(text=>text.getBoundingClientRect().height));assert.ok(letters.length>=5&&letters.every(height=>height>=11),letters.join());
 
       // A swipe that begins on a wall moves the plan and nothing else.
-      const before=await view(),wall=await point(3850,1800);await swipe(wall,40,60);assert.notEqual(await view(),before);assert.ok(await at('apply').isDisabled());assert.equal(await chosen(),'','a swipe selects nothing');
+      const before=await view(),wall=await point(3850,1800);await swipe(wall,40,60);assert.notEqual(await view(),before);assert.ok(await at('undo').isDisabled());assert.equal(await chosen(),'','a swipe selects nothing');
       const [x,y]=await point(3850,1800);assert.ok(Math.abs(x-wall[0]-40)<3&&Math.abs(y-wall[1]-60)<3,'the plan follows the finger');
       // Two fingers zoom around the spot between them, also when the second one comes later.
       const mid=[box.x+box.width*.4,box.y+box.height*.6],under=await p.evaluate(([x,y])=>{const q=new DOMPoint(x,y).matrixTransform(document.getElementById('drawing').getScreenCTM().inverse());return [q.x,q.y];},mid);
@@ -33,23 +33,22 @@ module.exports=async(browser,url)=>{
       const pinched=await view();await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{x:mid[0]+80,y:mid[1],id:1}]});await finger('touchMove',[mid[0]-84,mid[1]+3]);await drawn();assert.equal(await view(),pinched,'one finger does not zoom');
       await finger('touchEnd');await drawn();assert.equal(await view(),pinched);assert.equal(await chosen(),'','a pinch selects nothing');await at('fit').tap();assert.equal(await at('scale').textContent(),'100%');
 
-      // A tap selects. Then a drag moves it, as a change that can be dropped or kept.
-      await tap(3850,1800);assert.equal(await chosen(),'partition');if(phone){assert.match(await at('sheet-name').textContent(),/^Inner wall/);assert.ok(await at('commit').isHidden());}
+      // A tap selects. Lifting the finger saves a drag as one undo step.
+      await tap(3850,1800);assert.equal(await chosen(),'partition');if(phone)assert.match(await at('sheet-name').textContent(),/^Inner wall/);
+      const position=()=>p.locator('[data-id=partition] polyline').getAttribute('points'),original=await position();
       // A second tap that shakes a little moves nothing.
-      const [sx,sy]=await point(3850,1800);await finger('touchStart',[sx,sy]);await finger('touchMove',[sx+5,sy+4]);await finger('touchEnd');await p.waitForTimeout(300);assert.ok(await at('apply').isDisabled(),'a shaky tap is a tap');
-      await swipe(await point(3850,1800),30,0);assert.ok(await at('apply').isEnabled());assert.ok(await at('apply').isVisible(),'the answer is in sight');
-      const answer=await at('apply').boundingBox();assert.ok(answer.y+answer.height<=viewport.height&&answer.height>=44,JSON.stringify(answer));
-      await at('cancel').tap();assert.ok(await at('apply').isDisabled());
-      await open(true);await at('delta').fill('100');
-      // The answer is in sight below the fields too, whatever is chosen and however low the window is.
-      const inSight=async what=>{const size=p.viewportSize();for(const id of phone?['change','apply','cancel']:['apply','cancel']){const {y,height}=await at(id).boundingBox();assert.ok(y>=0&&y+height<=size.height,`${id} of ${what} ends at ${y+height} of ${size.height}`);}};
-      await inSight('a wall');if(phone)for(const size of [{width:360,height:740},{width:844,height:390},viewport]){await p.setViewportSize(size);await open(true);await at('delta').fill('120');await at('answer').scrollIntoViewIfNeeded();await p.locator('aside').evaluate(node=>node.scrollTo(0,0));if(size.width<740)await inSight(`a wall at ${size.width}`);else{const {y,height}=await at('apply').boundingBox();assert.ok(y+height<=size.height,`${y+height} of ${size.height}`);}}
-      // The field stays in sight above the answer while someone types, and Escape leaves the focus in the panel.
-      if(phone)for(const size of [{width:390,height:520},{width:844,height:390},viewport]){
-        await open(true);await at('delta').focus();await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());assert.equal(await p.evaluate(()=>document.activeElement.id),'drawing','the keys go to the drawing');await p.setViewportSize(size);await open(true);await p.locator('aside').evaluate(node=>node.scrollTo(0,0));await at('delta').tap();await p.keyboard.press('Control+a');await p.keyboard.type('100');await drawn();
-        const field=await at('delta').boundingBox(),bar=await at('answer').boundingBox();assert.ok(field.y>=0&&field.y+field.height<=bar.y,`the field ends at ${field.y+field.height}, the answer begins at ${bar.y} in ${size.width} × ${size.height}`);
+      const [sx,sy]=await point(3850,1800);await finger('touchStart',[sx,sy]);await finger('touchMove',[sx+5,sy+4]);await finger('touchEnd');await p.waitForTimeout(300);assert.ok(await at('undo').isDisabled(),'a shaky tap is a tap');
+      await swipe(await point(3850,1800),30,0);await saved();assert.notEqual(await position(),original);
+      const answer=await at('undo').boundingBox();assert.ok(answer.y+answer.height<=viewport.height&&answer.height>=44,JSON.stringify(answer));
+      await at('undo').tap();await saved();assert.equal(await position(),original);
+      await open(true);await at('element').selectOption('partition');await at('delta').fill('100');
+      // Escape discards typing and the field stays in sight in a short window too.
+      if(phone)for(const size of [{width:360,height:740},{width:390,height:520},{width:844,height:390},viewport]){
+        await open(true);await at('delta').focus();await p.keyboard.press('Escape');assert.equal(await position(),original);assert.equal(await p.evaluate(()=>document.activeElement.id),'delta','the field stays ready for another value');await p.setViewportSize(size);await open(true);await p.locator('aside').evaluate(node=>node.scrollTo(0,0));await at('delta').tap();await p.keyboard.press('Control+a');await p.keyboard.type('100');await drawn();
+        for(const id of ['delta','undo',...(size.width<740?['change']:[])]){const {y,height}=await at(id).boundingBox();assert.ok(y>=0&&y+height<=size.height,`${id} ends at ${y+height} in ${size.width} × ${size.height}`);}
+        if(size.width<740){const field=await at('delta').boundingBox();assert.ok(field.y+field.height<=(await at('answer').boundingBox()).y,'the message does not cover the field');}
       }
-      await open(false);if(phone)assert.match(await at('change').innerText(),/m²/);await at('apply').tap();await saved();if(phone){const kept=at('change');assert.ok(await kept.isVisible());assert.match(await kept.innerText(),/^Kept: .*Undo takes it back$/);assert.ok(await at('commit').isHidden());}await at('undo').tap();await saved();
+      await open(false);if(!phone)await p.keyboard.press('Enter');await saved();assert.match(await position(),/^3950,/);if(phone){const kept=at('change');assert.ok(await kept.isVisible());assert.match(await kept.innerText(),/m² · Undo takes it back$/);}await at('undo').tap();await saved();assert.equal(await position(),original);
       // What the fields need is large enough for a finger.
       await tap(3850,1800);await open(true);
       for(const control of await p.locator('#fields :is(input:not([type=checkbox]),select,button)').all()){const size=await control.boundingBox();if(size)assert.ok(size.height>=43.5,`${await control.getAttribute('id')} is ${size.height} px high`);}
@@ -58,7 +57,7 @@ module.exports=async(browser,url)=>{
       // Furniture: the list is in the sheet, which gives way to the plan once something is picked.
       await at('Furnish').tap();await p.locator('#catalog button').first().waitFor();const pick=p.locator('#catalog button',{hasText:'Armchair'}).first();await pick.scrollIntoViewIfNeeded();await pick.tap();if(phone)assert.equal(await at('sheet').getAttribute('aria-expanded'),'false');
       const count=()=>p.locator('#drawing [data-furniture]').count(),had=await count();await swipe(await point(6000,3000),0,30);assert.equal(await count(),had,'a swipe places nothing');await tap(6000,2600);assert.equal(await count(),had+1);
-      await at('cancel').tap();assert.equal(await count(),had);
+      await saved();await at('undo').tap();await saved();assert.equal(await count(),had);
       if(phone){await open(true);await at('furniture-close').tap();}else await at('furniture-close').tap();
       // 3D and back, with the sheet closed over the picture.
       await at('model').tap();await p.locator('#scene canvas').waitFor();const scene=await p.locator('#scene canvas').boundingBox();assert.ok(scene.height>viewport.height*.6);await at('plan').tap();

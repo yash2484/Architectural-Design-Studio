@@ -1,0 +1,15 @@
+#trace{width:min(420px,calc(100% - 24px));padding:20px;overflow-wrap:anywhere}
+#trace h1{margin:0 0 12px}
+#trace p{font-size:13px;color:var(--muted);margin:0 0 12px}
+#trace #trace-limit{margin-top:-8px}
+#trace [role=alert]{color:#963b22}
+#trace [role=alert]:empty{margin:0}
+#trace button,#trace input{min-height:44px;font-size:16px}
+#trace button{font-size:14px;border:1px solid var(--line)}
+#trace .trace-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#trace-current .trace-actions{justify-content:flex-start;margin-top:6px}
+#trace-remove{color:#963b22}
+#trace button[type=submit]{background:var(--blue);color:white;border-color:transparent}
+#trace button[type=submit]:enabled:hover{background:#1747b7}
+#trace-image{opacity:.55}
+#trace-image ~ #floors{opacity:.36}

@@ -1,10 +1,10 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, starts, plans, begin, suggest, units, phone, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
+// An optional second argument runs one part: view, header, starts, plans, begin, saving, suggest, units, phone, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
 // It can also name a group of parts, as GitHub does: in-plan, in-3d or in-walk. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {availableParallelism}=require('node:os');
-const {acquaint,opened,planMenu,sheet}=require('./visitor.cjs');
+const {acquaint,filesMenu,opened,planMenu,sheet}=require('./visitor.cjs');
 const url=new URL('/',process.argv[2]||'http://127.0.0.1:5199').href;
 /** In a narrow window everything in the header is whole and apart, whatever it says about saving and also in a font with wider letters. */
 async function header(p,touch){
@@ -16,13 +16,13 @@ async function header(p,touch){
 async function fits(p,touch){
   for(const width of [360,390,430]){
     await p.setViewportSize({width,height:844});
-    for(const words of ['Example home','Saved locally','Not saved','Unsaved','Saving…']){
+    for(const words of ['Example home','Saved locally','Not saved','Unsaved','Saving…','Editing…']){
       const boxes=await p.evaluate(words=>{
         const saved=document.querySelector('#saved'),said=saved.textContent;saved.textContent=words;
         const boxes=[...document.querySelectorAll('header :is(select,button,small)')].filter(one=>one.offsetParent).map(one=>{const {left,right,top,bottom}=one.getBoundingClientRect();return {id:one.id,left,right,top,bottom,cut:one.scrollWidth>one.clientWidth+1||one.scrollHeight>one.clientHeight+1};});
         saved.textContent=said;return boxes;
       },words);
-      assert.equal(boxes.length,10);
+      assert.equal(boxes.length,11);
       for(const [i,a] of boxes.entries()){
         assert.ok(a.left>=0&&a.right<=width&&a.top>=0&&!a.cut,`${a.id} is whole at ${width} px with "${words}"`);
         if(touch&&a.id!=='saved')assert.ok(a.right-a.left>=44&&a.bottom-a.top>=44,`${a.id} is large enough to tap at ${width} px`);
@@ -42,7 +42,9 @@ async function run(browser,width,height,editing){
   const click=id=>at(id).click();
   const select=id=>at('element').selectOption(id);
   const saved=()=>p.getByText('Saved locally',{exact:true}).waitFor();
-  const apply=async()=>{assert.ok(await at('apply').isEnabled(),await at('error').innerText());await click('apply');await saved();};
+  /** Types a value and keeps it with Enter, which saves it. */
+  const type=async(id,value)=>{await at(id).fill(value);await p.keyboard.press('Enter');assert.equal(await at('error').innerText(),'');await saved();};
+  const wall=id=>p.locator(`#lines [data-id="${id}"] polyline`).first().getAttribute('points');
   const point=(x,y)=>at('drawing').evaluate((svg,[x,y])=>{
     const q=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [q.x,q.y];
   },[x,y]);
@@ -52,7 +54,7 @@ async function run(browser,width,height,editing){
   try{
     await p.goto(url);await opened(p);assert.equal(await at('element').inputValue(),'','nothing is selected at first');await select('partition');
     if(editing){
-      await require('./editing.cjs')({p,width,at,click,select,apply,saved,point,place});
+      await require('./editing.cjs')({p,width,at,click,select,type,saved,point,place});
       await require('./furniture.cjs')({p,width,errors,url,browserVersion:browser.version()});
       assert.deepEqual(errors,[]);console.log(width,'editing passed',browser.version());return;
     }
@@ -63,60 +65,59 @@ async function run(browser,width,height,editing){
     assert.equal(await at('delta').inputValue(),'200');assert.ok(await p.locator('#lines .ghost').count(),'the old place of the wall is drawn too');
     assert.deepEqual(await p.evaluate(()=>window.furniture.filter(node=>!node.isConnected).map(node=>node.dataset.furniture)),[]);
     await p.keyboard.press('Escape');await p.mouse.up();
-    assert.equal(await at('delta').inputValue(),'0');
-    await place(3850,1500);await p.keyboard.press('Shift+ArrowRight');
-    assert.equal(await at('delta').inputValue(),'100');
-    await p.keyboard.press('Enter');await saved();
-    await place(1700,-100);await p.keyboard.press('ArrowRight');
-    assert.equal(await at('offset').inputValue(),'810');await p.keyboard.press('Escape');
-    await place(1500,2800);await p.keyboard.press('Control+z');
-    assert.ok(await at('redo').isEnabled());await p.keyboard.press('Control+Shift+z');
+    assert.equal(await at('delta').inputValue(),'0');assert.equal(await wall('partition'),'3850,-100 3850,3450');assert.ok(await at('undo').isDisabled(),'a drag that was dropped is no step');
+    // Every step saves itself, by key and by mouse, and Undo takes it back.
+    await place(3850,1500);await p.keyboard.press('Shift+ArrowRight');await saved();assert.equal(await wall('partition'),'3950,-100 3950,3450');
+    await place(1700,-100);await p.keyboard.press('ArrowRight');await saved();assert.equal(await at('offset').inputValue(),'810');
+    await p.keyboard.press('Control+z');assert.equal(await at('offset').inputValue(),'800','what was selected stays selected');
+    await place(1500,2800);await p.keyboard.press('Control+z');assert.equal(await wall('partition'),'3850,-100 3850,3450');
+    assert.ok(await at('redo').isEnabled());await p.keyboard.press('Control+Shift+z');assert.equal(await wall('partition'),'3950,-100 3950,3450');
     await p.mouse.move(...await point(3950,1500));await p.mouse.down();
-    await p.mouse.move(...await point(4050,1500));await p.mouse.up();
-    assert.equal(await at('delta').inputValue(),'100');assert.ok(await at('apply').isEnabled());
-    await p.keyboard.press('Enter');assert.ok(await at('apply').isDisabled());
-    await p.keyboard.press('Control+z');await saved();
-    await select('bath-wall');await at('delta').fill('100');await apply();
-    await select('north-1');await at('width').fill('9000');assert.ok(await at('apply').isDisabled());
-    await at('offset').fill('1000');await at('width').fill('1500');await apply();
+    await p.mouse.move(...await point(4050,1500));await p.mouse.up();await saved();
+    assert.equal(await wall('partition'),'4050,-100 4050,3450');assert.equal(await at('delta').inputValue(),'0','the next distance counts from here');
+    await p.keyboard.press('Control+z');await saved();assert.equal(await wall('partition'),'3950,-100 3950,3450');
+    await select('bath-wall');await type('delta','100');
+    await select('north-1');await at('width').fill('9000');await p.keyboard.press('Enter');assert.notEqual(await at('error').innerText(),'');assert.equal(await at('width').inputValue(),'9000','it stays there to be corrected');
+    await p.keyboard.press('Escape');assert.equal(await at('width').inputValue(),'2000');assert.equal(await at('error').innerText(),'');
+    await type('offset','1000');await type('width','1500');
     await click('undo');assert.equal(await at('width').inputValue(),'2000');await click('redo');await saved();
     const patched=await markup(p);
     await p.reload();await select('north-1');assert.equal(await at('width').inputValue(),'1500');assert.deepEqual(await markup(p),patched);
     await planMenu(p,'copy');await at('name').fill('Garden');await click('confirm');await saved();
-    await select('door-1');await at('width').fill('800');await apply();
+    await select('door-1');await type('width','800');
     await click('model');await p.locator('#scene canvas').waitFor();
-    await at('offset').fill('2450');await apply();
+    await type('offset','2450');
     if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/scene-${width}.png`});
     const canvas=p.locator('#scene canvas');
     const loss=await canvas.evaluateHandle(c=>c.getContext('webgl2').getExtension('WEBGL_lose_context'));
     await loss.evaluate(ext=>ext.loseContext());
     await p.locator('[data-scene-state="lost"]').waitFor({state:'attached'});
     const blocked=await at('model').isDisabled();
-    await at('offset').fill('2400');await apply();await click('undo');await saved();
+    await type('offset','2400');await click('undo');await saved();
     await loss.evaluate(ext=>ext.restoreContext());
     await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
     assert.ok(await at('model').isEnabled());await click('model');await canvas.waitFor();
     await click('plan');await at('project').selectOption('0');await select('door-1');assert.equal(await at('width').inputValue(),'900');
     await click('new');await at('name').fill('Blank');await click('confirm');await saved();
     for(const [x,y,u,v] of [[0,0,8000,0],[8000,0,8000,6000],[8000,6000,0,6000],[0,6000,0,0],[4000,0,4000,6000]]){
-      await click('Wall');await place(x,y);await place(u,v);await apply();
+      await click('Wall');await place(x,y);await place(u,v);await saved();
     }
     assert.equal(await p.locator('#floors polygon').count(),2);
-    await click('Room');await place(2000,3000);await at('roomName').fill('Study');await apply();
-    await click('Window');await place(2000,0);await apply();
-    await click('Door');await place(4000,3000);await apply();
+    await click('Room');await place(2000,3000);assert.equal(await p.evaluate(()=>document.activeElement.id),'roomName','the name can be typed at once');await type('roomName','Study');
+    await click('Window');await place(2000,0);await saved();
+    await click('Door');await place(4000,3000);await saved();assert.equal(await at('Door').getAttribute('aria-pressed'),'true','more doors can follow');
+    await click('change-last');assert.equal(await at('Select').getAttribute('aria-pressed'),'true');
     await click('lock');await saved();assert.ok(await at('offset').isDisabled());
     const lockFocus=await p.evaluate(()=>document.activeElement.id);
     await click('lock');await p.locator('[data-remove]').click();
-    const applyFocus=await p.evaluate(()=>document.activeElement.id);
-    assert.deepEqual({blocked,lockFocus,applyFocus},{blocked:true,lockFocus:'lock',applyFocus:'apply'});
-    await p.keyboard.press('Enter');await saved();assert.ok(await at('apply').isDisabled());
-    await place(4000,1500);await p.locator('[data-remove]').click();await apply();
+    const removeFocus=await p.evaluate(()=>document.activeElement.id);
+    assert.deepEqual({blocked,lockFocus,removeFocus},{blocked:true,lockFocus:'lock',removeFocus:'drawing'});
+    await saved();assert.match(await at('hint').innerText(),/^Door 1 deleted · Undo brings it back$/);
+    await place(4000,1500);await p.locator('[data-remove]').click();await saved();
     assert.equal(await p.locator('#floors polygon').count(),1);
     assert.match(await at('areas').innerText(),/Study/);
-    await click('files');
-    const download=p.waitForEvent('download');await click('download');
-    const path=await (await download).path();
+    const download=p.waitForEvent('download');await filesMenu(p,'download');
+    const path=await (await download).path();await filesMenu(p,'backup');
     await at('upload').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"branches":[]}')});
     await p.getByText(/Could not import/).waitFor();
     await at('upload').setInputFiles(path);await at('dialog').waitFor({state:'hidden'});await saved();
@@ -160,7 +161,7 @@ async function recovery(browser){
 
     // The first of two queued saves fails and the second succeeds, so no failure may remain on screen.
     await planMenu(p,'copy');await at('name').fill('Queue');await at('confirm').click();await p.getByText('Saved locally',{exact:true}).waitFor();
-    await at('element').selectOption('partition');await at('delta').fill('100');await at('apply').click();await p.getByText('Saved locally',{exact:true}).waitFor();
+    await at('element').selectOption('partition');await at('delta').fill('100');await p.keyboard.press('Enter');await p.getByText('Saved locally',{exact:true}).waitFor();
     await p.evaluate(()=>{
       const put=IDBObjectStore.prototype.put;let failed=false;
       IDBObjectStore.prototype.put=function(...args){const request=put.apply(this,args);if(!failed){failed=true;this.transaction.abort();}return request;};
@@ -196,7 +197,7 @@ async function starts(browser,width,height){
     const start=()=>p.locator('#starts input:checked').getAttribute('value'),name=()=>at('name').inputValue();
     await p.goto(url);await opened(p);
     assert.deepEqual(await names(),['Willow House'],'a new visitor sees Willow House');
-    await at('element').selectOption('partition');await at('delta').fill('100');await at('apply').click();await saved();
+    await at('element').selectOption('partition');await at('delta').fill('100');await p.keyboard.press('Enter');await saved();
     const willow=await drawn();
 
     await at('new').click();
@@ -222,7 +223,7 @@ async function starts(browser,width,height){
     assert.equal(await p.locator('#lines .colliding').count(),0);assert.equal(await at('warnings').innerText(),'');
     for(const room of ['Master bedroom','Bedroom 2','Bedroom 3','Bedroom 4','Bedroom 5 (study)','Kitchen'])assert.ok((await at('areas').innerText()).includes(room),room);
     const banyan=await drawn();
-    await at('element').selectOption('living-dining');await at('delta').fill('150');await at('apply').click();await saved();
+    await at('element').selectOption('living-dining');await at('delta').fill('150');await p.keyboard.press('Enter');await saved();
     const moved=await drawn();assert.notDeepEqual(moved,banyan);
     await at('undo').click();await saved();await at('redo').click();await saved();
     await p.reload();await at('element').waitFor();await p.locator('#floors polygon').nth(17).waitFor();
@@ -270,7 +271,7 @@ async function plans(browser){
   const editor=await visit(browser.stranger);
   try{
     const {p,at,names,saved}=editor;
-    await at('skip').click();await at('element').selectOption('partition');await at('delta').fill('200');await at('apply').click();await saved();const mine=await at('areas').innerText();
+    await at('skip').click();await at('element').selectOption('partition');await at('delta').fill('200');await p.keyboard.press('Enter');await saved();const mine=await at('areas').innerText();
     for(const [id,count] of [['banyan',2],['blank',3],['willow',4]]){await at('home').click();await p.locator(`[data-start=${id}]`).click();await saved();assert.equal((await names()).length,count,'a start adds a plan and replaces none');}
     await at('project').selectOption('0');assert.equal(await at('areas').innerText(),mine);await saved();
   }finally{await editor.context.close();}
@@ -287,22 +288,22 @@ async function plans(browser){
     assert.equal(await at('element').inputValue(),'partition','a new name changes nothing else');
     await planMenu(p,'copy');await p.keyboard.press('Enter');await saved();assert.deepEqual(await names(),['Our house','Our house copy']);
     await planMenu(p,'rename');await at('name').fill('Our house');await at('confirm').click();assert.match(await at('problem').textContent(),/already has this name/);await p.keyboard.press('Escape');
-    await select('partition');await at('delta').fill('100');assert.ok(await at('plan-options').isDisabled(),'an open change comes first');await at('apply').click();await saved();const changed=await at('areas').innerText();
+    await select('partition');await at('delta').fill('100');await at('plan-options').click();await saved();assert.ok(await shown(),'what was typed is saved and in nobody’s way');await p.keyboard.press('Escape');const changed=await at('areas').innerText();
 
     await planMenu(p,'remove');await saved();assert.deepEqual(await names(),['Our house']);assert.notEqual(await at('areas').innerText(),changed);
     const notice=p.locator('[data-topic=deleted]');assert.match(await notice.innerText(),/Our house copy is deleted/);
     await notice.getByRole('button',{name:'Bring it back'}).click();await saved();assert.deepEqual(await names(),['Our house','Our house copy']);assert.equal(await at('areas').innerText(),changed);assert.ok(await notice.isHidden());
     await at('undo').click();await saved();assert.notEqual(await at('areas').innerText(),changed,'its undo steps came back too');
     // Every deleted plan keeps its way back, also one with the name of another and after the notice was closed.
-    const make=async(name,...widths)=>{await planMenu(p,'copy');await at('name').fill(name);await p.keyboard.press('Enter');await saved();for(const mm of widths){await select('partition');await at('delta').fill(mm);await at('apply').click();await saved();}const text=await at('areas').innerText();await planMenu(p,'remove');await saved();return text;};
+    const make=async(name,...widths)=>{await planMenu(p,'copy');await at('name').fill(name);await p.keyboard.press('Enter');await saved();for(const mm of widths){await select('partition');await at('delta').fill(mm);await p.keyboard.press('Enter');await saved();}const text=await at('areas').innerText();await planMenu(p,'remove');await saved();return text;};
     const start=await names(),plain=await make('Idea'),edited=await make('Idea','50','50');await make('Other');assert.notEqual(plain,edited);assert.deepEqual(await names(),start);
     assert.match(await notice.innerText(),/^Idea, Idea and Other are deleted, with their undo steps\. You can bring them back/);
     await notice.getByRole('button',{name:'Close'}).click();assert.ok(await notice.isHidden());await planMenu(p,'deleted');
     assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Bring back Other');
     await notice.getByRole('button',{name:'Bring back Idea (2 changes)'}).click();await saved();assert.equal(await at('areas').innerText(),edited);
-    // An open change is not lost over it.
-    await select('partition');await at('delta').fill('100');await notice.getByRole('button',{name:'Bring back Idea'}).click();assert.match(await at('change').innerText(),/not saved yet/);assert.equal(await at('delta').inputValue(),'100');await at('cancel').click();
-    await notice.getByRole('button',{name:'Bring back Idea'}).click();await saved();assert.equal(await at('hint').textContent(),'Idea is back as Idea (2).');assert.equal(await at('areas').innerText(),plain);assert.deepEqual((await names()).filter(name=>name.startsWith('Idea')).sort(),['Idea','Idea (2)']);
+    // What is being typed is saved in its own plan first.
+    await select('partition');await at('delta').fill('100');await notice.getByRole('button',{name:'Bring back Idea'}).click();await saved();assert.equal(await at('hint').textContent(),'Idea is back as Idea (2).');assert.equal(await at('areas').innerText(),plain);assert.deepEqual((await names()).filter(name=>name.startsWith('Idea')).sort(),['Idea','Idea (2)']);
+    await at('project').selectOption({label:'Idea'});assert.notEqual(await at('areas').innerText(),edited);await at('undo').click();await saved();assert.equal(await at('areas').innerText(),edited);
     await notice.getByRole('button',{name:'Bring it back'}).click();await saved();assert.ok(await notice.isHidden());
     await at('plan-options').click();assert.ok(await at('deleted').isHidden(),'nothing is left to bring back');await p.keyboard.press('Escape');
     for(const label of ['Idea','Idea (2)','Other']){await at('project').selectOption({label});await planMenu(p,'remove');await saved();}assert.deepEqual(await names(),start);await at('project').selectOption('1');await saved();
@@ -324,27 +325,31 @@ async function begin(browser){
     const errors=[],{context,p,at,saved}=await visitor(errors)(browser.newContext,options),press=options.hasTouch?'tap':'click';
     try{
       if(options.hasTouch)await planMenu(p,'again');else await at('home').click();await p.locator('[data-start=blank]')[press]();await saved();
-      const card=at('begin'),box=await card.boundingBox(),count=()=>p.locator('#floors polygon').count(),hint=()=>at('hint').textContent();
+      const card=at('begin'),box=await card.boundingBox(),count=()=>p.locator('#floors polygon').count(),walls=()=>at('element').locator('option',{hasText:/wall/i}).count(),hint=()=>at('hint').textContent();
       assert.ok(box.x>=0&&box.x+box.width<=options.viewport.width,JSON.stringify(box));assert.equal(await p.locator('.dimensions').count(),0,'nothing to measure yet');
       await at('begin-depth').fill('450');await card.getByRole('button',{name:'Draw this room'})[press]();assert.match(await at('begin-problem').textContent(),/between 1 and 30 m/);assert.equal(await p.evaluate(()=>document.activeElement.id),'begin-depth');
       await at('begin-width').fill('4,5');await at('begin-depth').fill('3.2');await at('begin-name').fill('Study');await p.keyboard.press('Enter');await saved();
       assert.ok(await card.isHidden());await sheet(p);assert.match(await at('areas').innerText(),/Study\s+14\.40 m²/);await sheet(p,false);
       await at('undo')[press]();await saved();assert.ok(await card.isVisible(),'one step back is the empty plan');await at('redo')[press]();await saved();
-      // Walls go on from the last corner until they meet a wall. All of them are one step.
+      // Walls go on from the last corner until they meet a wall. Each of them is saved as it is drawn, and is one step.
       for(let i=0;i<3;i++)await at('out')[press]();await at('Wall')[press]();
       const point=(x,y)=>p.evaluate(([x,y])=>{const q=new DOMPoint(x,y).matrixTransform(document.getElementById('drawing').getScreenCTM());return [q.x,q.y];},[x,y]);
       const corner=async(x,y)=>{const q=await point(x,y);if(options.hasTouch)await p.touchscreen.tap(...q);else await p.mouse.click(...q);};
-      await corner(-100,3300);await corner(-100,5500);await corner(3000,5500);assert.match(await at('change').textContent(),/^2 new walls/);
-      await at('drawing').focus();await p.keyboard.press('Backspace');assert.match(await at('change').textContent(),/^New wall/);
-      await sheet(p);await at('length').fill('2000');await sheet(p,false);await corner(3000,5300);await corner(3000,3300);assert.match(await at('change').textContent(),/^3 new walls · A room closed/);
+      await corner(-100,3300);await corner(-100,5500);await corner(3000,5500);await saved();assert.match(await at('change').textContent(),/^New wall · Undo takes it back$/);assert.equal(await walls(),6);
+      await at('drawing').focus();await p.keyboard.press('Backspace');await saved();assert.equal(await walls(),5);assert.match(await hint(),/^Undone · .* · Click the next corner$/);
+      await sheet(p);await at('length').fill('2000');await p.keyboard.press('Enter');await saved();await sheet(p,false);await corner(3000,5300);await corner(3000,3300);await saved();assert.match(await at('change').textContent(),/^New wall · A room closed/);
       assert.equal(await count(),2);const before=await p.locator('#guide *').count();assert.equal(before,0,'nothing is left to continue');
-      await at('apply')[press]();await saved();assert.match(await hint(),/^Kept: 3 new walls/);assert.equal(await at('Wall').getAttribute('aria-pressed'),'true','and more walls can follow');
-      await at('undo')[press]();await saved();assert.equal(await count(),1,'one step takes all of them back');
+      assert.equal(await at('Wall').getAttribute('aria-pressed'),'true','and more walls can follow');
+      await at('undo')[press]();await saved();assert.equal(await count(),1);assert.equal(await walls(),6,'one step takes back one wall');
+      // Drawing goes on from the corner before, also after a step back.
+      await corner(1000,5300);assert.match(await at('error').textContent(),/lie on top of/);await corner(3000,3300);await saved();assert.equal(await count(),2);
+      while(await walls()>4){await at('undo')[press]();await saved();}
       // A row that comes back to its own beginning is closed, and the next click begins another one.
-      await at('Wall')[press]();for(const [x,y] of [[-100,3300],[-100,5300],[2500,5300],[2500,4000],[1000,4000],[1000,5300]])await corner(x,y);assert.match(await at('change').textContent(),/^5 new walls/);assert.equal(await p.locator('#guide *').count(),0,'closed');await at('cancel')[press]();
-      // Escape drops a row that is still open. A wall that does not work leaves the ones before it.
-      await at('Wall')[press]();await corner(4600,1000);await corner(6000,1000);await corner(6000,1000);assert.match(await at('error').textContent(),/needs a length/);assert.match(await at('change').textContent(),/^New wall/);
-      await at('drawing').focus();await p.keyboard.press('Escape');assert.ok(await at('apply').isDisabled());assert.equal(await count(),1);
+      await at('Wall')[press]();for(const [x,y] of [[-100,3300],[-100,5300],[2500,5300],[2500,4000],[1000,4000],[1000,5300]])await corner(x,y);await saved();assert.equal(await walls(),9);assert.equal(await p.locator('#guide *').count(),0,'closed');
+      // A wall that does not work leaves the ones before it, and Escape ends the row and keeps them all.
+      await at('Wall')[press]();await corner(4600,1000);await corner(6000,1000);await corner(6000,1000);assert.match(await at('error').textContent(),/needs a length/);assert.equal(await walls(),10);
+      await at('drawing').focus();await p.keyboard.press('Escape');assert.equal(await walls(),10);assert.equal(await p.locator('#guide *').count(),0);assert.match(await hint(),/^The walls stay/);
+      await p.reload();await opened(p);assert.equal(await walls(),10,'they are there after a reload');
       assert.deepEqual(errors,[]);
     }catch(e){console.error('begin',options.viewport.width,await at('hint').textContent().catch(()=>''));throw e;}finally{await context.close();}
   }
@@ -357,7 +362,9 @@ const sized=(width,height)=>async browser=>{
 };
 const edited=home=>async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./scene.cjs')(browser,url,w,h,home);};
 const parts={
-  view:recovery,plans,begin,recovery:browser=>require('./recovery.cjs')(browser,url),
+  view:recovery,plans,begin,saving:browser=>require('./saving.cjs')(browser,url),recovery:browser=>require('./recovery.cjs')(browser,url),
+  header:browser=>require('./header.cjs')(browser,url),
+  trace:browser=>require('./trace.cjs')(browser,url),controls:browser=>require('./controls.cjs')(browser,url),
   messages:browser=>require('./messages.cjs')(browser,url),
   phone:browser=>require('./phone.cjs')(browser,url),
   suggest:browser=>require('./suggest.cjs')(browser,url),
@@ -366,11 +373,11 @@ const parts={
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
   willow3d:edited('willow'),banyan3d:edited('banyan'),switches3d:browser=>require('./scene.cjs')(browser,url,1280,800,'willow',['resources']),
-  walk:browser=>require('./walk.cjs')(browser,url,['moving','map','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady','evening','mirror']),
+  walk:browser=>require('./walk.cjs')(browser,url,['moving','map','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady','evening','real','mirror']),
 };
 /** GitHub gives each group a machine of its own. */
 const groups={
-  'in-plan':['view','recovery','starts','plans','begin','suggest','units','phone','messages','1280','1440','finishes'],
+  'in-plan':['view','header','recovery','starts','plans','begin','saving','trace','controls','suggest','units','phone','messages','1280','1440','finishes'],
   'in-3d':['willow3d','banyan3d','switches3d'],
   'in-walk':['walk','walkedit'],
 };
@@ -378,7 +385,9 @@ assert.deepEqual(Object.values(groups).flat().sort(),Object.keys(parts).sort(),'
 const wanted=process.argv[3],names=wanted?groups[wanted]??[wanted]:Object.keys(parts);
 assert.ok(names.every(name=>Object.hasOwn(parts,name)),`unknown part ${wanted}`);
 // Drawing in software keeps more than one core busy. With too many browsers at once each of them is so slow that waiting runs out.
-const waiting=names.map(name=>parts[name]),together=Math.max(2,Math.floor(availableParallelism()*3/4));
+// Some parts open several tabs of their own. Nine concurrent browsers on a
+// 12-thread laptop starved the recovery checks even with no other tests running.
+const waiting=names.map(name=>parts[name]),together=Math.min(3,Math.max(2,Math.floor(availableParallelism()*3/4)));
 void Promise.all(Array.from({length:together},async()=>{
   for(let work=waiting.shift();work;work=waiting.shift()){
     const browser=acquaint(await chromium.launch({executablePath:chromium.executablePath()}));

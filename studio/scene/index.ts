@@ -29,7 +29,7 @@ import { frameEveryTurn } from "./framing.ts";
 import { Ground, groundReach } from "./ground.ts";
 import { mountHands, type SceneApp } from "./hands.ts";
 import { Inside } from "./inside.ts";
-import { type Marked, Marks } from "./marks.ts";
+import { ghostShape, type Marked, Marks } from "./marks.ts";
 import { Walk, type WalkApp } from "./walk.ts";
 
 export { HEIGHTS_MM } from "./building.ts";
@@ -55,7 +55,7 @@ export interface SceneHandle {
   release(): void;
   /** Stands someone in the home at eye level, in or beside the selected element. Like `leave`, it draws at once in the size that the container has now. Returns `instead` when that has no room and the walk starts elsewhere, and nothing when nobody can stand anywhere. */
   walk(selected: string, app: WalkApp): "here" | "instead" | undefined;
-  /** Stands in a room at once during a walk. Returns false when it has no place to stand. */
+  /** Stands in a room at once during a walk, or outside the front door for `""`. Returns false when it has no place to stand. */
   goTo(room: string): boolean;
   /** Stands at a point of the plan at once during a walk, or at the nearest free spot. Returns false for a point outside the home. */
   standAt(p: Point): boolean;
@@ -323,7 +323,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   };
 
   const mark = (ids: Marked) => { if (marks.choose(model.building, ids)) requestRender(); };
-  const hands = mountHands(canvas, camera, controls, model, app, hovered => mark({ hovered }), () => camera.position.distanceTo(sphere.center) + sphere.radius * 3);
+  const hands = mountHands(canvas, camera, controls, model, app, (hovered, ghost) => mark({ hovered, ghost: ghost && ghostShape(ghost, shown.plan.level.elevation / 1000) }), () => camera.position.distanceTo(sphere.center) + sphere.radius * 3);
 
   /** The spot on the floor where a click during a walk leads. */
   const spot = new Mesh(new RingGeometry(0.105, 0.13, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
@@ -397,6 +397,9 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     const distance = framing.distance * 1.01;
     shift = framing.shift;
     aside();
+    // What is left of a drag would still move the new view. Without damping an update uses all of it up.
+    controls.enableDamping = false;
+    controls.update();
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(view, distance);
     controls.maxDistance = distance * 3;
