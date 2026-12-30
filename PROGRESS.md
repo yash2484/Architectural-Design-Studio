@@ -1,8 +1,12 @@
 # Project progress
 
-**Now:** PR 18 holds easier editing, the Walk fixes, floor plan tracing and the centred top bar. Its independent reviews passed.
-**Next:** Merge after Yash's yes, then check the live site. After that, tests on real phones, in other browsers and with five people.
-**Waiting on you:** Approval to merge PR 18 to the live site.
+**Now:** PR 18 (easier editing, the Walk fixes, floor plan tracing and the centred top bar) is merged and live.
+**Next:** Tests on real phones, in Safari and Firefox, on a weaker laptop, with a screen reader and with five people.
+**Waiting on you:** People and devices for those tests.
+
+## 2026-12-30 — PR 18 is live
+
+PR 18 was merged as `b677a59` after Yash's yes. GitHub's checks passed on `main`. The live site serves the same files as a local build of that commit. The top bar, saving, tracing, 3D (Willow House) and Walk journeys passed against the live site in Chromium 145. The first 3D and Walk runs stopped because the laptop could not look up the site's address; both passed when run again. The live site was not tested in Safari, Firefox, on a real phone or with a screen reader.
 
 ## 2026-12-30 — The top bar
 
