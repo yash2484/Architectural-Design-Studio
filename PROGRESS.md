@@ -1,8 +1,8 @@
 # Project progress
 
 **Now:** PR 18 (easier editing, the Walk fixes, floor plan tracing and the centred top bar) is merged and live.
-**Next:** Tests on real phones, in Safari and Firefox, on a weaker laptop, with a screen reader and with five people.
-**Waiting on you:** People and devices for those tests.
+**Next:** Fix what the first testers find. Then switches and sockets, two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
+**Waiting on you:** Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
 ## 2026-12-30 — PR 18 is live
 
