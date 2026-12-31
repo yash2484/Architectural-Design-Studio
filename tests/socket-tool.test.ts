@@ -144,6 +144,7 @@ describe("switches in a walk", () => {
       assert.ok(room);
       const first = press(room.id);
       assert.ok(first && !first.on && first.press.length, room.name);
+      assert.equal(first.some, ["Living", "Bedroom 2"].includes(room.name), `${room.name}: whether a lamp there has no switch`);
       const lamps = first.press.flatMap(({ plate, module }) => runs(plate, module));
       assert.equal(new Set(lamps).size, lamps.length, `${room.name}: each lamp is switched once`);
       assert.ok(lamps.every(id => off.has(id)));

@@ -1,8 +1,31 @@
 # Project progress
 
-**Now:** PR 18 (easier editing, the Walk fixes, floor plan tracing and the centred top bar) is merged and live. The [mockup of switches and sockets](design/SOCKETS.md) is ready to judge. Nothing of it is built.
-**Next:** Fix what the first testers find. Then switches and sockets, two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
-**Waiting on you:** The decisions about the sockets mockup, who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Now:** Switches and sockets are built on `feat/sockets`: the tool in Plan, plates in 3D, working switches in a walk, and pages for the electrician. The independent review comes next.
+**Next:** Fix what the review and the first testers find. Then two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
+**Waiting on you:** Who the studio is for first, a limit for the AI trials, and what the friends reported.
+
+## 2026-12-31 — Switches and sockets
+
+Yash chose the view of the wall below the plan (option A) and plates as in India. The other three decisions of the [design note](design/SOCKETS.md) are taken too.
+
+**Built:**
+
+- Four objects: air conditioner, ceiling fan, TV and water heater, in Plan and in 3D.
+- **Sockets** in Plan. It suggests plates for the furniture of a whole home, shows the wall of a plate straight on, and warns when furniture hides a socket or a machine has none.
+- Plates on the walls in 3D. In a walk, a click on a switch turns its lamps or fan off and on, and the key L does so for the lamps of the room. The plan does not store this.
+- Numbered pages for the electrician in Export, and a layer ELECTRICAL in the DXF.
+
+**Checks by the author,** on this laptop in Chromium 145:
+
+- `npm run check` passed: 770 unit tests, the 6 speed limits, lint, types and build. After that, two messages in the walk were corrected. The unit tests, the speed limits and the two walk journeys they touch passed again.
+- Every journey group passed. The new part `sockets` covers the tool at 1280 and 390 px, and the walk has a new chapter for switches. `sockets` fails on a build without the drag on the wall and on one without the warning mark.
+- 3,594 homes made from Willow with random changes got 89,680 suggested plates. None was hidden or off its wall. In 430 of those homes, 1,204 wall moves afterwards lost no plate.
+- A project saved by the live version opened, and Undo went back through a suggestion after a reload. A second tab was told about a conflict. Plain http and a backup with 66 plates worked.
+- Dragging walls in Banyan without plates took the same time as on `main`, measured in turns. The laptop ran at 1.5 of its 2.7 GHz, so wall `hall-east` was over 50 ms at the 95th percentile on both: 70 to 81 ms here and 69 to 70 ms on `main`. With 66 plates it took 73 ms. Dragging a plate took 51 ms on the plan and 67 ms on the wall.
+
+**Known limits:** On A4 in feet, the pages of Banyan are crowded. A lamp plugged into a socket has no switch, so it stays on. While building, one long scripted sweep of the mouse over a walk ended in a browser crash. 1,200 more moves did not repeat it, and the cause is not known.
+
+**Not checked:** the usual heights by an electrician, Safari, Firefox, a real phone, a printer, a screen reader and AutoCAD.
 
 ## 2026-12-30 — PR 18 is live
 

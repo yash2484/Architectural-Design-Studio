@@ -42,6 +42,12 @@ The studio compares arrangements of rooms, furnishes them and shows only plans t
 
 It handles rectangular homes with one level, two or three bedrooms and one bathroom. Large homes come out sparsely furnished. The rules hold planning values, not a building code.
 
+### Switches and sockets
+
+![Willow House with its switches and sockets, and the wall of a selected switchboard seen straight on](design/pictures/sockets.webp)
+
+**Sockets** suggests switches and sockets for the furniture in a home. Lines lead from a switchboard to its lamps, and the wall below the plan shows its height. In an evening walk the switches work.
+
 ### On paper
 
 ![Willow House on an A4 sheet at 1:75, with measurements, a scale bar and a list of rooms](design/pictures/sheet.webp)

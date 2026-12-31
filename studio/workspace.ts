@@ -386,7 +386,7 @@ function switchRoom(){
   const all=scene&&roomSwitches(doc.plan,base,here,scene.switchedOn);
   if(!all){tell(here?`No switch turns on a lamp in ${roomName(here)}. Place one with Sockets in Plan.`:'Go into a room to use its switches.');return;}
   for(const {plate,module} of all.press)scene?.press(plate,module);
-  tell(`The lamps in ${roomName(here)} are ${all.on?'on':'off'}`);
+  tell(`${all.some?`In ${roomName(here)}, the lamps with a switch`:`The lamps in ${roomName(here)}`} are ${all.on?'on':'off'}`);
 }
 const walker:WalkApp={
   room(id){
@@ -453,15 +453,16 @@ button('walk').onclick=()=>void startWalk();
 button('walk-end').onclick=leaveWalk;
 /** Evening or day. It is a way to look at the home and no part of the plan, so it lasts until the page is closed. */
 let evening=false;
+const hasSwitches=()=>doc.plan.plates?.some(({modules})=>modules.some(({runs})=>runs?.length));
 function eveningText(){
-  const off=scene?.lampsOff(),dark=doc.plan.items.filter(item=>off?.has(item.id)&&isLamp(item)).length,switches=doc.plan.plates?.some(({modules})=>modules.some(({runs})=>runs?.length));
-  return `${dark?`It is evening. ${dark===1?'1 lamp is':`${dark} lamps are`} off.`:'It is evening and all lamps are on.'}${switches?' Click a switch, or press L for the whole room.':''}`;
+  const off=scene?.lampsOff(),dark=doc.plan.items.filter(item=>off?.has(item.id)&&isLamp(item)).length;
+  return `${dark?`It is evening. ${dark===1?'1 lamp is':`${dark} lamps are`} off.`:'It is evening and all lamps are on.'}${hasSwitches()?' Click a switch, or press L for the whole room.':''}`;
 }
 button('walk-evening').onclick=event=>{
   evening=!evening;
   button('walk-evening').setAttribute('aria-pressed',String(evening));
   scene?.evening(evening);
-  tell('');hint(evening?eveningText():'It is day.');
+  tell(evening&&hasSwitches()&&matchMedia('(pointer:coarse)').matches?'Tap a switch to turn its lamps off or on.':'');hint(evening?eveningText():'It is day.');
   // After a click the letters walk again.
   if(event.detail)focusDrawing();
 };

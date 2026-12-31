@@ -392,7 +392,7 @@ async function switches(browser,url,errors){
     await p.mouse.click(...spot);await still();assert.match(await hint(),/ is on$/);await p.mouse.move(5,5);alike(all,await picture());
     // Without a mouse, one key does the same for the room, and it stays so in the next one.
     await press('l');await still();assert.equal(await hint(),'The lamps in Bedroom 1 are off');const dark=difference(all,await picture());assert.ok(dark.count>one.count,`${dark.count} pixels change`);
-    await go('living');await press('l');await still();assert.equal(await hint(),'The lamps in Living are off');await press('l');await still();assert.equal(await hint(),'The lamps in Living are on');
+    await go('living');await press('l');await still();assert.equal(await hint(),'In Living, the lamps with a switch are off','the lamp on the side table has none');await press('l');await still();assert.equal(await hint(),'In Living, the lamps with a switch are on');
     await go('bedroom-1');await click('walk-evening');await click('walk-evening');assert.match(await hint(),/^It is evening\. 2 lamps are off\./);
     await press('l');await still();await p.mouse.move(5,5);alike(all,await picture());
     assert.deepEqual({...willowPlan,...await exact()},home,'the plan stays as it was');
