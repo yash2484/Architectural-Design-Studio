@@ -6,7 +6,7 @@ import {furnitureName} from '../furnishings.ts';
 import {length} from '../units.ts';
 import {escapeText,type View} from '../plan/drawing.ts';
 import {lengthField} from '../plan/inspector.ts';
-import {itemName,kindWord,listed,plateName} from '../plan/names.ts';
+import {itemName,kindWord,listed,plateName,roomNames} from '../plan/names.ts';
 import {platePicture,SIGNS} from './plate.ts';
 import {about,choices,chosen,MODULE_NAMES,roomOf,type Sign,usualHeight} from './words.ts';
 
@@ -38,7 +38,7 @@ export function foundText(plan:Plan):string{
 
 /** Rooms with their plates, in the order of the plan. What is on no wall of a room comes last. */
 export function byRoom(plan:Plan,view:View){
-  const rooms=view.faces.map((face,i)=>({key:face.room?.id??`face:${i}`,name:face.room?.name??`Space ${i+1}`,face,plates:[] as Plate[]})),lost:Plate[]=[];
+  const names=roomNames(view.faces),rooms=view.faces.map((face,i)=>({key:face.room?.id??`face:${i}`,name:names[i]??'',face,plates:[] as Plate[]})),lost:Plate[]=[];
   for(const plate of plan.plates??[]){const face=roomAt(view,plateSpot(plan,plate));(rooms.find(room=>room.face===face)?.plates??lost).push(plate);}
   return {rooms:rooms.filter(({plates})=>plates.length),lost};
 }
@@ -68,7 +68,7 @@ export function overview(plan:Plan,view:View,problems:readonly PlateProblem[],{w
   const {rooms,lost}=byRoom(plan,view),line=(plate:Plate)=>{const {title,sign:of}=about(plan,view,plate);return `<button type="button" class="line" data-open="${escapeText(plate.id)}">${sign(of)}<span>${escapeText(title)}</span><small>${length(plate.height)}</small></button>`;};
   const list=[...rooms,...lost.length?[{key:'lost',name:'Not in a room',plates:lost}]:[]].map(({key,name,plates})=>`<details data-room="${escapeText(key)}"${open.has(key)?' open':''}><summary>${escapeText(name)}<span>${plates.length}</span></summary>${plates.map(line).join('')}</details>`).join('');
   const checks=problems.map(problem=>`<button type="button" class="check" data-${problem.kind==='unfed'?'feed':'open'}="${escapeText(problem.kind==='unfed'?problem.item.id:problem.plate.id)}">${escapeText(problemText(plan,view,problem))}<span>${problem.kind==='unfed'?'Add one':'Show'}</span></button>`).join('');
-  const none=missed.length?`<p class="told">No free wall was found for this: ${missed.map(wish=>WISH_NAMES[wish].replace(/^[A-Z](?=[a-z])/,first=>first.toLowerCase())).join(', ')}.</p>`:'';
+  const none=missed.length?`<p class="told">No free wall was found for this: ${missed.map(wish=>WISH_NAMES[wish].replace(/^[A-Z](?=[a-z]+\b(?!-))/,first=>first.toLowerCase())).join(', ')}.</p>`:'';
   return [
     ...checks||none?[{part:'check',html:`<h3>To check</h3>${none}${checks}`}]:[],
     {part:'rooms',html:`<h3>By room</h3>${list}`},{part:'place',html:placing()},

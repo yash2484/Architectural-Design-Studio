@@ -24,7 +24,7 @@ import {centres,hang,hangAgain,hangOnNext,hangsOnWall,isHung,slides} from './pla
 import {partsIn} from './plan/parts.ts';
 import {caption,furnitureFields,lengthField,openingFields,roomFields,spaceFields,wallFields} from './plan/inspector.ts';
 import {changeBetween,explain,FieldError,heldBy,type How,inTheWay,noLongerTouches,removed,summary} from './plan/messages.ts';
-import {kindTitle,listed,objectName,type Warning} from './plan/names.ts';
+import {kindTitle,listed,objectName,roomNames,type Warning} from './plan/names.ts';
 import {nextCorner,type Row,wallsOf} from './plan/row.ts';
 import {type CornerSnap,snapCorner,snapWall,type SnapResult} from './plan/snap.ts';
 import {isDrawing,mountToolOptions,sentence} from './plan/tool-options.ts';
@@ -360,7 +360,7 @@ const whereabouts=()=>here?`You are in ${roomName(here)}`:'You are outside the h
 /** The status line is hidden in a narrow window, so the bar says it there. */
 const tell=(text:string)=>{hint(text);el('walk-note').textContent=text;};
 function listRooms(){
-  const names=base.faces.map((face,i)=>[roomId(face,i),face.room?.name??`Space ${i+1}`] as const);
+  const called=roomNames(base.faces),names=base.faces.map((face,i)=>[roomId(face,i),called[i]??''] as const);
   const outside=new Option('Outside','');
   // Without a way out nobody can be there. The list still needs a name for it.
   outside.hidden=outside.disabled=!waysOut(doc.plan,base).length;
@@ -1335,7 +1335,7 @@ document.addEventListener('keydown',e=>{
     const anchor=face.room?.anchor??(size?{x:Math.round(size.minX+size.width/2),y:Math.round(size.minY+size.height/2)}:undefined);
     if(!anchor){error('The keys need a name for this room. Name it with Room first, or click the place you want.');return;}
     if(e.key==='Enter'){if(placing)placeFurniture(anchor);else placePlate(anchor);}
-    else{error('');scene?.point(face.room?.id??`face:${roomIndex}`);if(sockets.adding)plateGhost(anchor,false);else if(!model)showLanding(anchor,false);hint(`${face.room?.name??`Space ${roomIndex+1}`} · Enter places it here · Arrows change room`);}
+    else{error('');scene?.point(face.room?.id??`face:${roomIndex}`);if(sockets.adding)plateGhost(anchor,false);else if(!model)showLanding(anchor,false);hint(`${roomNames(base.faces)[roomIndex]??''} · Enter places it here · Arrows change room`);}
     return;
   }
   if(e.key==='Enter'){

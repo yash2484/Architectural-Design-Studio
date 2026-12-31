@@ -38,6 +38,8 @@ export function plateKind({modules}:Pick<Plate,'modules'>):'board'|'tv'|'network
   return has('switch')||has('fan')?'board':has('tv')?'tv':has('network')?'network':has('power')?'power':has('socket')?'socket':'usb';
 }
 /** How many plates, in words. */
+/** The rooms by name, in the order of the view. Those without one are counted on their own, on the screen as on paper. */
+export function roomNames(faces:readonly {readonly room?:{readonly name:string}|undefined}[]):string[]{let unnamed=0;return faces.map(({room})=>room?.name??`Space ${++unnamed}`);}
 export const plateCount=(count:number)=>count===1?'1 switch or socket':`${count} switches and sockets`;
 const PLATES={board:'switchboard',tv:'TV point',network:'Wi-Fi point',power:'power socket',socket:'socket',usb:'USB charger'} as const;
 export function plateName(plan:Plan,plate:Plate){
