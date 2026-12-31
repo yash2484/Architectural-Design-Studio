@@ -30,12 +30,21 @@ function away({x,y}:Point,item:Item){
 const middle=(item:Item):Point=>{const [x,y,w,h]=furnitureBounds(item);return {x:Math.round(x+w/2),y:Math.round(y+h/2)};};
 export const roomOf=(view:View,item:Item)=>view.faces.find(({outline})=>contains(outline,middle(item)));
 
+type Face=View['faces'][number];
+const STANDING=new WeakMap<readonly Item[],WeakMap<Face,readonly {readonly item:Item;readonly kind:FurnitureKind|undefined}[]>>();
+/** The furniture of a room, worked out once for all of its plates. */
+function standing({items}:Plan,face:Face){
+  const known=STANDING.get(items)??new WeakMap<Face,readonly {readonly item:Item;readonly kind:FurnitureKind|undefined}[]>(),found=known.get(face)??items.filter(item=>contains(face.outline,middle(item))).map(item=>({item,kind:furnitureKind(item)}));
+  STANDING.set(items,known.set(face,found));
+  return found;
+}
+
 export function about(plan:Plan,view:View,plate:Plate):About{
   const kind=plateKind(plate),{height,modules}=plate,has=(...kinds:ModuleKind[])=>modules.some(module=>kinds.includes(module.kind));
   const sign:Sign=kind==='network'?'net':kind==='usb'?'socket':kind,plain={board:'Switchboard',socket:'Socket',power:'Power socket',tv:'TV point',network:'Wi-Fi point',usb:'USB charger'}[kind];
   const spot=plan.walls.some(({id})=>id===plate.host)?plateSpot(plan,plate):undefined,room=spot&&roomAt(view,spot);
   if(!spot||!room)return {title:plain,why:'It is not on the wall of a room any more.',sign};
-  const near=plan.items.filter(item=>contains(room.outline,middle(item))).map(item=>({item,kind:furnitureKind(item),far:away(spot,item)})).sort((a,b)=>a.far-b.far);
+  const near=standing(plan,room).map(({item,kind})=>({item,kind,far:away(spot,item)})).sort((a,b)=>a.far-b.far);
   const at=(most:number,...kinds:FurnitureKind[])=>near.find(one=>one.far<=most&&kinds.includes(one.kind as FurnitureKind))?.item;
   const bed=height>400&&height<1000&&at(700,'bed');
   if(kind==='board'){

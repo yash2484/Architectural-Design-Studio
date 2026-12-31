@@ -58,8 +58,14 @@ export function kindWord(plan:Plan,id:string){
   return plate?PLATES[plateKind(plate)]:item?furnitureName(furnitureKind(item))??'furniture':plan.openings.find(o=>o.id===id)?.kind??(plan.walls.some(w=>w.id===id)?'wall':'room');
 }
 
-/** The enclosures on both sides of a door, window or passage. Outside there is none. */
+const BESIDE=new WeakMap<View,Map<Opening,readonly (View['faces'][number]|undefined)[]>>();
+/** The enclosures on both sides of a door, window or passage. Outside there is none. Each is worked out once for a view. */
 export function besideOpening(plan:Plan,view:View,o:Opening){
+  const known=BESIDE.get(view)??new Map<Opening,readonly (View['faces'][number]|undefined)[]>(),found=known.get(o)??facesBeside(plan,view,o);
+  BESIDE.set(view,known.set(o,found));
+  return found;
+}
+function facesBeside(plan:Plan,view:View,o:Opening){
   const cut=view.cuts.get(o.id),host=plan.walls.find(w=>w.id===o.host);
   if(!cut||!host)return [];
   const [x,y,w,h]=cut,across=axis(host).horizontal?[0,h/2+1]:[w/2+1,0];

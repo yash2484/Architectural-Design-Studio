@@ -60,7 +60,7 @@ export function mountSockets(app:SocketsApp){
 
   /** Replaces only the parts that changed. The part with the focus gives it back to the same button or list. */
   function fill(sections:readonly Section[],typed:boolean){
-    const names=sections.map(({part})=>part);
+    const names=sections.map(({part})=>part),held=body.contains(document.activeElement);
     for(const old of [...body.children])if(!names.includes((old as HTMLElement).dataset.part??''))old.remove();
     sections.forEach(({part,html},i)=>{
       let box=body.querySelector<HTMLElement>(`:scope>[data-part=${part}]`);
@@ -72,6 +72,8 @@ export function mountSockets(app:SocketsApp){
       box.innerHTML=html;SHOWN.set(box,html);
       if(at){const name=key?.[0].replace(/[A-Z]/g,big=>`-${big.toLowerCase()}`),again=name&&box.querySelector<HTMLElement>(`[data-${name}="${CSS.escape(key?.[1]??'')}"]:not(:disabled)`);(again||box.querySelector<HTMLElement>('button:not(:disabled),select')||back).focus({preventScroll:true});}
     });
+    // What had the focus is gone, so the keys go on at the top.
+    if(held&&document.activeElement===document.body)(back.hidden?body.querySelector<HTMLElement>('summary,button'):back)?.focus({preventScroll:true});
   }
   const SHOWN=new WeakMap<Element,string>(),back=el<HTMLButtonElement>('sockets-back');
 

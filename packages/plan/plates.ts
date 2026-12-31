@@ -189,13 +189,23 @@ function against(spot: Spot, item: Item) {
 /** Whether an item is in front of a spot on a wall. An item may stand a little in the wall. */
 const inFront = (spot: Spot, half: number, item: Item) => { const { from, to, gap } = against(spot, item); return gap > -REACHED_MM && gap < REACHED_MM && spot.along + half > from && spot.along - half < to; };
 
+interface Cover { readonly item: Item; readonly low: number; readonly high: number; readonly plugged: boolean }
+const COVERING = new WeakMap<readonly Item[], readonly Cover[]>();
+/** The items that can hide something. A plan never changes in place, so they are worked out once. */
+function covering(items: readonly Item[]): readonly Cover[] {
+  const known = COVERING.get(items);
+  if (known) return known;
+  const found = items.flatMap((item): Cover[] => {
+    const kind = furnitureKind(item), high = kind && COVERS[kind];
+    return high === undefined ? [] : [{ item, low: furnitureHeights(item)[0], high, plugged: PLUGGED.has(kind) }];
+  });
+  COVERING.set(items, found);
+  return found;
+}
 /** The furniture that nobody can reach a plate behind. */
 export function hiddenBy(plan: Plan, plate: Plate): Item | undefined {
-  const spot = plateSpot(plan, plate), { width, height } = plateFace(plate);
-  return plan.items.find(item => {
-    const kind = furnitureKind(item), high = kind && COVERS[kind], low = furnitureHeights(item)[0];
-    return high !== undefined && plate.height - height / 2 < high && plate.height + height / 2 > low && !(PLUGGED.has(kind) && hasSocket(plate)) && inFront(spot, width / 2 - 1, item);
-  });
+  const spot = plateSpot(plan, plate), { width, height } = plateFace(plate), socket = hasSocket(plate);
+  return covering(plan.items).find(({ item, low, high, plugged }) => plate.height - height / 2 < high && plate.height + height / 2 > low && !(plugged && socket) && inFront(spot, width / 2 - 1, item))?.item;
 }
 
 /** Another plate in the same place. */

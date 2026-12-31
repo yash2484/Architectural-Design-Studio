@@ -2,6 +2,7 @@
 #sockets-panel[hidden],#wall-view[hidden],#sockets-back[hidden]{display:none}
 aside.wiring{display:flex;flex-direction:column}
 aside.wiring>#selection{flex:none;padding:0 16px;border-top:1px solid var(--line);border-bottom:0}
+aside.wiring>#sheet{flex:none}
 aside.wiring>.heading,aside.wiring>.block:not(#selection),aside.wiring>#selection>:not(#answer),aside.wiring>#selection:not(:has(#error:not(:empty),#change:not(:empty))){display:none}
 @media(min-width:741px){aside.wiring>#selection:not(:has(#error:not(:empty))){display:none}}
 #sockets-panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
