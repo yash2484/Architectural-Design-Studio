@@ -14,6 +14,8 @@ export interface Shown {
   readonly upholstered?: boolean;
   readonly rug?: Rug;
   readonly halo?: Halo;
+  /** It lies so close to a wall that its shadow is not worth drawing. Its parts can change their geometry for one with as many vertices. */
+  readonly onWall?: boolean;
 }
 
 type Shine = keyof typeof PALETTE;
@@ -106,12 +108,15 @@ function furnitureMaterial({ grain, relief }: { readonly grain: Texture; readonl
 
 /** Where one part lies in the shared buffers. */
 interface Run { readonly geometry: BufferGeometry; readonly layer: number; readonly vertex: number; readonly vertices: number; readonly index: number; readonly indices: number }
-interface Placement { readonly runs: readonly Run[]; x: number; y: number; z: number; turn: number; hidden: boolean; finishes: string }
+interface Placement { runs: readonly Run[]; x: number; y: number; z: number; turn: number; hidden: boolean; finishes: string }
 
-/** Solid things and leaves throw a shadow. Rugs and glass do not. */
+/** Solid things and leaves throw a shadow. Rugs, glass and what lies on a wall do not. */
 const SOLID = 0, FLAT = 1, GLASS = 2, LEAVES = 3, LAYERS = [SOLID, FLAT, GLASS, LEAVES] as const;
 /** The warning colour covers glass too. Leaves keep their outline in it. */
-const layerOf = ({ rug }: Shown, { mesh: { material }, part }: Shown["parts"][number]) => part === "leaf" ? LEAVES : material.name === "glass" ? GLASS : rug ? FLAT : SOLID;
+const layerOf = ({ rug, onWall }: Shown, { mesh: { material }, part }: Shown["parts"][number]) => part === "leaf" ? LEAVES : material.name === "glass" ? GLASS : rug || onWall ? FLAT : SOLID;
+const size = (geometry: BufferGeometry) => geometry.getAttribute("position").count;
+/** Whether a part can be written where another one was. */
+const fits = (run: Run | undefined, geometry: BufferGeometry, onWall = false) => run?.geometry === geometry || onWall && run?.vertices === size(geometry) && run.indices === geometry.getIndex()?.count;
 
 /**
  * Draws all furniture in a few calls, however many items there are. Each item still has its own meshes in the building,
@@ -156,7 +161,7 @@ export class Furnishings {
     this.#floor.value = elevationMm / 1000;
     const same = items.length === this.#placements.length && items.every((item, i) => {
       const { runs } = this.#placements[i] as Placement;
-      return runs.length === item.parts.length && item.parts.every((part, k) => runs[k]?.geometry === part.mesh.geometry && runs[k]?.layer === layerOf(item, part));
+      return runs.length === item.parts.length && item.parts.every((part, k) => fits(runs[k], part.mesh.geometry, item.onWall) && runs[k]?.layer === layerOf(item, part));
     });
     if (!same) this.#layOut(items);
     items.forEach((item, i) => { this.#write(item, this.#placements[i] as Placement); });
@@ -169,7 +174,7 @@ export class Furnishings {
     this.#placements = items.map(item => ({
       x: NaN, y: NaN, z: NaN, turn: NaN, hidden: true, finishes: "",
       runs: item.parts.map(part => {
-        const layer = layerOf(item, part), { geometry } = part.mesh, count = geometry.getAttribute("position").count, length = geometry.getIndex()?.count ?? 0;
+        const layer = layerOf(item, part), { geometry } = part.mesh, count = size(geometry), length = geometry.getIndex()?.count ?? 0;
         const run: Run = { geometry, layer, vertex: vertices, vertices: count, index: indices[layer] as number, indices: length };
         vertices += count;
         indices[layer] = run.index + length;
@@ -191,8 +196,9 @@ export class Furnishings {
 
   #write({ object, parts, upholstered, rug }: Shown, placed: Placement) {
     const { position: { x, y, z }, rotation: { y: turn } } = object, hidden = !parts[0]?.mesh.layers.isEnabled(0);
-    const finishes = parts.map(({ mesh }) => mesh.material.name).join(), first = placed.runs[0];
+    const finishes = parts.map(({ mesh }) => mesh.material.name).join(), first = placed.runs[0], other = parts.some(({ mesh }, i) => placed.runs[i]?.geometry !== mesh.geometry);
     if (!first) return;
+    if (other) placed.runs = placed.runs.map((run, i) => ({ ...run, geometry: parts[i]?.mesh.geometry ?? run.geometry }));
     const vertices = placed.runs.reduce((sum, run) => sum + run.vertices, 0);
     const attribute = (name: string) => {
       const found = (this.meshes[SOLID] as Mesh).geometry.getAttribute(name) as BufferAttribute;
@@ -200,7 +206,7 @@ export class Furnishings {
       found.needsUpdate = true;
       return found.array;
     };
-    if (x !== placed.x || y !== placed.y || z !== placed.z || turn !== placed.turn) {
+    if (other || x !== placed.x || y !== placed.y || z !== placed.z || turn !== placed.turn) {
       const cos = Math.cos(turn), sin = Math.sin(turn), position = attribute("position"), normal = attribute("normal");
       for (const { geometry, vertex, vertices: count } of placed.runs) {
         const from = geometry.getAttribute("position").array, facing = geometry.getAttribute("normal").array;
@@ -216,6 +222,7 @@ export class Furnishings {
       }
       Object.assign(placed, { x, y, z, turn });
     }
+    if (other) { const uv = attribute("uv"); for (const { geometry, vertex } of placed.runs) uv.set(geometry.getAttribute("uv").array, vertex * 2); }
     if (finishes !== placed.finishes) {
       const finish = attribute("finish");
       placed.runs.forEach(({ vertex, vertices: count }, i) => {
@@ -224,7 +231,7 @@ export class Furnishings {
       });
       placed.finishes = finishes;
     }
-    if (hidden !== placed.hidden) {
+    if (other || hidden !== placed.hidden) {
       // A hidden item keeps its place, but its triangles all shrink to one point.
       for (const { geometry, layer, vertex, index, indices } of placed.runs) {
         const target = (this.meshes[layer] as Mesh).geometry.getIndex() as BufferAttribute, source = geometry.getIndex()?.array ?? [];

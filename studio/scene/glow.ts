@@ -21,9 +21,11 @@ export interface Standing {
   readonly object: { readonly position: { readonly x: number; readonly y: number; readonly z: number }; readonly rotation: { readonly y: number } };
 }
 
-/** Every light in the home, in metres. */
-export function lightsOf(items: readonly Standing[]): Lit[] {
+const NONE: ReadonlySet<string> = new Set();
+/** Every light in the home, in metres, but for the lamps that are `off`. */
+export function lightsOf(items: readonly Standing[], off = NONE): Lit[] {
   return items.flatMap(({ item, object: { position, rotation } }) => {
+    if (off.has(item.id)) return [];
     const { kind, footprint: [, , w, d] } = furnitureForm(item), cos = Math.cos(rotation.y), sin = Math.sin(rotation.y);
     return bulbsIn(kind, w, d).map(({ x, y, z, power, spread, radius }) => ({
       x: position.x + (x * cos + z * sin) / 1000, y: position.y + y / 1000, z: position.z + (z * cos - x * sin) / 1000, power, spread, radius: radius / 1000,

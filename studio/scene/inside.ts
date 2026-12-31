@@ -304,7 +304,7 @@ export class Inside {
 
     // Only walls, openings and finishes change the light. Furniture just stands in it, except for lamps in the evening.
     const shape = JSON.stringify([elevation, plan.walls, plan.openings, plan.rooms]), first = !this.#shape, changed = shape !== this.#shape;
-    const lamps = this.evening ? lightsOf(model.building?.items ?? []) : undefined, hour = JSON.stringify(lamps ?? "day"), turned = !!lamps !== (this.#hour !== DAYTIME), other = hour !== this.#hour;
+    const [lamps, dark] = this.#lamps(model), hour = JSON.stringify(lamps ?? "day"), turned = !!lamps !== (this.#hour !== DAYTIME), other = hour !== this.#hour;
     this.#hour = hour;
     if (changed) {
       const ceiling = ceilings(view.faces.map(({ outline }) => outline), elevation + HEIGHTS_MM.wall);
@@ -325,7 +325,7 @@ export class Inside {
       this.#rooms = rooms;
     }
     if (changed || other) {
-      this.#lights.plan(this.#rooms, high, LOW_SUN, lamps && this.#sorted(lamps, floor));
+      this.#lights.plan(this.#rooms, high, LOW_SUN, lamps && this.#sorted(lamps, floor), dark && this.#sorted(dark, floor));
       // At first all light is made at once, and when it gets evening. Later the walls move at once and the light of each room follows within a few frames.
       this.#dark = first || turned ? !this.#lights.work() : true;
       this.#illuminate(this.#lights.rooms);
@@ -335,6 +335,23 @@ export class Inside {
     this.#aim(model);
     this.#stale = true;
     if (model.building) this.#mirrors.show(model.building, model.furnishings, [...view.solids.values()].flat());
+  }
+
+  /** The lamps that are on in the evening, and those that are off. */
+  #lamps({ building, switches: { off } }: BuildingModel): [on?: Lit[], off?: Lit[]] {
+    const items = building?.items ?? [];
+    return this.evening ? [lightsOf(items, off), lightsOf(items.filter(({ item }) => off.has(item.id)))] : [];
+  }
+
+  /** Follows a switch. By day only the lamp itself looks different. In the evening all new light is made at once, because a room that changes in steps would flicker. */
+  relight(model: BuildingModel) {
+    const [lamps, dark] = this.#lamps(model), hour = JSON.stringify(lamps ?? "day");
+    if (!lamps || !dark || !this.#shape || hour === this.#hour) return;
+    const { x: floor } = (this.#uniforms.uLevels as { value: Vector3 }).value;
+    this.#hour = hour;
+    this.#lights.plan(this.#rooms, HEIGHTS_MM.wall / 1000, LOW_SUN, this.#sorted(lamps, floor), this.#sorted(dark, floor));
+    this.#dark = !this.#lights.work();
+    this.#illuminate(this.#lights.rooms);
   }
 
   /** Lets the mirrors in the picture that `camera` has just taken show the room. */

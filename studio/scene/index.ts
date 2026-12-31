@@ -34,7 +34,7 @@ import { Walk, type WalkApp } from "./walk.ts";
 
 export { HEIGHTS_MM } from "./building.ts";
 export type { SceneApp, Target } from "./hands.ts";
-export type { WalkApp } from "./walk.ts";
+export type { SwitchAt, WalkApp } from "./walk.ts";
 
 export interface SceneHandle {
   /** Replaces the meshes with another revision. The camera keeps its pose. Throws on an invalid plan. `view` is what the engine made of the plan, if that is known already. */
@@ -63,6 +63,12 @@ export interface SceneHandle {
   push(forward: number, right: number): void;
   /** Shows walks in the evening, with all lamps on, or by day. It can be chosen before a walk as well. */
   evening(on: boolean): void;
+  /** Presses a switch or a fan control, also outside a walk. `module` is its place in `modules` of the plate. Returns whether what it runs is on now, or nothing where there is no such switch. */
+  press(plate: string, module: number): boolean | undefined;
+  /** Whether what a switch runs is on. A switch that runs nothing to see tells its own position. */
+  switchedOn(plate: string, module: number): boolean | undefined;
+  /** The lamps and ceiling fans of the plan that are off. Everything is on at first, and it lasts as long as the scene. */
+  lampsOff(): ReadonlySet<string>;
   /** Ends a walk. The view of the whole home comes back as it was. */
   leave(): void;
 }
@@ -330,6 +336,15 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   spot.visible = false;
   scene.add(spot);
 
+  const press = (plate: string, module: number) => {
+    const on = disposed ? undefined : model.press(plate, module);
+    if (on === undefined) return undefined;
+    // Without a graphics context the new light comes with the next one.
+    if (within && !lost) interior?.relight(model);
+    requestRender();
+    walk.switched(plate, module, on);
+    return on;
+  };
   const walk = new Walk(canvas, camera, model, {
     draw: renderNow, request: requestRender, still: () => still.matches, reach: () => camera.position.distanceTo(sphere.center) + sphere.radius * 3,
     mark(at) {
@@ -338,6 +353,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       spot.visible = !!at;
       requestRender();
     },
+    press,
   });
   /** What the 3D view shows now, for finding out where one can walk. */
   let shown: { readonly plan: Plan; readonly view: View | undefined } = { plan, view: undefined };
@@ -533,6 +549,9 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     goTo: room => walk.on && walk.go(room),
     standAt: p => walk.on && walk.drop(p),
     push: (forward, right) => walk.push(forward, right),
+    press,
+    switchedOn: (plate, module) => model.isOn(plate, module),
+    lampsOff: () => new Set(shown.plan.items.flatMap(({ id }) => model.switches.off.has(id) ? [id] : [])),
     evening(on) {
       if (disposed || on === evening) return;
       evening = on;

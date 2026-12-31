@@ -329,16 +329,25 @@ const BASIC = 0.55;
 /** This much light on average makes a room look well lit. The eye makes up for only a part of what is missing. */
 const COSY = 0.34, BRIGHT = 0.58;
 const eased = (average: number) => BRIGHT * min(1.15, max(0.6, (average / COSY) ** 0.35));
+/** What is left of the light for each square metre once every lamp of a room is off, and the least of its brightness that the eye still finds. */
+const NIGHT = 0.08, FOUND = 0.1;
+/** How bright a room looks when some of its lamps are off. The eye stays used to all of them, but for a little. `part` is how much of their light is left. */
+const dimmed = (whole: number, part: number) => eased(whole) * part ** 0.85;
 /** Light of a lamp on a surface that faces it, at this distance to each side. */
 function shining({ power, spread: [down, side, up], radius }: Lit, dx: number, dy: number, dz: number): number {
   const far = dx * dx + dy * dy + dz * dz + radius * radius, slope = dy * dy / far;
   return power * (dy < 0 ? side + (down - side) * slope : side + (up - side) * slope) / far;
 }
 
+/** How much of the light of a room is left with some lamps off, and whether it has lamps but all of them are off. */
+interface Left { readonly part: number; readonly night: boolean }
+const WHOLE: Left = { part: 1, night: false };
+
 /** Works out the light in one room at dusk: what comes from its lamps and goes around in it, from other rooms and from the sky. The lamps themselves shine in the shaders. */
-function lamplit(room: Enclosure, shape: Shape, lamps: readonly Lit[], average: number, others: readonly number[]): RoomLight {
+function lamplit(room: Enclosure, shape: Shape, lamps: readonly Lit[], average: number, others: readonly number[], left: Left, lefts: readonly Left[]): RoomLight {
   const { low, size, high } = shape, nx = max(3, ceil(size[0] / STEP) + 1), nz = max(3, ceil(size[1] / STEP) + 1);
-  const about = eased(average) / max(1e-4, average), through = (beyond: number) => min((others[beyond] ?? 0) * PALE, 1.4 * eased(others[beyond] ?? 0) / about);
+  const looks = (light: number, { part }: Left) => dimmed(light / part, part), about = looks(average, left) / max(1e-4, average);
+  const through = (beyond: number) => min((others[beyond] ?? 0) * PALE, 1.4 * looks(others[beyond] ?? 0, lefts[beyond] ?? WHOLE) / about);
   const outside = room.gaps.filter(({ beyond }) => beyond === undefined), inside = room.gaps.filter(({ beyond }) => beyond !== undefined);
   const sky = inRow(openings(outside, 1.1, () => 0).map(source => ({ ...source, light: DUSK }))), doors = inRow(openings(inside, 0.7, through)), six = new Float64Array(6), patches = shape.patches();
   let arriving = 0;
@@ -355,9 +364,9 @@ function lamplit(room: Enclosure, shape: Shape, lamps: readonly Lit[], average: 
     patch.light = light * (patch.ny > 0 ? luminance(room.floor) : patch.ny < 0 ? 0.86 : luminance(room.walls));
   }
   const pale = luminance(room.walls) * 0.55 + luminance(room.floor) * 0.25 + 0.2 * 0.85, bounced = patches.reduce((sum, { light, area }) => sum + light * area, 0) / shape.surface;
-  const rest = bounced * pale / (1 - min(0.85, pale)), basic = lamps.length ? 0 : BASIC * shape.area / shape.surface / (1 - PALE) * 0.8, back = inRow(patches);
+  const rest = bounced * pale / (1 - min(0.85, pale)), basic = lamps.length ? 0 : (left.night ? NIGHT : BASIC) * shape.area / shape.surface / (1 - PALE) * 0.8, back = inRow(patches);
   // What the room really looks like: white walls make more of the same lamps than dark ones.
-  const seen = max(1e-4, arriving + bounced + rest + basic), gain = eased(seen) / seen;
+  const seen = max(1e-4, arriving + bounced + rest + basic), gain = looks(seen, left) / seen;
   const values = new Float32Array(nx * nz * LEVELS * 3 * VALUES), block = nx * nz * LEVELS * VALUES, shade = (away: number) => 1 - 0.16 * exp(-away / 0.3);
   // Light that lamps throw at the walls changes slowly, so every second place is enough and the ones between take the middle.
   const cx = max(2, ceil(size[0] / 0.7) + 1), cz = max(2, ceil(size[1] / 0.7) + 1), cy = 4, coarse = new Float32Array(cx * cz * cy * 12);
@@ -388,7 +397,7 @@ function lamplit(room: Enclosure, shape: Shape, lamps: readonly Lit[], average: 
   return { low, size, nx, nz, values, sunny: false, tint: mean.map((value, i) => (1 + (value / level - 1) * 0.28) * (BULB[i] as number)) as unknown as Tint, bent: shape.bent, lamps: lamps.map(lamp => ({ ...lamp, power: lamp.power * gain })) };
 }
 
-interface Wanted { readonly room: Enclosure; readonly shape: Shape; readonly key: string; readonly average: number; readonly lamps?: readonly Lit[] | undefined }
+interface Wanted { readonly room: Enclosure; readonly shape: Shape; readonly key: string; readonly average: number; readonly lamps?: readonly Lit[] | undefined; readonly left: Left }
 /** The light in every room, by day or in the evening. A room whose walls, openings, colours and neighbours stayed as they were keeps its light. */
 export class RoomLights {
   /** By room, with everything the light was made from. */
@@ -396,32 +405,37 @@ export class RoomLights {
   #shapes = new Map<string, Shape>();
   #wanted: readonly Wanted[] = [];
   #averages: readonly number[] = [];
+  #left: readonly Left[] = [];
   #sun: Sun = { x: 0, y: 1, z: 0 };
 
-  /** Takes over a plan. `highM` is the height of the rooms. With the `lamps` of every room it is evening. The light itself is made by `work`. */
-  plan(rooms: readonly Enclosure[], highM: number, sun: Sun, lamps?: readonly (readonly Lit[])[]) {
+  /** Takes over a plan. `highM` is the height of the rooms. With the `lamps` of every room it is evening, and `dark` holds those that are off. The light itself is made by `work`. */
+  plan(rooms: readonly Enclosure[], highM: number, sun: Sun, lamps?: readonly (readonly Lit[])[], dark: readonly (readonly Lit[])[] = []) {
     const shapes = new Map<string, Shape>(), made = rooms.map(({ outline }) => {
       const key = `${highM} ${outline.map(({ x, y }) => `${x},${y}`).join(" ")}`, shape = this.#shapes.get(key) ?? new Shape(outline, highM);
       shapes.set(key, shape);
       return { key, shape };
     });
     // Small changes far away are not worth new light.
-    const source = lamps && ((room: Enclosure, i: number) => inflow(room.gaps) * DUSK + ((lamps[i] ?? []).reduce((sum, lamp) => sum + flux(lamp), 0) || BASIC * (made[i]?.shape.area ?? 0)));
-    const light = averages(rooms, made.map(({ shape }) => shape), source).map(value => Math.round(value * 300) / 300);
+    const night = rooms.map((_, i) => !lamps?.[i]?.length && !!dark[i]?.length), all = (i: number) => [...lamps?.[i] ?? [], ...dark[i] ?? []];
+    const from = (lit: (i: number) => readonly Lit[]) => (room: Enclosure, i: number) => inflow(room.gaps) * DUSK + (lit(i).reduce((sum, lamp) => sum + flux(lamp), 0) || (night[i] ? NIGHT : BASIC) * (made[i]?.shape.area ?? 0));
+    const spread = (source?: (room: Enclosure, i: number) => number) => averages(rooms, made.map(({ shape }) => shape), source).map(value => Math.round(value * 300) / 300);
+    const light = spread(lamps && from(i => lamps[i] ?? [])), whole = lamps && dark.some(({ length }) => length) ? spread(from(all)) : light;
+    const left = light.map((value, i): Left => ({ part: whole[i] ? min(1, max(FOUND, value / (whole[i] as number))) : 1, night: night[i] === true }));
     this.#wanted = rooms.map((room, i) => {
       const { key: outline, shape } = made[i] as { key: string; shape: Shape };
       const on = lamps && [...lamps[i] ?? []].sort((a, b) => b.power - a.power).slice(0, LAMPS);
-      return { room, shape, average: light[i] as number, lamps: on, key: JSON.stringify([outline, room.gaps.map(gap => [gap, gap.beyond === undefined ? 0 : light[gap.beyond]]), room.floor, room.walls, light[i], on ?? sun]) };
+      return { room, shape, average: light[i] as number, lamps: on, left: left[i] ?? WHOLE, key: JSON.stringify([outline, room.gaps.map(gap => [gap, gap.beyond === undefined ? 0 : [light[gap.beyond], left[gap.beyond]]]), room.floor, room.walls, light[i], left[i], on ?? sun]) };
     });
     this.#averages = light;
+    this.#left = left;
     this.#sun = sun;
     this.#shapes = shapes;
     const ids = new Set(rooms.map(({ id }) => id));
     for (const id of this.#known.keys()) if (!ids.has(id)) this.#known.delete(id);
   }
 
-  #make({ room, shape, average, lamps }: Wanted): RoomLight {
-    return lamps ? lamplit(room, shape, lamps, average, this.#averages) : lit(room, shape, average, this.#averages, this.#sun);
+  #make({ room, shape, average, lamps, left }: Wanted): RoomLight {
+    return lamps ? lamplit(room, shape, lamps, average, this.#averages, left, this.#left) : lit(room, shape, average, this.#averages, this.#sun);
   }
 
   /** Makes new light where it is missing, for about `ms` milliseconds but at least for one room. Returns whether all rooms have theirs. */

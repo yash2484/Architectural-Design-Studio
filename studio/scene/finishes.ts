@@ -33,6 +33,8 @@ export const PALETTE = {
   "dark-stone": { color: 0x6b7072, roughness: 0.38 },
   /** The glass of a mirror. In a walk the nearest mirrors show the room instead. */
   silver: { color: 0xc9d4d4, roughness: 0.08, metalness: 0.15 },
+  /** A lampshade with its light off. */
+  unlit: { color: 0xe6ddcc, roughness: 0.95 },
 } as const;
 
 const WOVEN: Feel = { relief: "weave", deep: 0.9, folds: 0.8, laid: true };
@@ -40,7 +42,7 @@ const WOVEN: Feel = { relief: "weave", deep: 0.9, folds: 0.8, laid: true };
 export const FEEL: Readonly<Record<keyof typeof PALETTE, Feel>> = {
   oak: { relief: "wood", deep: 0.8 }, walnut: { relief: "wood", deep: 1 }, black: { relief: "wood", deep: 0.6 },
   painted: { relief: "plaster", deep: 0.4 }, sage: { relief: "plaster", deep: 0.4 }, clay: { relief: "plaster", deep: 0.5 }, graphite: { relief: "plaster", deep: 0.4 },
-  linen: WOVEN, charcoal: WOVEN, blue: WOVEN, sheet: { relief: "weave", deep: 0.35, fine: 2, folds: 1.3, laid: true }, shade: { relief: "weave", deep: 0.35, laid: true },
+  linen: WOVEN, charcoal: WOVEN, blue: WOVEN, sheet: { relief: "weave", deep: 0.35, fine: 2, folds: 1.3, laid: true }, shade: { relief: "weave", deep: 0.35, laid: true }, unlit: { relief: "weave", deep: 0.35, laid: true },
   ceramic: { relief: "stone", deep: 0 }, stone: { relief: "stone", deep: 0.55 }, "dark-stone": { relief: "stone", deep: 0.9 },
   steel: { relief: "brushed", deep: 1 }, silver: { relief: "stone", deep: 0 }, soil: { relief: "pile", deep: 0.9, laid: true }, leaf: { relief: "plaster", deep: 0 }, warning: { relief: "plaster", deep: 0 },
 };
