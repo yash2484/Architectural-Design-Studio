@@ -7,7 +7,7 @@ import {PLUGGED,plateFits} from '../../packages/plan/plates.ts';
 import {feetAndInches} from '../../packages/plan/units.ts';
 import {furnitureName} from '../furnishings.ts';
 import type {View} from '../plan/drawing.ts';
-import {kindTitle} from '../plan/names.ts';
+import {kindTitle,roomNames} from '../plan/names.ts';
 import {about,moduleName} from '../sockets/words.ts';
 import {inFeet,plain} from '../units.ts';
 import {lines,short,wide} from './letters.ts';
@@ -218,8 +218,7 @@ export function wiring(plan:Plan,view:View,{paper,furniture,name,date,upright:wa
   const zone:Area=upright?[MARGIN,MARGIN+LEGEND,width-MARGIN,MARGIN+LEGEND+h]:[MARGIN,MARGIN+LEGEND,width-MARGIN-aside-GAP,foot-BAR];
   const from={x:(zone[0]+zone[2])/2-w/2+left,y:(zone[1]+zone[3])/2-h/2+top},origin={x:from.x-outer.left/scale,y:from.y-outer.top/scale};
   const at=({x,y}:Point)=>({x:origin.x+x/scale,y:origin.y+y/scale});
-  let unnamed=0;
-  const names=view.faces.map(({room})=>room?.name??`Space ${++unnamed}`);
+  const names=roomNames(view.faces);
   const isDark=({plate}:Numbered)=>plate.modules.some(({kind})=>kind==='switch'||kind==='fan');
 
   // The heading of the first page is a part of the list, at the top of its first column.

@@ -8,6 +8,7 @@ How to use the studio. The [README](../README.md) explains how to start it.
 - [Plan](#plan)
 - [Furniture](#furniture)
 - [Finishes](#finishes)
+- [Switches and sockets](#switches-and-sockets)
 - [3D](#3d)
 - [Walk](#walk)
 - [Print and export](#print-and-export)
@@ -58,7 +59,7 @@ Click a blue measurement on the plan to edit its value.
 
 ## Furniture
 
-Choose **Furnish** to open 42 objects in seven groups: Sleeping, Living, Dining, Kitchen, Bath, Work and Lighting. Search by name, group or a common word such as couch. Pick an object, check its outline and click a floor in Plan or in 3D.
+Choose **Furnish** to open 46 objects in seven groups: Sleeping, Living, Dining, Kitchen, Bath, Work and Lighting. Search by name, group or a common word such as couch. Pick an object, check its outline and click a floor in Plan or in 3D.
 
 Mirrors, wall lights and wall cabinets go onto a wall by themselves. Click a wall, or a spot near it, and they turn to face the room. A mirror or a light also finds the middle of what stands below it. Drag one to slide it along or to take it to another wall, and press R for the next wall. Hold Alt during a drag, or turn off **Snap to walls & 50 mm grid**, to put it anywhere.
 
@@ -69,6 +70,26 @@ Projects from before the furniture models keep their nightstands, chairs, stools
 ## Finishes
 
 Choose **Colours** and select a named room to change its floor and walls, or an object to change its fabric, wood or worktop. The swatches are also in Properties in both views.
+
+## Switches and sockets
+
+Choose **Sockets**. The furniture fades, and every switch and socket has a mark on its wall. Dark marks have switches, and white marks have only sockets and other points. The plates are the kind used in India, where each socket has its own small switch.
+
+**Suggest for the whole home** places them for the furniture in your plan. First tick what else you will have, such as air conditioners, ceiling fans, a water heater, a TV or a Wi-Fi router. The machines become objects in the plan if they are missing. **Suggest again** replaces only what was suggested and not touched since. **Undo** takes a suggestion back in one step.
+
+**Place one yourself** offers a switchboard, sockets and other points. Choose one and click a wall. A new switchboard gets a switch for each kind of lamp in its room.
+
+Click a mark, or a line in the list, to change it:
+
+- **Its place.** Drag the mark along the wall or to another wall. Below the plan you see the same wall straight on, with its furniture, doors and windows. Drag the plate there to change its height too. The arrow keys move it by 10 mm.
+- **Its height** is measured from the finished floor to the middle of the plate. **Usual height** brings back the starting value.
+- **What it has.** Add or take off switches, fan controls, sockets, USB chargers, TV and network points. Choose for each switch what it turns on. Lines on the plan lead to its lamps.
+
+**To check** names furniture that hides a socket, and a fridge, hob or washing machine without one. **Move it to a free place** and **Add one** put that right.
+
+In the evening walk, click a switch to turn its lamps on or off. The studio does not save this. **Export** prints a page for your electrician.
+
+The suggestions are positions and wishes. The studio knows nothing about wires, loads or building rules. An electrician decides those.
 
 ## 3D
 

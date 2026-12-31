@@ -24,8 +24,9 @@ Open <http://localhost:5173>. Vite prints another port if 5173 is taken.
 3. **Change a wall.** In Plan, drag a wall, or click its blue dimension and type a length. The floor areas follow, and the change is saved at once. The arrows beside the plan name undo and redo it.
 4. **Switch to 3D.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
 5. **Pick finishes.** Choose **Colours**, then click a room for its floor and walls, or an object for its fabric, wood or worktop.
-6. **Walk through it.** Choose **Walk** at the top. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave. The small plan in the corner shows where you are, and a click on it takes you there. **Evening** turns the lamps on.
-7. **Trace a plan you have.** Open a blank plan, choose **Files**, then **Import floor plan**, and draw the walls over a picture of it.
+6. **Plan switches and sockets.** Choose **Sockets**, then **Suggest for the whole home**. Click a mark to see its wall and change its height or its switches.
+7. **Walk through it.** Choose **Walk** at the top. Click a floor to go there, or choose a room from the list. Drag to look around and press Escape to leave. The small plan in the corner shows where you are, and a click on it takes you there. **Evening** turns the lamps on.
+8. **Trace a plan you have.** Open a blank plan, choose **Files**, then **Import floor plan**, and draw the walls over a picture of it.
 
 The [guide](studio/GUIDE.md) covers each tool, keyboard control and file format.
 
@@ -64,11 +65,12 @@ The studio is made for a desktop first. On a small screen you can still view, ed
 | 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
 | Walk | Start at the best view of a room, go outside through the front door, and explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home, and a small plan to find your way, by day or in the evening with the lamps on |
 | Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |
+| Switches and sockets | Get them suggested for your furniture or place them yourself, see each wall straight on, choose what every switch turns on, and get told when furniture hides a socket. Plates are the Indian kind |
 | Units | Read and type every length in millimetres, or in feet and inches |
-| Print | Put a plan on A4, A3, Letter or Tabloid at a true scale, with measurements and a list of rooms, or save it as a picture |
+| Print | Put a plan on A4, A3, Letter or Tabloid at a true scale, with measurements and a list of rooms, or save it as a picture. Homes with switches and sockets get a numbered page for the electrician |
 | Projects | Keep several plans, rename, copy and delete them, undo and redo after a reload, and download or open a JSON backup |
 | Phones and tablets | Swipe and pinch the plan, tap to select, and walk with a stick on the screen |
-| CAD | Save a plan as a 1:1 DXF drawing with walls, doors, windows, furniture, rooms and measurements on layers of their own |
+| CAD | Save a plan as a 1:1 DXF drawing with walls, doors, windows, furniture, rooms, switches and measurements on layers of their own |
 
 ## What comes next
 
@@ -153,6 +155,7 @@ Read [PROJECT.md](PROJECT.md) for scope, [PRODUCT.md](PRODUCT.md) for goals, [CO
 - Homes have one level, without a roof or a designed outside.
 - We test in Chromium on Windows and Linux, with touch simulated at phone size. Real phones and tablets, Firefox and Safari have had little testing.
 - The DXF drawing opens in LibreCAD. We have not tried AutoCAD. Its measurements are lines and text, so they do not follow when someone stretches the drawing.
+- Switches and sockets are positions and wishes. The studio knows no wires, loads or electrical rules, and an electrician has not checked its usual heights.
 - The plans are concepts. Ask a qualified professional before you build from one.
 
 ## License
