@@ -1,8 +1,8 @@
 # Project progress
 
-**Now:** PR 18 (easier editing, the Walk fixes, floor plan tracing and the centred top bar) is merged and live.
+**Now:** PR 18 (easier editing, the Walk fixes, floor plan tracing and the centred top bar) is merged and live. The [mockup of switches and sockets](design/SOCKETS.md) is ready to judge. Nothing of it is built.
 **Next:** Fix what the first testers find. Then switches and sockets, two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
-**Waiting on you:** Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Waiting on you:** The decisions about the sockets mockup, who the studio is for first, a limit for the AI trials, and what the friends reported.
 
 ## 2026-12-30 — PR 18 is live
 
