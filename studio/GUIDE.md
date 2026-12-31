@@ -91,9 +91,10 @@ Walls, windows, open doors and furniture stop you, and you go around the end of 
 Choose **Export** at the top, or **Print or export** in the menu beside the plan's name. The sheet shows the saved plan.
 
 - **Paper** is A4, A3, Letter or Tabloid. The plan gets the largest standard scale that fits, and the sheet names it. Rooms that are too small for their name get a number, which the list of rooms explains.
+- **Pages** appears when the plan has switches or sockets. You can print the floor plan, the pages for your electrician, or both. Each switch and socket has a number on the plan, and the list tells what it is, what it has and its height. A letter marks each lamp, fan or water heater that a switch turns on. A long list goes on to another page. **Previous** and **Next** show each page.
 - **Print or save as PDF** opens your browser's print window. Print at 100 %. Then check the bar on the sheet with a ruler.
-- **Save as picture (PNG)** saves the same sheet at 300 dots per inch, or a little less for large paper.
-- **Save as DXF** saves a drawing at 1:1 for CAD programs, in millimetres or in inches, as you have set the units. Walls, doors, windows, furniture, rooms, measurements and notes each have a layer.
+- **Save as picture (PNG)** saves the page you see at 300 dots per inch, or a little less for large paper.
+- **Save as DXF** saves a drawing at 1:1 for CAD programs, in millimetres or in inches, as you have set the units. Walls, doors, windows, furniture, rooms, measurements and notes each have a layer. Switches and sockets are on the layer ELECTRICAL, with the numbers of the printed list.
 
 The sheet and the drawing are concepts. Verify dimensions and consult a qualified professional.
 

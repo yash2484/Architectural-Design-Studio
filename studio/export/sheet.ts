@@ -16,21 +16,24 @@ export const PAPERS={
 } as const;
 export type PaperId=keyof typeof PAPERS;
 export interface SheetOptions {readonly paper:PaperId;readonly furniture:boolean;readonly measures:boolean;readonly name:string;readonly date:string}
-/** `scale` is how many millimetres of the home are one millimetre on paper. Width and height are the paper's. */
-export interface Sheet {readonly svg:string;readonly width:number;readonly height:number;readonly scale:number;readonly scaleName:string}
+/** One page as a picture of its own. Width and height are the paper's, in millimetres. */
+export interface Page {readonly svg:string;readonly width:number;readonly height:number}
+/** `scale` is how many millimetres of the home are one millimetre on paper. */
+export interface Sheet extends Page {readonly scale:number;readonly scaleName:string}
 
 const NOTE='Concept only · verify dimensions and consult a qualified professional';
 // Everything on the paper is in millimetres from here on. Only what is drawn inside the scaled group is in those of the home.
-const MARGIN=10,GAP=7,ASIDE=60,BELOW=50,INK='#23282b',MUTED='#59616a',DIMENSION=2.5;
+export const MARGIN=10,GAP=7,INK='#23282b',MUTED='#59616a';
+const ASIDE=60,BELOW=50,DIMENSION=2.5;
 const METRIC=[20,25,50,75,100,125,150,200,250,300,400,500,750,1000,1500,2000,3000,5000,10_000,20_000,50_000];
 /** Scales that a ruler for feet has, and what they are called there. */
 const FEET:readonly (readonly [number,string])[]=[[16,'3/4"'],[24,'1/2"'],[32,'3/8"'],[48,'1/4"'],[64,'3/16"'],[96,'1/8"'],[128,'3/32"'],[192,'1/16"'],[384,'1/32"']];
-const scales=():readonly (readonly [number,string])[]=>inFeet()?[...FEET.map(([scale,inch])=>[scale,`${inch} = 1' 0"`] as const),...METRIC.filter(scale=>scale>=500).map(scale=>[scale,`1:${scale}`] as const)]:METRIC.map(scale=>[scale,`1:${scale}`] as const);
+export const scales=():readonly (readonly [number,string])[]=>inFeet()?[...FEET.map(([scale,inch])=>[scale,`${inch} = 1' 0"`] as const),...METRIC.filter(scale=>scale>=500).map(scale=>[scale,`1:${scale}`] as const)]:METRIC.map(scale=>[scale,`1:${scale}`] as const);
 
 /** An SVG that is a file of its own allows no control characters. */
-const clean=(text:string)=>escapeText(text.replace(/\p{Cc}/gu,' '));
-const n=(value:number)=>String(Math.round(value*1000)/1000);
-function words(x:number,y:number,text:string,size:number,{anchor='start',bold=false,fill=INK,halo=false,turn=false}:{anchor?:'start'|'middle'|'end';bold?:boolean;fill?:string;halo?:boolean;turn?:boolean}={}){
+export const clean=(text:string)=>escapeText(text.replace(/\p{Cc}/gu,' '));
+export const n=(value:number)=>String(Math.round(value*1000)/1000);
+export function words(x:number,y:number,text:string,size:number,{anchor='start',bold=false,fill=INK,halo=false,turn=false}:{anchor?:'start'|'middle'|'end';bold?:boolean;fill?:string;halo?:boolean;turn?:boolean}={}){
   return `<text ${turn?`transform="translate(${n(x)} ${n(y)}) rotate(-90)"`:`x="${n(x)}" y="${n(y)}"`} font-size="${size}"${anchor==='start'?'':` text-anchor="${anchor}"`}${bold?' font-weight="600"':''} fill="${fill}"${halo?` stroke="#fff" stroke-width="${n(size*.32)}" stroke-linejoin="round" paint-order="stroke"`:''}>${clean(text)}</text>`;
 }
 /** The texts of one row of measurements. One that is wider than its stretch moves outwards, to the first level with room for it. */
@@ -54,7 +57,7 @@ const FIRST=5.5;
 const deepOf=(rows:readonly Row[])=>rows.length?FIRST+rows.reduce((sum,{deep},i)=>sum+deep+(i?2.2:0),0):0;
 
 /** What the drawing covers: the home with its walls, and doors or furniture that reach out of it. */
-function reach(plan:Plan,view:View,furniture:boolean){
+export function reach(plan:Plan,view:View,furniture:boolean){
   const boxes=[...view.solids.values()].flat().concat([...view.cuts.values()]);
   const edge=(all:readonly (readonly [number,number,number,number])[])=>({left:Math.min(...all.map(([x])=>x)),top:Math.min(...all.map(([,y])=>y)),right:Math.max(...all.map(([x,,w])=>x+w)),bottom:Math.max(...all.map(([,y,,h])=>y+h))});
   const doors=plan.openings.flatMap(o=>{
@@ -76,14 +79,23 @@ function plainColour(id:string):string{
   return found?.startsWith('=')?plainColour(found.slice(1)):found??'#fff';
 }
 
-/** The home in its own millimetres, as it is drawn within the scaled group. `line` is the width of a line of one paper millimetre. */
-function home(plan:Plan,view:View,furniture:boolean,line:number){
+/**
+ * The home in its own millimetres, as it is drawn within the scaled group. `line` is the width of a line of one paper
+ * millimetre. With `strong` all other furniture is pale, and lies under what is strong.
+ */
+export function home(plan:Plan,view:View,furniture:boolean,line:number,strong?:(item:Item)=>boolean){
   const under:string[]=[],over:string[]=[],openings:string[]=[];
   const put=(item:Item)=>{
     const [x,y,w,h]=item.footprint,art=artOf(item);
     return `<g transform="translate(${x+w/2} ${y+h/2}) rotate(${item.rotation??0}) translate(${-w/2} ${-h/2})">${art||`<rect width="${w}" height="${h}" fill="none" stroke="${MUTED}" stroke-width="${n(.2*line)}"/>`}</g>`;
   };
-  if(furniture)for(const item of plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b)))(isEarlierCounter(item)||liesFlat(item)?under:over).push(put(item));
+  if(furniture&&!strong)for(const item of plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b)))(isEarlierCounter(item)||liesFlat(item)?under:over).push(put(item));
+  if(strong){
+    const sorted=plan.items.toSorted((a,b)=>furnitureLayer(a)-furnitureLayer(b)),pale=(items:readonly Item[])=>items.length&&furniture?[`<g opacity=".32">${items.map(put).join('')}</g>`]:[];
+    const flat=(item:Item)=>isEarlierCounter(item)||liesFlat(item);
+    under.push(...pale(sorted.filter(item=>flat(item)&&!strong(item))));
+    over.push(...pale(sorted.filter(item=>!flat(item)&&!strong(item))),...sorted.filter(strong).map(put));
+  }
   for(const o of plan.openings){
     const cut=view.cuts.get(o.id),host=plan.walls.find(w=>w.id===o.host);
     if(!cut||!host)continue;
@@ -98,6 +110,11 @@ function home(plan:Plan,view:View,furniture:boolean,line:number){
   const walls=[...view.solids.values()].flat().map(([x,y,w,h])=>`M${x} ${y}h${w}v${h}h${-w}z`).join('');
   return `${under.join('')}<path d="${walls}" fill="#282d30"/><g fill="none" stroke="#424b51" stroke-width="${n(.18*line)}">${openings.join('')}</g>${over.join('')}`;
 }
+
+/** The drawing of a home at a scale, with its origin at this place on the paper. */
+export const inPlace=(art:string,x:number,y:number,scale:number)=>`<g data-home="" transform="translate(${n(x)} ${n(y)}) scale(${1/scale})">${art}</g>`.replace(/url\(#(art-[\w-]+)\)/g,(_,id:string)=>plainColour(id));
+/** A page as a file of its own. */
+export const asPage=(width:number,height:number,label:string,content:string)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}" font-family="${FONTS}" style="font-variant-numeric:normal" role="img" aria-label="${clean(label)}"><rect width="${width}" height="${height}" fill="#fff"/>${content}</svg>`;
 
 /** The rooms with the texts that fit into them. Where not even the name fits, a number leads to the list of rooms, and `mark` draws it. */
 function rooms(view:View,scale:number,at:(p:Point)=>Point){
@@ -124,7 +141,7 @@ function rooms(view:View,scale:number,at:(p:Point)=>Point){
 }
 
 /** A bar of four equal parts to check a print with, at most `room` long. */
-function scaleBar(x:number,y:number,scale:number,room:number){
+export function scaleBar(x:number,y:number,scale:number,room:number){
   const unit=inFeet()?304.8:1000,length=[400_000,200_000,80_000,40_000,20_000,8000,4000,2000,800,400,200,80,40,20,8,4,2,1].find(count=>count*unit/scale<=room)??1;
   const long=length*unit/scale,name=(part:number)=>`${length*part}${part===1?inFeet()?' ft':' m':''}`;
   const blocks=[0,1,2,3].map(i=>`<rect x="${n(x+i*long/4)}" y="${n(y)}" width="${n(long/4)}" height="1.8" fill="${i%2?'#fff':INK}" stroke="${INK}" stroke-width=".15"/>`).join('');
@@ -207,6 +224,6 @@ export function sheet(plan:Plan,view:View,{paper,furniture,measures,name,date}:S
       ${check(x+5,foot-41,w)}${paragraph(x+5,foot-19.5,w,about,7)}`;
   }
   const note=words(MARGIN,height-MARGIN/2+.5,NOTE,2.3,{fill:MUTED});
-  const picture=`<g data-home="" transform="translate(${n(left-outer.left/scale)} ${n(top-outer.top/scale)}) scale(${1/scale})">${home(plan,view,furniture,scale)}</g>`.replace(/url\(#(art-[\w-]+)\)/g,(_,id:string)=>plainColour(id));
-  return {width,height,scale,scaleName,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}" font-family="${FONTS}" style="font-variant-numeric:normal" role="img" aria-label="${clean(`${name}, scale ${scaleName}`)}"><rect width="${width}" height="${height}" fill="#fff"/>${picture}${drawn}${labels}${marks}${info}${note}</svg>`};
+  const picture=inPlace(home(plan,view,furniture,scale),left-outer.left/scale,top-outer.top/scale,scale);
+  return {width,height,scale,scaleName,svg:asPage(width,height,`${name}, scale ${scaleName}`,`${picture}${drawn}${labels}${marks}${info}${note}`)};
 }

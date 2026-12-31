@@ -2,9 +2,10 @@ import { doorGeometry } from "./door.ts";
 import { formatNumber } from "./dxf.ts";
 import type { analyze } from "./engine.ts";
 import { furnitureBounds, furnitureForm, furnitureKind, hangs, liesFlat } from "./furniture.ts";
-import { axis, bounds } from "./geometry.ts";
+import { axis, bounds, contains } from "./geometry.ts";
 import { type Chain, chains, type SideOfPlan } from "./measures.ts";
 import type { Box, FurnitureKind, Item, Plan, Point } from "./model.ts";
+import { type Numbered, numberedPlates } from "./plate-order.ts";
 import { feetAndInches, metresSquared, squareFeet } from "./units.ts";
 
 // A whole plan as a drawing for CAD programs, in AutoCAD R12 (AC1009) because the most programs read it.
@@ -13,8 +14,12 @@ import { feetAndInches, metresSquared, squareFeet } from "./units.ts";
 
 // Colours of the AutoCAD Color Index. 7 is black on white paper and white on a black screen.
 const LAYERS = { WALLS: 7, DOORS: 30, WINDOWS: 4, FURNITURE: 8, ROOMS: 3, DIMENSIONS: 1, NOTES: 6 } as const;
-type Layer = keyof typeof LAYERS;
+/** Switches and sockets. Only a drawing that has some has their layer. */
+const PLATES = { ELECTRICAL: 150 } as const;
+type Layer = keyof typeof LAYERS | keyof typeof PLATES;
 const NOTE = "Concept only - verify dimensions and consult a qualified professional";
+const PLATES_NOTES = ["Switches and sockets: the number as on the printed list, and the height of the middle above the finished floor",
+  "Positions and wishes only. An electrician decides wires, loads and safety."] as const;
 /** What R12 allows for one text. */
 const MAX_TEXT = 255;
 /** Kinds with a round top or shade, as in the plan of the studio. They have no back. */
@@ -283,6 +288,48 @@ function furniture(to: Drawing, items: readonly Item[], texts: Edges[], size: nu
 }
 
 /**
+ * Switches and sockets on their walls: a circle with a lever for one that has switches, and half a circle for all others.
+ * The number and the height stand in the room beside them, clear of each other and of the names of the rooms.
+ */
+function plates(to: Drawing, all: readonly Numbered[], walls: readonly Edges[], texts: Edges[], size: number, length: (mm: number) => string) {
+  const r = size * 0.4, high = size * 0.8, low = size * 0.55, layer = "ELECTRICAL";
+  const signs = all.map(({ spot: { x, y, nx, ny } }) => around({ x: x + nx * r, y: y + ny * r }, r * 2.4, r * 2.4));
+  for (const { plate, spot, number, face } of all) {
+    /** A point beside the wall, `u` along it and `v` into the room. */
+    const point = (u: number, v: number): Point => ({ x: spot.x + spot.nx * v + spot.ny * u, y: spot.y + spot.ny * v + spot.nx * u });
+    if (plate.modules.some(({ kind }) => kind === "switch" || kind === "fan")) {
+      to.circle(layer, point(0, r), r);
+      to.line(layer, point(0, r), point(r * 1.6, r * 2.6));
+    } else {
+      to.line(layer, point(-r, 0), point(r, 0));
+      to.quarter(layer, spot, r, point(-r, 0), point(0, r));
+      to.quarter(layer, spot, r, point(0, r), point(r, 0));
+      to.line(layer, point(0, r), point(0, r * 1.8));
+    }
+    const name = String(number), height = length(plate.height), w = Math.max(wide(name) * high, wide(height) * low), h = high + low * 1.4;
+    const [along, deep] = spot.horizontal ? [w, h] : [h, w];
+    let best = point(0, r * 2.8 + deep / 2), least = Infinity;
+    for (let step = 0; step <= 24; step++) for (let shift = -12; shift <= 12; shift++) {
+      const u = shift * (along + size * 0.2) / 6, v = r * 2.8 + deep / 2 + step * size * 0.25, far = Math.abs(u) + v;
+      if (far >= least) continue;
+      const at = point(u, v), box = around(at, w + size * 0.2, h + size * 0.2);
+      if (texts.some(text => meets(text, box))) continue;
+      const cost = far + (signs.some(sign => meets(sign, box)) ? size * 8 : 0) + (walls.some(wall => meets(wall, box)) ? size * 30 : 0) + (face && !contains(face.outline, at) ? size * 30 : 0);
+      if (cost < least) { least = cost; best = at; }
+    }
+    // A line leads to a number that had to move away.
+    const away = { x: best.x - spot.x, y: best.y - spot.y }, aside = Math.abs(spot.horizontal ? away.x : away.y), out = Math.abs(spot.horizontal ? away.y : away.x);
+    if (aside > along / 2 + r || out > r * 4 + deep / 2) {
+      const near = around(best, w, h), from = point(0, r * 1.8);
+      to.line(layer, from, { x: Math.max(near[0], Math.min(near[2], from.x)), y: Math.max(near[1], Math.min(near[3], from.y)) });
+    }
+    texts.push(around(best, w + size * 0.2, h + size * 0.2));
+    to.text(layer, name, { x: best.x, y: best.y - h / 2 + high / 2 }, high);
+    to.text(layer, height, { x: best.x, y: best.y + h / 2 - low / 2 }, low);
+  }
+}
+
+/**
  * The plan as a DXF drawing at 1:1, in millimetres or inches, with the lower left outer corner of the home at 0,0.
  * `name` tells what an item is called, which is its kind otherwise.
  */
@@ -339,22 +386,24 @@ export function planDxf(plan: Plan, view: ReturnType<typeof analyze>, options: {
     to.text("ROOMS", floor, { x, y: y + height * 0.4 }, height * 0.8);
     texts.push(box(height));
   }
+  const length = inches ? feetAndInches : (mm: number) => String(Math.round(mm * 10) / 10), numbered = numberedPlates(plan, view);
+  plates(to, numbered, solids.map(edges), texts, size, length);
   furniture(to, plan.items, texts, size * 0.6, item => options.name?.(item) ?? furnitureKind(item) ?? "");
 
-  const rows = chains(plan, view), length = inches ? feetAndInches : (mm: number) => String(Math.round(mm * 10) / 10);
+  const rows = chains(plan, view);
   for (const side of ["top", "left", "bottom", "right"] as const) measurements(to, side, rows.filter(chain => chain.side === side), home, outside, size, length);
 
   // Below everything else, from the left edge of the home.
   let below = Number.isFinite(to.extent.bottom) ? to.extent.bottom + size : 0;
-  for (const note of [NOTE, `Drawn in ${inches ? "inches" : "millimetres"} at scale 1:1`]) {
+  for (const note of [NOTE, ...numbered.length ? PLATES_NOTES : [], `Drawn in ${inches ? "inches" : "millimetres"} at scale 1:1`]) {
     below += size * 2;
     to.note("NOTES", note, { x: left, y: below }, size);
   }
-  return file(to, scale, inches);
+  return file(to, scale, inches, numbered.length ? { ...LAYERS, ...PLATES } : LAYERS);
 }
 
 /** The entities with everything that has to come before them. */
-function file({ out, extent, place }: Drawing, scale: number, inches: boolean): string {
+function file({ out, extent, place }: Drawing, scale: number, inches: boolean, layers: Readonly<Record<string, number>>): string {
   const [x, y] = place({ x: extent.left, y: extent.bottom }), [u, v] = place({ x: extent.right, y: extent.top });
   const head: (string | number)[] = [];
   const add = (...pairs: (string | number)[]) => { for (const value of pairs) head.push(typeof value === "number" ? formatNumber(value) : value); };
@@ -370,8 +419,8 @@ function file({ out, extent, place }: Drawing, scale: number, inches: boolean): 
     add(0, "LTYPE", 2, "CONTINUOUS", 70, 0, 3, "Solid line", 72, 65, 73, 0, 40, 0);
     add(0, "LTYPE", 2, "DASHED", 70, 0, 3, "__ __ __ __", 72, 65, 73, 2, 40, 120 / scale, 49, 75 / scale, 49, -45 / scale);
   });
-  table("LAYER", Object.keys(LAYERS).length + 1, () => {
-    for (const [name, colour] of [["0", 7] as const, ...Object.entries(LAYERS)]) add(0, "LAYER", 2, name, 70, 0, 62, colour, 6, "CONTINUOUS");
+  table("LAYER", Object.keys(layers).length + 1, () => {
+    for (const [name, colour] of [["0", 7] as const, ...Object.entries(layers)]) add(0, "LAYER", 2, name, 70, 0, 62, colour, 6, "CONTINUOUS");
   });
   // Arial has the letters of most languages, unlike the line fonts of R12.
   table("STYLE", 1, () => add(0, "STYLE", 2, "STANDARD", 70, 0, 40, 0, 41, 1, 50, 0, 71, 0, 42, 100 / scale, 3, "arial.ttf", 4, ""));
