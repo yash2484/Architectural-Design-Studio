@@ -1,0 +1,122 @@
+/* Switches and sockets: their panel, their marks on the plan, and the wall below it. */
+#sockets-panel[hidden],#wall-view[hidden],#sockets-back[hidden]{display:none}
+aside.wiring{display:flex;flex-direction:column}
+aside.wiring>#selection{flex:none;padding:0 16px;border-top:1px solid var(--line);border-bottom:0}
+aside.wiring>.heading,aside.wiring>.block:not(#selection),aside.wiring>#selection>:not(#answer),aside.wiring>#selection:not(:has(#error:not(:empty),#change:not(:empty))){display:none}
+@media(min-width:741px){aside.wiring>#selection:not(:has(#error:not(:empty))){display:none}}
+#sockets-panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+#sockets-panel .heading{flex:none;justify-content:start;gap:4px;padding-left:18px}
+#sockets-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sockets-back{width:32px;height:32px;padding:0;margin-left:-10px;color:var(--muted)}
+#sockets-body{flex:1 1 0;min-height:0;overflow:auto}
+.part .icon{flex:none}
+.uses{list-style:none;margin:0;padding:0}
+.uses li{display:flex;align-items:center;gap:8px;min-height:38px}
+.uses b{width:14px;color:var(--muted);font-size:13px;font-weight:600}
+.uses :is(select,span){flex:1;min-width:0;font-size:13px}
+.uses select{display:block;height:32px;border:1px solid #c7ccd3;background:white;font-weight:500;text-overflow:ellipsis}
+.uses span{padding-left:11px}
+.less{width:32px;height:32px;padding:0;color:var(--muted)}
+.less .icon{width:16px;height:16px}
+.more{display:flex;flex-wrap:wrap;align-items:center;gap:0 2px;margin-top:6px;color:var(--muted);font-size:13px}
+.more button{height:30px;padding:0 7px;color:#1747b7;font-size:13px}
+.line{justify-content:start;width:100%;height:auto;min-height:34px;padding:4px 6px;font-size:13px;font-weight:400;line-height:1.3;text-align:left}
+.line .icon{width:18px;height:18px}
+.line small{margin-left:auto;white-space:nowrap;font-size:12px}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:0 -6px}
+.kinds button{justify-content:start;gap:8px;height:40px;padding:0 6px;font-size:13px;text-align:left}
+#sockets-body .part{padding:14px 18px}
+#sockets-body .part+.part{border-top:1px solid var(--line)}
+#sockets-body .part:is([data-part=where],[data-part=height]){padding-bottom:0}
+#sockets-body .part:is([data-part=uses],[data-part=why]){border-top:0;padding-top:6px}
+#sockets-body h3{margin:16px 0 6px}
+#sockets-body h3:first-child{margin-top:0}
+#sockets-body p{color:#434b55;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#sockets-body .where:empty{display:none}
+#sockets-body .tick{display:flex;align-items:center;gap:8px;min-height:32px;margin:0;font-size:14px;font-weight:400;cursor:pointer}
+#sockets-body .tick input{width:16px;height:16px;margin:0}
+#sockets-body .go{width:100%;height:40px;margin-top:12px;background:var(--blue);color:white;font-weight:600}
+#sockets-body .go:hover{background:#163eaa}
+#sockets-body .told{margin-top:10px;padding:10px 12px;border-radius:6px;background:#fff1e9;color:#963b22}
+#sockets-body .told p{color:inherit}
+#sockets-body .told button{margin-top:8px;border:1px solid #e3c9bc;background:white;font-size:13px}
+#sockets-body h3+.told{margin-top:0}
+.check{justify-content:space-between;width:100%;height:auto;min-height:40px;margin-top:6px;padding:8px 12px;background:#fff1e9;color:#963b22;font-size:13px;line-height:1.4;text-align:left}
+.check:hover{background:#ffe6d8}
+.check span{flex:none;text-decoration:underline;text-underline-offset:3px}
+#sockets-body summary{display:flex;align-items:center;min-height:36px;font-weight:500;cursor:pointer;list-style:none}
+#sockets-body summary::-webkit-details-marker{display:none}
+#sockets-body summary::before{content:'';flex:none;width:6px;height:6px;margin:0 11px 0 3px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+#sockets-body details[open]>summary::before{transform:rotate(45deg)}
+#sockets-body summary span{margin-left:auto;color:var(--muted)}
+#sockets-body details+details{border-top:1px solid #eceef0}
+.front{display:grid;place-items:center;margin-top:10px;padding:16px 0;border-radius:8px;background:#f3f4f2}
+#sockets-body [data-part=height] label{margin:0}
+#plate-height:focus{outline:2px solid var(--blue);outline-offset:1px}
+#sockets-body .link{height:30px;padding:0;color:#1747b7;font-size:13px}
+#sockets-body .link:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+#sockets-body .quiet{margin:0 8px 0 0;border:1px solid var(--line);font-size:13px}
+#sockets-body :is([data-part=placing],[data-part=again]) .quiet{margin-top:10px}
+#sockets-body .delete{color:#963b22}
+
+/* While someone places switches and sockets, the furniture steps back. Lamps and machines stay, because they need them. */
+#canvas.wiring :is(#floors,#lines) *{pointer-events:none}
+#canvas.wiring :is(.furniture:not(.wired),.furniture-label){opacity:.42}
+#drawing .mark{width:auto;margin:0;color:inherit;stroke:none;cursor:grab}
+#drawing .mark:hover{stroke:none}
+.mark .bar{fill:none;stroke:#282d30;stroke-width:5;vector-effect:non-scaling-stroke}
+.mark .badge,.wire .badge{transform:scale(calc(var(--px,15)*var(--mark,1)))}
+.mark .near{fill:transparent}
+.mark .disc{fill:white;stroke:#282d30;stroke-width:1.6}
+.mark .sign{fill:none;stroke:#282d30;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.mark.board .disc{fill:#282d30;stroke:white}
+.mark.board .sign{stroke:white}
+.mark.wrong .bar{stroke:#a5421f}
+.mark.wrong .disc{fill:#a5421f;stroke:white}
+.mark.wrong .sign{stroke:white}
+.mark:is(.here,.coming) .bar{stroke:#2056d9}
+.mark:is(.here,.coming) .disc{fill:#2056d9;stroke:white}
+.mark:is(.here,.coming) .sign{stroke:white}
+#guide .mark.coming{fill-opacity:1;stroke:none}
+.mark.here .near{fill:#2056d9;fill-opacity:.16}
+.mark:hover .near{fill:#2056d9;fill-opacity:.12}
+.mark circle.alarm{fill:white;stroke:#a5421f;stroke-width:1.5}
+.mark path.alarm{fill:none;stroke:#a5421f;stroke-width:1.8;stroke-linecap:round}
+.wire{fill:none;stroke:#2056d9;stroke-width:2;pointer-events:none}
+.wire path{stroke-dasharray:7 5;vector-effect:non-scaling-stroke}
+.wire .under{stroke:white;stroke-width:5;stroke-opacity:.8;stroke-dasharray:none}
+.wire .badge{fill:#2056d9;fill-opacity:.14}
+#sockets.pop .mark{animation:pop .22s ease-out backwards}
+@keyframes pop{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){#sockets.pop .mark{animation:none}}
+
+/* The wall lies over the lower part of the plan, which gets smaller for it. */
+#canvas{--strip:min(332px,46%)}
+#canvas.walled #drawing{height:calc(100% - var(--strip))}
+#canvas.walled #zoom{bottom:calc(var(--strip) + 10px)}
+#wall-view{position:absolute;inset:auto 0 0;height:var(--strip);display:flex;flex-direction:column;background:white;border-top:1px solid var(--line)}
+#wall-view .bar{flex:none;display:flex;align-items:center;justify-content:space-between;height:42px;padding:0 8px 0 18px}
+#wall-close{width:34px;padding:0;color:var(--muted)}
+#elevation{flex:1;min-height:0;width:100%;outline:none;touch-action:none;user-select:none}
+#elevation:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+#elevation .plate{cursor:grab}
+#elevation .plate:hover .edge{stroke:#2056d9}
+#elevation text{font-family:'Segoe UI',system-ui,sans-serif;fill:var(--muted);text-anchor:middle}
+#elevation .measures path{fill:none;stroke:#2056d9}
+#elevation .measures text{fill:#1747b7;font-weight:600;stroke:#fffefa;paint-order:stroke;stroke-linejoin:round}
+@media(max-width:740px){
+  aside.wiring>#sockets-panel{flex:none}
+  #sockets-body{flex:none;overflow:visible}
+  /* The sheet has the title already. */
+  #sockets-panel .heading{height:44px;border:0}
+  #sockets-title,#sockets-panel .heading:has(#sockets-back[hidden]){display:none}
+  #sockets-back,#sockets-panel #sockets-back{width:auto;padding-right:10px;font-size:13px}
+  #sockets-back::after{content:'All switches and sockets'}
+  aside.wiring>#selection{padding:0 18px 12px;border:0}
+}
+@media(pointer:coarse){
+  .mark .near{r:22px}
+  #sockets-back,#wall-close,.less{width:44px;height:44px}
+  .kinds button,.check,.line,.more button,#sockets-body :is(.tick,summary,.quiet,.link,.told button){min-height:44px}
+  .uses select,#plate-height{height:44px;font-size:16px}
+}

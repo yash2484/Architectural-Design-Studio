@@ -6,7 +6,9 @@ import {earlierCounterSymbol,furnitureSymbol} from '../furnishings.ts';
 import {dressSymbol} from '../furnishings/dressing.ts';
 import {floorParts} from './floors.ts';
 import {openingName,overlapWarnings,type Warning} from './names.ts';
-import type {Box,Item,Plan,Point,Wall} from '../../packages/plan/model.ts';
+import type {Box,FurnitureKind,Item,Plan,Point,Wall} from '../../packages/plan/model.ts';
+import {isLamp} from '../../packages/layout/sockets.ts';
+import {PLUGGED} from '../../packages/plan/plates.ts';
 import {area,change,inFeet,length as shown} from '../units.ts';
 
 export type View=ReturnType<typeof analyze>;
@@ -29,6 +31,8 @@ export function clearSize(face:View['faces'][number]){
   return {minX,minY,width,height};
 }
 
+/** What a switch or socket is there for. It stays in sight while those are placed. */
+const WIRED:ReadonlySet<FurnitureKind|undefined>=new Set([...PLUGGED,'ceiling-fan']);
 /** What a ceiling light is caught by, at most. Beside that a click reaches the table under a chandelier. */
 const CAUGHT_MM=540;
 /** What anything is caught by, at least. A mirror is thinner than that. Once it is selected it is easier to hold. */
@@ -204,7 +208,7 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
     const symbol=`<g class="furniture-art" transform="translate(${-w/2} ${-h/2})">${art}</g>`;
     // Earlier counters sit below the fixed sink and cooktop illustrations.
     if(earlier)floors.push(`<g transform="${transform}">${symbol}</g>`);
-    (liesFlat(item)?rugs:lines).push(`<g class="furniture${selectedItem?' selected':''}${collision?' colliding':''}" data-id="${escapeText(item.id)}" data-furniture="${escapeText(item.id)}" transform="translate(${x+w/2} ${y+h/2}) rotate(${rotation})">
+    (liesFlat(item)?rugs:lines).push(`<g class="furniture${WIRED.has(kind)||isLamp(item)?' wired':''}${selectedItem?' selected':''}${collision?' colliding':''}" data-id="${escapeText(item.id)}" data-furniture="${escapeText(item.id)}" transform="translate(${x+w/2} ${y+h/2}) rotate(${rotation})">
       <rect x="${hitX}" y="${hitY}" width="${hitW}" height="${hitH}" fill="transparent" stroke="none" pointer-events="all"/>
       ${earlier?'':symbol}
       <rect class="furniture-outline" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${round?w/2:40}" ry="${round?h/2:40}" fill="none" stroke="${art&&!selectedItem&&!collision?'none':color}" stroke-width="${collision||selectedItem?48:28}"/></g>`);

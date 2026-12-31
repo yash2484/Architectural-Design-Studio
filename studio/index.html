@@ -4,7 +4,7 @@
   <title>Architectural Design Studio</title>
   <meta name="description" content="Draw a home in your browser, furnish it, edit it in 3D and walk through it at eye level. No account needed.">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css"><link rel="stylesheet" href="/trace.css">
+  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css"><link rel="stylesheet" href="/trace.css"><link rel="stylesheet" href="/sockets.css">
   <script type="module" src="/workspace.ts"></script>
 </head><body>
 <a class="skip" href="#drawing">Skip to the picture</a>
@@ -33,7 +33,7 @@
     <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the drawing owns keyboard movement and cancellation -->
       <svg id="drawing" tabindex="0" aria-label="Plan. Choose something from the list and use the arrow keys to move it. Every change is saved at once, and Undo takes it back.">
        <title>Editable floor plan</title>
-      <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="marks" pointer-events="none"></g><g id="guide" pointer-events="none"></g>
+      <g id="floors"></g><g id="interior"></g><g id="lines"></g><g id="sockets"></g><g id="marks" pointer-events="none"></g><g id="guide" pointer-events="none"></g>
     </svg>
     <form id="begin" hidden novalidate>
       <h2>Start with one room</h2><p>Enter its size inside. You can move every wall later.</p>
@@ -42,6 +42,11 @@
       <p id="begin-problem" role="alert"></p>
       <button type="submit" class="primary">Draw this room</button><button type="button" id="begin-walls">Draw walls myself</button><button type="button" id="begin-suggest">Suggest whole layouts</button>
     </form>
+    <section id="wall-view" aria-labelledby="wall-title" hidden>
+      <div class="bar"><h2 id="wall-title">Wall</h2><button type="button" id="wall-close" aria-label="Close the wall"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys move the selected plate here -->
+      <svg id="elevation" tabindex="0" role="application"><title>One wall, seen straight on</title></svg>
+    </section>
     <div id="scene" hidden></div>
     <p id="touch-guide">Tap to select · Drag to orbit · Pinch to zoom</p>
     <input id="inline-size" aria-label="Edit dimension" hidden>
@@ -63,6 +68,10 @@
       <p id="furniture-in-3d">Choose an object, then click a floor in the 3D view.</p>
       <div id="furniture-empty" hidden><p id="furniture-unmatched"></p><button type="button" id="furniture-all">Show all furniture</button></div>
       <div id="catalog"></div>
+    </section>
+    <section id="sockets-panel" aria-labelledby="sockets-title" hidden>
+      <div class="heading"><button type="button" id="sockets-back" aria-label="Back to all switches and sockets" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg></button><h2 id="sockets-title">Switches and sockets</h2></div>
+      <div id="sockets-body"></div>
     </section>
     <div class="heading"><h2 id="panel-title">Properties</h2></div>
     <div class="block" id="selection"><select id="element" aria-label="Select a wall, room or object"></select><div id="tool-options" hidden></div><div id="fields"></div>
@@ -98,6 +107,7 @@
     <li><b>Change something.</b> Click it, then drag it or type numbers under Properties. Every change is saved at once. Undo goes back one step at a time.</li>
     <li><b>Draw.</b> Choose Room and drag from corner to corner, or choose Wall and click each corner. Then click a wall with Door, Window or Passage.</li>
     <li><b>Furnish.</b> Choose Furnish, pick an object and click a floor, in Plan or in 3D.</li>
+    <li><b>Sockets.</b> Suggest places switches and sockets for your furniture. Click one to see its wall, and drag it there or on the plan.</li>
     <li><b>Walk.</b> Drag to look around. Click or tap the floor to go there, or use the small plan. Evening turns the lamps on.</li>
     <li><b>Keep your work.</b> Plans are saved in this browser only. Files has a copy to download.</li>
     <li><b>Take it with you.</b> Export prints the plan at a true scale, and saves it as a picture or as a drawing for CAD.</li>

@@ -8,7 +8,8 @@ import {hangs,rotateFurniture} from '../packages/plan/furniture.ts';
 import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {axis,contains,labelPoint} from '../packages/plan/geometry.ts';
 import {roomId,waysOut} from '../packages/plan/walk.ts';
-import type {Item,Opening,Plan,Point,Wall} from '../packages/plan/model.ts';
+import type {Item,Opening,Plan,Plate,Point,Wall} from '../packages/plan/model.ts';
+import {plateProblems,plateSpot,type PlateProblem} from '../packages/plan/plates.ts';
 import {type FurnitureCatalogEntry,furnitureArtDefinitions,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
 import {randomId} from './id.ts';
@@ -22,7 +23,7 @@ import {cornerGuide,floorGuide,itemGuide,roomGuide,wallGuide} from './plan/guide
 import {centres,hang,hangAgain,hangOnNext,hangsOnWall,isHung,slides} from './plan/hang.ts';
 import {partsIn} from './plan/parts.ts';
 import {caption,furnitureFields,lengthField,openingFields,roomFields,spaceFields,wallFields} from './plan/inspector.ts';
-import {changeBetween,explain,heldBy,type How,inTheWay,noLongerTouches,removed,summary} from './plan/messages.ts';
+import {changeBetween,explain,FieldError,heldBy,type How,inTheWay,noLongerTouches,removed,summary} from './plan/messages.ts';
 import {kindTitle,listed,objectName,type Warning} from './plan/names.ts';
 import {nextCorner,type Row,wallsOf} from './plan/row.ts';
 import {type CornerSnap,snapCorner,snapWall,type SnapResult} from './plan/snap.ts';
@@ -41,6 +42,8 @@ import {mountJoystick} from './joystick.ts';
 import {gridName,inFeet,keepUnits,lengths,onGrid,plain,recallUnits,stepped,type Units,units,useUnits} from './units.ts';
 import {mountWalkMap} from './walk-map.ts';
 import {mountTrace} from './plan/trace.ts';
+import {type Kind,problemText} from './sockets/panel.ts';
+import {mountSockets} from './sockets/tool.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
 const button=(id:string)=>el<HTMLButtonElement>(id);
@@ -84,7 +87,7 @@ interface Drawn {readonly id:string;readonly name:string;readonly from:CornerSna
  * `tap` is the press of a finger that may still become a swipe. `sides` are those with which an item lies on walls, and
  * `floor` is that of the room it was in last.
  */
-let drag:{pointer:number;origin:Point;center:Point;item:Item|undefined;pan:boolean;moved:boolean;tap?:PointerEvent;from?:PointerEvent|undefined;sides?:Sides;floor?:readonly Point[]|undefined;room?:Drawn}|undefined;
+let drag:{pointer:number;origin:Point;center:Point;item:Item|undefined;pan:boolean;moved:boolean;tap?:PointerEvent;from?:PointerEvent|undefined;sides?:Sides;floor?:readonly Point[]|undefined;room?:Drawn;plate?:Plate}|undefined;
 let placing:FurnitureCatalogEntry|undefined;
 /** What the change of a wall leaves standing in the room, as one sentence. */
 let left='';
@@ -92,9 +95,10 @@ const chosenWall=()=>doc.plan.walls.find(w=>w.id===selected);
 const chosenOpening=()=>doc.plan.openings.find(o=>o.id===selected);
 const chosenRoom=()=>doc.plan.rooms.find(r=>r.id===selected);
 const chosenItem=()=>doc.plan.items.find(i=>i.id===selected);
+const chosenPlate=()=>doc.plan.plates?.find(p=>p.id===selected);
 const current=()=>preview?.plan??doc.plan;
 const saved=()=>({plan:doc.plan,view:base});
-const inPlan=({walls,openings,rooms,items}:Plan,id:string)=>[...walls,...openings,...rooms,...items].some(one=>one.id===id);
+const inPlan=({walls,openings,rooms,items,plates=[]}:Plan,id:string)=>[...walls,...openings,...rooms,...items,...plates].some(one=>one.id===id);
 const nextId=(kind:string)=>`${kind}-${randomId().slice(0,8)}`;
 let saying=0;
 const hint=(s:string)=>{
@@ -117,12 +121,14 @@ const error=(s:string,openings:readonly string[]=[])=>{
   const marks=openings.map(id=>openingMark(doc.plan,base,id)).join('');
   if(marks||el('marks').firstChild)el('marks').innerHTML=marks;
 };
+/** Where the reason of a refusal stands. */
+const reasons=()=>sockets.open?'The panel tells why':'Properties tells why';
 /** Why a change does not work. What was there before stays. */
 function refuse(e:unknown,how:How='other'){
   error(explain(doc.plan,e,how,base),inTheWay(doc.plan,e));
   note('');
   const about=how!=='room'&&how!=='draw'&&how!=='place'&&inPlan(doc.plan,selected);
-  hint(`${about?`${objectName(doc.plan,selected)} stays as it was`:'Nothing was changed'} · Properties tells why`);
+  hint(`${about?`${objectName(doc.plan,selected)} stays as it was`:'Nothing was changed'} · ${reasons()}`);
 }
 /** One line under Properties. A narrow window has no status line, so there it tells what was done and what a tool does. */
 function note(text:string){if(el('change').textContent!==text)el('change').textContent=text;}
@@ -131,7 +137,7 @@ function done(what:string,next=''){hint([what,'Undo takes it back',next].filter(
 /** What is dragged or typed now would do, and which key drops it. */
 function describe(){
   if(!preview)return;
-  const what=summary(saved(),preview,preview.id),own=drawing?.warnings.filter(({id})=>id===selected).map(({text})=>text)??[];
+  const what=summary(saved(),preview,preview.id),own=warnings.filter(({id})=>id===selected).map(({text})=>text)??[];
   hint([what,...own,left,drag?'Esc puts it back':'Enter saves it · Esc puts it back'].filter(Boolean).join(' · '));
   note(what);
 }
@@ -166,6 +172,7 @@ function camera(){
   // Names on the plan grow to 11 pixels where their room has the space, and in a small picture the floor areas leave them that
   // space. A name that would still be too small to read is not drawn until someone zooms in, see `.label`.
   const grow=Math.max(1,width/Math.max(1,svg.clientWidth)*11/196);
+  if(sockets.open)sockets.scale(width/Math.max(1,svg.clientWidth));
   svg.style.setProperty('--grow',grow.toFixed(2));svg.classList.toggle('far',grow>1.35);
   el('scale').textContent=`${Math.round(zoom*100)}%`;
 }
@@ -192,15 +199,25 @@ new ResizeObserver(()=>{if(!model)camera();}).observe(svg);
 
 const showFloors=partsIn(el('floors')),showLines=partsIn(el('lines'));
 let drawing:ReturnType<typeof draw>|undefined;
+/** What needs a look in the home that is shown, and about its switches and sockets in more detail. */
+let warnings:readonly Warning[]=[],problems:readonly PlateProblem[]=[];
+/** The fields show the saved home again, so nothing in them is half typed. */
+let refilled=false;
+/** What is wrong with switches and sockets. Whoever has moved a sofa hears it about the sofa. */
+const plateWarnings=(plan:Plan,view:View)=>problems.map((problem):Warning=>{
+  const item=problem.kind==='off'?undefined:problem.item,own=item&&(item.id===selected||problem.kind==='unfed');
+  return {id:own?item.id:problem.kind==='unfed'?problem.item.id:problem.plate.id,text:problemText(plan,view,problem),advice:problem.kind==='unfed'?'Sockets can add one.':'Move it, or choose Sockets to move that one.'};
+});
 /** Puts the drawing on the page. In 3D nobody sees it, so it waits until Plan is shown again. */
 function showDrawing(){if(!model&&drawing){showFloors(drawing.floors);showLines(drawing.lines);}}
 function paint(){
   const plan=current(),view=preview?.view??base;
   drawing=draw(plan,view,base,selected);
-  showDrawing();
+  problems=plateProblems(plan,view);warnings=[...drawing.warnings,...plateWarnings(plan,view)];
+  showDrawing();sockets.paint(!refilled);refilled=false;
   el('areas').innerHTML=drawing.rows;
   if(preview)left=noLongerTouches(plan,leftBehind(saved(),preview));
-  warn(drawing.warnings);
+  warn(warnings);
   // Only an earlier Willow has pieces that are drawn but are not objects.
   const reference=!doc.plan.furnished&&['north','east','south','west','hall-top','hall-bottom','partition','bath-wall']
     .every(id=>doc.plan.walls.some(wall=>wall.id===id));
@@ -219,6 +236,7 @@ function paint(){
 }
 /** The panel is called after the tool that draws, or after what is selected. */
 function title(){
+  if(sockets.open){el('panel-title').textContent=el('sheet-name').textContent=sockets.title();return;}
   const name=isDrawing(tool)?tool:selected?objectName(current(),selected):space?'Space without a name':'';
   el('panel-title').textContent=name||'Properties';
   el('sheet-name').textContent=furniture.open?'Furniture':isDrawing(tool)?tool:selected?element.selectedOptions[0]?.text??name:name||'Properties and areas';
@@ -271,11 +289,12 @@ function showPlan(){
   viewRequest++;endWalk();
   if(model){settle();model=false;scene?.release();}
   showDrawing();
-  sceneBox.hidden=true;svg.style.display='';showBegin();
+  sceneBox.hidden=true;svg.style.display='';showBegin();sockets.paint();
   for(const id of ['out','in','scale'])el(id).hidden=false;
   markView();
   if(unfitted)fit();else camera();
   if(placing)hintPlacing(placing);
+  else if(sockets.open)hintSockets();
   else hint(tool==='Pan'?PAN_HINT:'Click a wall, door or window to select it · Drag it or use the arrow keys');
 }
 button('plan').onclick=showPlan;
@@ -308,7 +327,7 @@ async function openModel():Promise<boolean>{
   }
   notify('model');
   try{
-    model=true;sceneBox.hidden=false;svg.style.display='none';showBegin();
+    model=true;sceneBox.hidden=false;svg.style.display='none';showBegin();if(sockets.adding)addPlate();sockets.paint();
     if(tool!=='Select'&&tool!=='Pan')setTool('Select');
     scene??=mountScene(sceneBox,current(),hands);scene.pan(tool==='Pan');
     showScene();
@@ -324,6 +343,7 @@ function hintScene(){
   if(tool==='Pan'){hint(PAN_HINT);return;}
   const item=current().items.find(({id})=>id===selected),turn='Drag to orbit · Scroll to zoom';
   if(placing)hintPlacing(placing);
+  else if(sockets.open)hintSockets();
   else if(item?.locked)hint(`This furniture is locked. Unlock it to move or rotate it. · ${turn}`);
   else if(item)hint('Drag the selected furniture to move it · Drag elsewhere to orbit · R rotates · Delete removes · Esc clears');
   else if(selected)hint(`Edit the selection in Properties · Click to select · ${turn}`);
@@ -463,7 +483,7 @@ let moved='';
 const PAN_HINT='Drag to pan · Scroll to zoom';
 let colouring=false;
 function setTool(value:Tool){
-  colouring=false;
+  colouring=false;sockets.show(false);
   el('selection').classList.remove('colouring');
   tool=value;row=undefined;start=undefined;space=undefined;moved='';snapTarget=undefined;pointer=undefined;arm();
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.id===(furniture.open?'Furnish':tool)));
@@ -491,6 +511,68 @@ document.querySelector('nav')?.insertAdjacentHTML('beforeend','<button type="but
 button('Wall').before(button('Room'));
 el('interiors').append(button('Furnish'));
 el('interiors').insertAdjacentHTML('beforeend','<button type="button" id="Colours" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h14v6H4zM18 6h3v6h-9v3M10 15h4v6h-4z"/></svg>Colours</button>');
+el('interiors').insertAdjacentHTML('beforeend','<button type="button" id="Sockets" aria-pressed="false" aria-controls="sockets-panel"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path stroke-width="3" d="M12 8.5h.01M8.5 14.5h.01M15.5 14.5h.01"/></svg>Sockets</button>');
+button('Sockets').onclick=()=>{
+  if(sockets.open){setTool('Select');return;}
+  settle();
+  if(model)showPlan();
+  openSockets();openSheet(true);
+};
+/** Opens the switches and sockets, with one of them selected or none. */
+function openSockets(id=''){
+  furniture.hide();setTool('Select');sockets.show(true);
+  button('Select').setAttribute('aria-pressed','false');button('Sockets').setAttribute('aria-pressed','true');
+  camera();choose(id);hintSockets();
+}
+function hintSockets(){
+  if(sockets.adding)hint('Click a wall to place it · Arrows choose a room · Enter places it · Hold Alt to place it freely · Esc cancels');
+  else if(chosenPlate())hint(model?'Change it in the panel · Delete removes it · Esc closes it':'Drag it, or use the arrow keys · Delete removes it · Esc closes it');
+  else hint(doc.plan.plates?.length?'Click a mark to change it, or drag it along its wall · Esc closes the tool':'Suggest fills the whole home at once · Every step can be undone');
+}
+/** The next click on the plan places a plate of this kind. Without one that ends. */
+function addPlate(kind?:Kind){
+  if(kind&&model)showPlan();
+  if(kind)choose('');
+  roomIndex=0;guide('');sockets.arm(kind);svg.style.cursor=kind?'copy':'default';title();
+  if(kind){openSheet(false);focusDrawing();}
+  hintSockets();note(kind?'Tap a wall to place it.':'');
+}
+const plateGhost=(at:Point,free:boolean)=>{const coming=sockets.landing(at,free);guide(coming?sockets.ghost(coming):'');};
+function placePlate(at:Point,free=false){
+  const coming=sockets.landing(at,free);
+  if(!coming){error('Click a free piece of wall in a room. Doors and windows leave no space there.');return;}
+  const plate={...coming,id:nextId('plate')};
+  sockets.arm();guide('');svg.style.cursor='default';
+  change([{type:'createPlate',plate}],'place',plate.id);
+}
+/** What of the plan was shown before the wall of a plate opened, with what is shown since then. */
+let viewed:{readonly center:Point;readonly zoom:number;readonly span:number;now:string}|undefined;
+const viewNow=()=>[center.x,center.y,zoom,span].join();
+/** Brings a room into the picture while its wall is open, and afterwards what was there before, unless someone went elsewhere. */
+function look(outline:readonly Point[]|undefined){
+  if(!outline){
+    if(viewed?.now===viewNow())({center,zoom,span}=viewed);
+    viewed=undefined;
+  }else{
+    viewed??={center,zoom,span,now:''};
+    const xs=outline.map(({x})=>x),ys=outline.map(({y})=>y),[left,right,top,bottom]=[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)],wide=Math.max(1,svg.clientWidth);
+    center={x:(left+right)/2,y:(top+bottom)/2};
+    zoom=Math.max(.25,Math.min(8,span/Math.max(right-left+1500,(bottom-top+1500)*wide/Math.max(1,svg.clientHeight),8.5*wide)));
+    viewed.now=viewNow();
+  }
+  if(!model)camera();
+}
+const sockets=mountSockets({
+  saved,current:()=>preview??saved(),selected:()=>selected,inPlan:()=>!model,problems:()=>problems,id:nextId,
+  choose(id){settle();choose(id);if(model)markScene();hintSockets();},
+  change:(edits,id,text='',next='')=>change(edits,'other',id,text,next),
+  reading:edits=>reading(edits,()=>'other'),
+  refuse:why=>refuse(new FieldError(why)),
+  remove(){if(removeSelected())focusDrawing();},focus:focusDrawing,
+  place:addPlate,
+  hold(pointer,plate){drag={pointer,origin:{x:0,y:0},center,item:undefined,pan:false,moved:false,plate};},
+  held:()=>drag,drop(){settle();sockets.paint();},cancel,push,look,snaps:()=>input('snap').checked,
+});
 button('Colours').onclick=()=>{
   settle();furniture.hide();
   const id=selected;
@@ -526,8 +608,8 @@ function keep(text='',next=''){
   const what=text||(added?`${kindTitle(item)} added`:summary(before,made,id)),behind=noLongerTouches(made.plan,leftBehind(before,made));
   save(record(doc,made.plan),made.view,id);
   left=behind;
-  if(left&&drawing)warn(drawing.warnings);
-  done([what,...drawing?.warnings.filter(one=>one.id===id).map(one=>one.text)??[],left].filter(Boolean).join(' · '),next);
+  if(left)warn(warnings);
+  done([what,...warnings.filter(one=>one.id===id).map(one=>one.text)??[],left].filter(Boolean).join(' · '),next);
 }
 /** Makes and saves a change in one go. Returns whether it works. */
 function change(edits:Edit[],how:How='other',id=selected,text='',next=''){
@@ -546,7 +628,7 @@ function restore(){
  * does not is dropped, and the reason stays until the next click or key.
  */
 function settle(){
-  const held=drag?.pan?undefined:drag;
+  const held=drag?.pan?undefined:drag,fields=[...document.querySelectorAll<HTMLInputElement>('#fields input,#plate-height')];
   if(held)drag=undefined;
   if(held?.room){
     guide('');
@@ -555,11 +637,11 @@ function settle(){
     return;
   }
   if(preview&&!wrong){keep();return;}
-  if(!wrong){if([...el('fields').querySelectorAll('input')].some(typingIn)||held?.moved)restore();return;}
+  if(!wrong){if(fields.some(typingIn)||held?.moved)restore();return;}
   const why=el('error').textContent??'',name=inPlan(doc.plan,selected)?`${objectName(doc.plan,selected)} stays as it was`:'';
   restore();
   if(name&&!why.startsWith(name))el('error').textContent=`${name}. ${why}`;
-  if(name)hint(`${name} · Properties tells why`);
+  if(name)hint(`${name} · ${reasons()}`);
   toldAt=turn;
 }
 /** Saves a finish at once. Returns why not. */
@@ -575,7 +657,8 @@ const finishes=mountFinishes(el('finishes'),chooseFinish);
 function inspect(){
   const wall=chosenWall(),o=chosenOpening(),room=chosenRoom(),item=chosenItem(),entity=wall??o??room??item,draws=isDrawing(tool)&&tool!=='Room';
   const fields=el('fields');
-  fields.oninput=null;
+  fields.oninput=null;refilled=true;
+  if(sockets.open){showFields(fields,'','');finishes.show(undefined);return;}
   options.show(tool,draws&&entity?objectName(doc.plan,selected):'');
   finishes.show(draws?undefined:room?{room}:item?{item}:undefined);
   if(draws){
@@ -628,7 +711,9 @@ function reading(edits:()=>Edit[],how:()=>How,id=selected){
   propose(made,how(),id);
 }
 // What is typed is saved when its field is left, and when anything else is pressed, also where that leaves the focus in the field.
-onLeaving(el('fields'),settle);
+onLeaving(el('fields'),settle);onLeaving(el('sockets-body'),settle);
+/** A field of the object that is selected. */
+const ownField=(target:EventTarget|null):boolean=>target instanceof HTMLInputElement&&(target.id==='plate-height'||el('fields').contains(target));
 // Keep the swatch under the pointer until click. On blur an invalid size gets
 // a longer explanation above the palette, which can move the intended target.
 el('finishes').addEventListener('mousedown',e=>{
@@ -667,7 +752,7 @@ inline.onkeydown=e=>{
 };
 document.addEventListener('click',e=>{
   if(e.target===inline||e.target instanceof Node&&el('finishes').contains(e.target))return;
-  if(!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))settle();
+  if(!ownField(e.target))settle();
 },true);
 function rotate(){
   const item=chosenItem();
@@ -678,10 +763,10 @@ function removeSelected(){
   const held=doc.plan.openings.filter(({host})=>host===selected),id=selected;
   if(held.length){
     error(heldBy(doc.plan,id,held),held.map(one=>one.id));
-    hint(`${objectName(doc.plan,id)} stays as it was · Properties tells why`);
+    hint(`${objectName(doc.plan,id)} stays as it was · ${reasons()}`);
     return false;
   }
-  const type=chosenWall()?'deleteWall':chosenRoom()?'unassignRoom':chosenItem()?'deleteItem':'deleteOpening',text=removed(doc.plan,id);
+  const type=chosenPlate()?'deletePlate':chosenWall()?'deleteWall':chosenRoom()?'unassignRoom':chosenItem()?'deleteItem':'deleteOpening',text=removed(doc.plan,id);
   let next:ReturnType<typeof previewProposal>;
   try{next=previewProposal(doc.plan,[{type,id}],doc.plan.revision);}
   catch(e){refuse(e,'delete');return false;}
@@ -704,13 +789,19 @@ function choose(id:string,at?:Point){
   space=!selected&&at&&base.faces.some(face=>!face.room&&contains(face.outline,at))?at:undefined;
   error('');note('');
   element.replaceChildren(new Option('Choose from the list',''),
-    ...[...doc.plan.walls,...doc.plan.openings,...doc.plan.rooms,...doc.plan.items].map(one=>new Option(caption(doc.plan,one.id),one.id)));
+    ...[...doc.plan.walls,...doc.plan.openings,...doc.plan.rooms,...doc.plan.items,...doc.plan.plates??[]].map(one=>new Option(caption(doc.plan,one.id),one.id)));
   element.value=selected;
   const floor=space&&base.faces.find(face=>space&&contains(face.outline,space));
   guide(floor?floorGuide(floor.outline):'');
+  if(sockets.open)sockets.chose();
   inspect();paint();
 }
 function select(id:string,at?:Point){
+  if(doc.plan.plates?.some(one=>one.id===id)){
+    if(sockets.open)choose(id);else openSockets(id);
+    if(model)markScene();
+    return;
+  }
   setTool('Select');choose(id,at);
   if(model)hintScene();
   if(space){hint('This space has no name yet · Type one under Properties');note('This space has no name yet. Open the panel to name it.');}
@@ -903,6 +994,7 @@ const pixel=()=>span/zoom/svg.clientWidth;
 function aim(e:MouseEvent,free=e.altKey){
   if(tool==='Wall')snap(e,free);
   else if(tool==='Room'){pointer=e;guide(cornerGuide(cornerAt(e,undefined,undefined,free),doc.plan,pixel()));}
+  else if(sockets.adding){pointer=e;plateGhost(world(e),free);}
   else if(placing){pointer=e;const {x,y}=world(e);showLanding({x:Math.round(x),y:Math.round(y)},free);}
 }
 function snap(e:MouseEvent,free=e.altKey){
@@ -1021,7 +1113,7 @@ function lifted(e:PointerEvent){
   if(!tap)return;
   drag=undefined;press(tap);
   // The finger is up again, so nothing is held and nothing points at the plan.
-  drag=undefined;pointer=undefined;
+  drag=undefined;pointer=undefined;sockets.paint();
 }
 function press(e:PointerEvent){
   if(drag||e.button!==0)return;
@@ -1034,6 +1126,14 @@ function press(e:PointerEvent){
     drag={pointer:e.pointerId,origin,center,item:undefined,pan:true,moved:false};hold(e);return;
   }
   if(colouring){pickColour(id||base.faces.find(f=>contains(f.outline,origin))?.room?.id||'');return;}
+  if(sockets.open){
+    if(sockets.adding){placePlate(origin,e.altKey);return;}
+    const plate=doc.plan.plates?.find(one=>one.id===id);
+    // Held first, so that the plan does not move away under the pointer when the wall opens.
+    if(plate){drag={pointer:e.pointerId,origin,center,item:undefined,pan:false,moved:false,plate};hold(e);}
+    if((plate?.id??'')!==selected)choose(plate?.id??'');
+    hintSockets();return;
+  }
   const fieldId=target.closest('[data-field]')?.getAttribute('data-field');
   if(fieldId&&tool==='Select'&&input(fieldId)){
     editSize(input(fieldId),e.clientX,e.clientY);return;
@@ -1095,6 +1195,14 @@ svg.onpointermove=e=>{
   }
   if(activeDrag.room){stretch(e);return;}
   if(activeDrag.item){dragItem(p,e.altKey);return;}
+  if(activeDrag.plate){
+    const {plate,origin}=activeDrag,dx=p.x-origin.x,dy=p.y-origin.y;
+    if(!activeDrag.moved&&Math.hypot(dx,dy)<4*pixel())return;
+    activeDrag.moved=true;
+    // A little in front of its wall, so that it is clear which room is meant.
+    const {x,y,nx,ny}=plateSpot(doc.plan,plate);
+    sockets.drag(plate,{x:x+nx*100+dx,y:y+ny*100+dy},e.altKey||!input('snap').checked);return;
+  }
   const o=chosenOpening(),w=chosenWall()??doc.plan.walls.find(w=>w.id===o?.host);
   if(!w)return;
   const r=axis(w),k=o?r.along:r.across,step=e.altKey||!input('snap').checked?Math.round:onGrid;
@@ -1171,10 +1279,10 @@ svg.onpointerup=e=>{
   if(drag?.pointer!==e.pointerId)return;
   if(drag.pan){drag=undefined;return;}
   const {room,moved:far}=drag,{x,y}=world(e);
-  settle();
+  settle();sockets.paint();
   if(room&&(far?doc.plan.rooms.some(({id})=>id===room.id):nameSpace({x:Math.round(x),y:Math.round(y)})))askName(e.pointerType==='touch');
 };
-svg.onpointerleave=()=>{pointer=undefined;if(placing||tool==='Room'&&!drag)guide('');};
+svg.onpointerleave=()=>{pointer=undefined;if(placing||sockets.adding||tool==='Room'&&!drag)guide('');};
 // The browser's menu would end a drag that is still held.
 svg.oncontextmenu=e=>{if(drag)e.preventDefault();};
 svg.onlostpointercapture=svg.onpointercancel=e=>{
@@ -1212,22 +1320,22 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){stepOut(e.target);return;}
   // A key that acts on the plan ends a drag that is still held.
   if(!['Shift','Control','Meta','Alt'].includes(e.key)&&drag&&!drag.pan)settle();
-  const onView=e.target===svg||model&&e.target===sceneBox.querySelector('canvas');
+  const onView=e.target===svg||e.target===el('elevation')||model&&e.target===sceneBox.querySelector('canvas');
   if(e.key.toLowerCase()==='d'&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(onView||e.target===document.body||movable()&&!(e.target instanceof HTMLInputElement))){
     e.preventDefault();duplicate();return;
   }
-  if(!onView&&!(e.target instanceof HTMLInputElement&&el('fields').contains(e.target)))return;
-  if(placing&&onView&&(e.key==='Enter'||e.key.startsWith('Arrow'))){
+  if(!onView&&!ownField(e.target))return;
+  if((placing||sockets.adding)&&onView&&(e.key==='Enter'||e.key.startsWith('Arrow'))){
     e.preventDefault();
     const count=base.faces.length;
-    if(!count){error('Furniture needs a room. Draw walls around one first.');return;}
+    if(!count){error(`${placing?'Furniture':'This'} needs a room. Draw walls around one first.`);return;}
     if(e.key!=='Enter')roomIndex=(roomIndex+count+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1))%count;
     const face=base.faces[roomIndex];if(!face)return;
     const size=clearSize(face);
     const anchor=face.room?.anchor??(size?{x:Math.round(size.minX+size.width/2),y:Math.round(size.minY+size.height/2)}:undefined);
     if(!anchor){error('The keys need a name for this room. Name it with Room first, or click the place you want.');return;}
-    if(e.key==='Enter')placeFurniture(anchor);
-    else{error('');scene?.point(face.room?.id??`face:${roomIndex}`);if(!model)showLanding(anchor,false);hint(`${face.room?.name??`Space ${roomIndex+1}`} · Enter places it here · Arrows change room`);}
+    if(e.key==='Enter'){if(placing)placeFurniture(anchor);else placePlate(anchor);}
+    else{error('');scene?.point(face.room?.id??`face:${roomIndex}`);if(sockets.adding)plateGhost(anchor,false);else if(!model)showLanding(anchor,false);hint(`${face.room?.name??`Space ${roomIndex+1}`} · Enter places it here · Arrows change room`);}
     return;
   }
   if(e.key==='Enter'){
@@ -1264,11 +1372,12 @@ document.addEventListener('keydown',e=>{
 function stepOut(target:EventTarget|null){
   const field=target instanceof HTMLInputElement?target:undefined;
   if(drag)cancel();
-  else if(field&&el('fields').contains(field)&&(preview||wrong||typingIn(field))){
+  else if(field&&ownField(field)&&(preview||wrong||typingIn(field))){
     error('');restore();if(selected)hint(`${objectName(doc.plan,selected)} is as it was`);
     if(field.isConnected)field.select();
   }
   else if(field&&el('tool-options').contains(field)&&typingIn(field)){field.value=field.defaultValue;field.select();}
+  else if(sockets.adding)addPlate();
   else if(placing){arm();svg.style.cursor='default';error('');note('');furniture.focusPicked();hint('Nothing was placed. Choose another object, or press Esc to close the panel.');}
   else if(row){
     const walls=rowWalls().length;
@@ -1278,6 +1387,8 @@ function stepOut(target:EventTarget|null){
   else if(el('error').textContent&&!isDrawing(tool))error('');
   else if(tool!=='Select')select(selected);
   else if(furniture.open)closeFurniture();
+  else if(sockets.open&&selected){choose('');hintSockets();if(model)markScene();}
+  else if(sockets.open)setTool('Select');
   else select('');
   // The field that was in use may be gone. The keys then act on what is selected.
   if(target instanceof HTMLElement&&target!==document.body&&document.activeElement===document.body)focusDrawing();
@@ -1285,13 +1396,23 @@ function stepOut(target:EventTarget|null){
 /** Arrow keys that follow each other quickly are one step to undo. `by` is how far a wall went since the first of them. */
 let burst:{readonly at:Project;readonly id:string;readonly time:number;readonly by:number;readonly from:ReturnType<typeof saved>}|undefined;
 const BURST_MS=1000;
-const sameHome=(a:Plan,b:Plan)=>(['walls','openings','rooms','items'] as const).every(kind=>a[kind]===b[kind]||JSON.stringify(a[kind])===JSON.stringify(b[kind]));
+const sameHome=(a:Plan,b:Plan)=>(['walls','openings','rooms','items','plates'] as const).every(kind=>a[kind]===b[kind]||JSON.stringify(a[kind])===JSON.stringify(b[kind]));
 /** Moves the selection with an arrow key and saves it. */
-function push(e:KeyboardEvent){
+function push(e:KeyboardEvent,alongWall=false){
   const going=burst&&burst.at===doc&&burst.id===selected&&performance.now()-burst.time<BURST_MS?burst:undefined,steps=e.shiftKey?10:1;
   const item=chosenItem(),o=chosenOpening(),w=chosenWall()??doc.plan.walls.find(wall=>wall.id===o?.host);
+  const plate=chosenPlate();
   let edit:Edit,how:How='other',by=going?.by??0;
-  if(item){
+  if(plate){
+    // In 3D the arrows move the camera.
+    if(model)return;
+    e.preventDefault();
+    const [dx,dy]=PLAN_STEPS[e.key]??[0,0],{nx,ny}=plateSpot(doc.plan,plate),right=alongWall?dx:dx*ny-dy*nx,up=alongWall?-dy:0;
+    if(!right&&!up){hint('It is on this wall. The other arrows slide it along, and a drag takes it to any wall.');return;}
+    const next=sockets.step(plate,right*stepped(0,steps),up?stepped(plate.height,up*steps)-plate.height:0);
+    if(!next){hint(up?'It cannot go further that way. A door, a window, the floor or the ceiling is there.':'There is no free wall further that way.');return;}
+    edit={type:'updatePlate',plate:next};
+  }else if(item){
     if(item.locked)return;
     e.preventDefault();
     const step=stepped(0,steps),[x,y,width,depth]=item.footprint;
@@ -1323,8 +1444,8 @@ function push(e:KeyboardEvent){
   save(going?amend(doc,made.plan):record(doc,made.plan),made.view);
   burst={at:doc,id:selected,time:performance.now(),by,from};
   left=noLongerTouches(doc.plan,leftBehind(before,saved()));
-  if(left&&drawing)warn(drawing.warnings);
-  done([summary(from,saved(),selected),...drawing?.warnings.filter(({id})=>id===selected).map(({text})=>text)??[],left].filter(Boolean).join(' · '));
+  if(left)warn(warnings);
+  done([summary(from,saved(),selected),...warnings.filter(({id})=>id===selected).map(({text})=>text)??[],left].filter(Boolean).join(' · '));
 }
 
 const dialog=el<HTMLDialogElement>('dialog');

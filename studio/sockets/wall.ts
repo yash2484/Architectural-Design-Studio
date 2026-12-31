@@ -93,16 +93,16 @@ const FRONTS:Readonly<Partial<Record<FurnitureKind,Art>>>={
   'air-conditioner':(w,h,low)=>`${box(0,low,w,h-low,'#fff',40)}${box(50,low+30,w-100,40,METAL,10)}`,
   'water-heater':(w,h,low)=>`${box(0,low,w,h-low,'#fff',w*.3)}<circle cx="${w/2}" cy="${-low-90}" r="26" fill="${INK}"/>`,
 };
-const SIDE_FILL:Readonly<Partial<Record<FurnitureKind,string>>>={bed:WHITE,sofa:LINEN,armchair:LINEN,fridge:METAL,bathtub:'#fff',toilet:'#fff','washing-machine':'#f7f7f5',counter:SAGE,'sink-counter':SAGE,'hob-counter':SAGE,'wall-cabinet':SAGE,'tall-cabinet':SAGE};
+const SIDE_FILL:Readonly<Partial<Record<FurnitureKind,string>>>={bed:WHITE,sofa:LINEN,armchair:LINEN,fridge:METAL,bathtub:'#fff',toilet:'#fff','washing-machine':'#f7f7f5',counter:SAGE,'sink-counter':SAGE,'hob-counter':SAGE,'wall-cabinet':SAGE,'tall-cabinet':SAGE,'air-conditioner':'#fff',tv:INK,'water-heater':'#fff'};
 function art({item,from,to,low,high,front}:Elevation['items'][number]){
   const kind=furnitureKind(item),draw=front||kind==='plant'||kind==='floor-lamp'||kind==='table-lamp'||kind==='side-table'?kind&&FRONTS[kind]:undefined;
   return draw?draw(to-from,high,low):box(0,low,to-from,(kind==='bed'?560:high)-low,(kind&&SIDE_FILL[kind])??WOOD,20);
 }
 
-/** How the wall lies in a picture of this many pixels: how many millimetres a pixel is, and where its left end is. */
+/** How the wall lies in a picture of this many pixels: in the middle, and how many millimetres a pixel is. */
 export function layWall({length:wide}:Elevation,width:number,height:number){
-  const pixel=Math.max(wide/Math.max(1,width-150),(CEILING_MM+60)/Math.max(1,height-34)),left=-(width*pixel-wide)/2;
-  return {pixel,left,top:-CEILING_MM-14*pixel,viewBox:`${left} ${-CEILING_MM-14*pixel} ${width*pixel} ${height*pixel}`};
+  const pixel=Math.max(wide/Math.max(1,width-150),(CEILING_MM+60)/Math.max(1,height-34)),left=-(width*pixel-wide)/2,top=-(height*pixel+CEILING_MM)/2;
+  return {pixel,viewBox:`${left} ${top} ${width*pixel} ${height*pixel}`};
 }
 
 /** The wall as markup, with measurements for the selected plate. */

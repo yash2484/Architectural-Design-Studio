@@ -85,12 +85,15 @@ export function usualHeight(plan:Plan,view:View,plate:Plate):number{
   return known??{board:USUAL_MM.board,socket:USUAL_MM.socket,usb:USUAL_MM.socket,power:USUAL_MM.fridge,tv:USUAL_MM.tv,network:USUAL_MM.wifi}[kind];
 }
 
+/** Lamps on small tables have no name of their own. */
+const lampName=(plan:Plan,item:Item)=>ON_TABLES.has(furnitureKind(item))?`Lamp on ${itemName(plan,item)}`:itemName(plan,item);
+const ON_TABLES:ReadonlySet<FurnitureKind|undefined>=new Set<FurnitureKind>(['nightstand','side-table']);
 /** What a switch turns on: one lamp by its name, or "3 ceiling lights". */
 export function runsName(plan:Plan,runs:readonly string[]|undefined):string{
   const items=(runs??[]).flatMap(id=>plan.items.filter(item=>item.id===id)),kinds=new Set(items.map(furnitureKind));
   if(!items.length)return 'nothing yet';
-  if(items.length>1&&kinds.size===1){const name=furnitureName([...kinds][0]);return name?`${items.length} ${name}s`:`${items.length} lamps`;}
-  return listed(items.map(item=>itemName(plan,item)));
+  if(items.length>1&&kinds.size===1){const name=furnitureName([...kinds][0]);return name?`${items.length} ${ON_TABLES.has([...kinds][0])?`lamps on ${name}s`:`${name}s`}`:`${items.length} lamps`;}
+  return listed(items.map(item=>lampName(plan,item)));
 }
 /** One use of a plate in a sentence or list. */
 export const moduleName=(plan:Plan,{kind,runs}:Module)=>kind==='switch'?runs?.length?`switch for ${runsName(plan,runs)}`:'spare switch':kind==='fan'?`control for ${runs?.length?runsName(plan,runs):'a ceiling fan'}`:MODULE_NAMES[kind].replace(/^(?![A-Z]{2})./,first=>first.toLowerCase());
@@ -110,7 +113,7 @@ export function choices(plan:Plan,view:View,plate:Plate,{kind,runs=[]}:Module):C
     const items=plan.items.filter(item=>right(item)&&contains(face.outline,middle(item))),place=face===room?'':` in ${face.room?.name??'a space without a name'}`;
     const groups=new Map<string,Item[]>();
     for(const item of items){const of=furnitureKind(item)??'';groups.set(of,[...groups.get(of)??[],item]);}
-    return [...[...groups.values()].filter(({length})=>length>1).map(all=>({name:`All ${runsName(plan,all.map(({id})=>id))}${place}`,runs:all.map(({id})=>id)})),...items.map(item=>({name:`${itemName(plan,item)}${place}`,runs:[item.id]}))];
+    return [...[...groups.values()].filter(({length})=>length>1).map(all=>({name:`All ${runsName(plan,all.map(({id})=>id))}${place}`,runs:all.map(({id})=>id)})),...items.map(item=>({name:`${lampName(plan,item)}${place}`,runs:[item.id]}))];
   });
   const same=(a:readonly string[],b:readonly string[])=>a.length===b.length&&a.every(id=>b.includes(id));
   return [{name:kind==='fan'?'A fan you add later':'A lamp you add later',runs:[]},...runs.length&&!found.some(one=>same(one.runs,runs))?[{name:runsName(plan,runs),runs}]:[],...found];
