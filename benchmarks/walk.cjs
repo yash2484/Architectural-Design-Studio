@@ -376,6 +376,9 @@ async function switches(browser,url,errors){
   const app=await enter(browser,url,{viewport:{width:1280,height:720},reducedMotion:'reduce'},errors),{p,at,canvas,still,hint,picture,start,go,press,exact,click}=app;
   try{
     await at('plan').click();await at('Sockets').click();await p.locator('[data-do=suggest]').click();await p.getByText('Saved locally',{exact:true}).waitFor();
+    // Two switches in the entry that share a lamp.
+    await p.locator('details[data-room=hall] summary').click();await p.locator('details[data-room=hall] .line').first().click();
+    await p.locator('[data-runs="0"]').selectOption({label:'Ceiling light 2'});await p.locator('[data-runs="1"]').selectOption({label:'All 3 ceiling lights'});await p.getByText('Saved locally',{exact:true}).waitFor();
     const home={...willowPlan,...await exact()},view=analyze(home),box=home.plates.filter(plate=>plate.modules[0].runs?.length===1&&plate.height<1000&&plateSpot(home,plate).x<3800).sort((a,b)=>plateSpot(home,a).x-plateSpot(home,b).x).at(-1);
     /** The middle of one part of a plate, in the plan. The right of someone who looks at the wall is a quarter turn from where it faces. */
     const part=(plate,module)=>{const {x,y,nx,ny}=plateSpot(home,plate),cell=plateFace(plate).cells.find(({index})=>index===module);return [x+ny*cell.x,y-nx*cell.x,plate.height+cell.y];};
@@ -395,6 +398,8 @@ async function switches(browser,url,errors){
     await go('living');await press('l');await still();assert.equal(await hint(),'In Living, the lamps with a switch are off','the lamp on the side table has none');await press('l');await still();assert.equal(await hint(),'In Living, the lamps with a switch are on');
     await go('bedroom-1');await click('walk-evening');await click('walk-evening');assert.match(await hint(),/^It is evening\. 2 lamps are off\./);
     await press('l');await still();await p.mouse.move(5,5);alike(all,await picture());
+    await go('hall');for(const now of ['off','on']){await press('l');await still();assert.match(await hint(),new RegExp(`are ${now}$`));}
+    await click('walk-evening');await click('walk-evening');assert.match(await hint(),/all lamps are on/,'none stays off when switches share a lamp');
     assert.deepEqual({...willowPlan,...await exact()},home,'the plan stays as it was');
   }catch(error){console.error('walk, switches',await hint().catch(()=>''));if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/switches.png`});throw error;}finally{await app.context.close();}
 }

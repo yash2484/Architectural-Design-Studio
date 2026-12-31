@@ -45,7 +45,7 @@ import {mountWalkMap} from './walk-map.ts';
 import {mountTrace} from './plan/trace.ts';
 import {type Kind,problemText} from './sockets/panel.ts';
 import {mountSockets} from './sockets/tool.ts';
-import {roomSwitches,runsName,switchText} from './sockets/words.ts';
+import {roomLamps,runsName,switchText} from './sockets/words.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
 const button=(id:string)=>el<HTMLButtonElement>(id);
@@ -383,10 +383,10 @@ function showAim(x:number,y:number){
 }
 /** Without a mouse, one key changes all lamps of the room. */
 function switchRoom(){
-  const all=scene&&roomSwitches(doc.plan,base,here,scene.switchedOn);
-  if(!all){tell(here?`No switch turns on a lamp in ${roomName(here)}. Place one with Sockets in Plan.`:'Go into a room to use its switches.');return;}
-  for(const {plate,module} of all.press)scene?.press(plate,module);
-  tell(`${all.some?`In ${roomName(here)}, the lamps with a switch`:`The lamps in ${roomName(here)}`} are ${all.on?'on':'off'}`);
+  const {switched,others}=roomLamps(doc.plan,base,here),off=scene?.lampsOff(),on=!switched.some(id=>!off?.has(id));
+  if(!switched.length){tell(here?`No switch turns on a lamp in ${roomName(here)}. Place one with Sockets in Plan.`:'Go into a room to use its switches.');return;}
+  scene?.turn(switched,on);
+  tell(`${others?`In ${roomName(here)}, the lamps with a switch`:`The lamps in ${roomName(here)}`} are ${on?'on':'off'}`);
 }
 const walker:WalkApp={
   room(id){

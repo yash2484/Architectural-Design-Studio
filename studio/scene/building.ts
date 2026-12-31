@@ -826,6 +826,12 @@ export class BuildingModel {
     if (on !== undefined && this.#building?.switched()) this.#show();
     return on;
   }
+  /** Turns lamps on or off together. */
+  turn(lamps: readonly string[], on: boolean) {
+    if (!this.#plan) return;
+    this.switches.turn(this.#plan, lamps, on);
+    if (this.#building?.switched()) this.#show();
+  }
   /** Whether what a switch runs is on. */
   isOn(plate: string, module: number): boolean | undefined { return this.#plan && this.switches.isOn(this.#plan, plate, module); }
 

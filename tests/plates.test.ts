@@ -153,3 +153,7 @@ describe("what needs a look", () => {
     assert.ok(!feeds(fed, analyze(fed), { ...plate, modules: [{ kind: "usb" }] }, fridge));
   });
 });
+
+test("a damaged list of plates is refused with words for people", () => {
+  for (const plates of [{}, "none", 3, null, [null], ["plate"]]) assert.throws(() => analyze({ ...willowPlan, plates } as unknown as Plan), /^Error: Invalid list of switches and sockets$/);
+});

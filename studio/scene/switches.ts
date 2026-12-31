@@ -47,4 +47,17 @@ export class Switches {
     for (const id of this.#run(plan, module)) if (before) this.#off.add(id); else this.#off.delete(id);
     return !before;
   }
+
+  /** Brings some lamps to one state, whatever overlaps their switches have. One rocker moves for each lamp that changes. */
+  turn(plan: Pick<Plan, "items" | "plates">, lamps: readonly string[], on: boolean) {
+    const change = new Set(this.#run(plan, { kind: "switch", runs: lamps }).filter(id => this.#off.has(id) === on));
+    for (const id of change) if (on) this.#off.delete(id); else this.#off.add(id);
+    for (const { id, modules } of plan.plates ?? []) for (const [index, { kind, runs = [] }] of modules.entries()) {
+      if (kind !== "switch" || !runs.some(run => change.has(run))) continue;
+      for (const run of runs) change.delete(run);
+      const turned = this.#turned.get(id) ?? new Set<number>();
+      this.#turned.set(id, turned);
+      if (!turned.delete(index)) turned.add(index);
+    }
+  }
 }

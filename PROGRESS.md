@@ -1,7 +1,7 @@
 # Project progress
 
-**Now:** Switches and sockets are built on `feat/sockets`: the tool in Plan, plates in 3D, working switches in a walk, and pages for the electrician. The independent review comes next.
-**Next:** Fix what the review and the first testers find. Then two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
+**Now:** Switches and sockets are built on `feat/sockets`: the tool in Plan, plates in 3D, working switches in a walk, and pages for the electrician. The independent review of `d3b8c16` failed it with two blocking findings. Both are fixed and wait for the reviewer's second look.
+**Next:** Merge PR 19 after a pass and Yash's yes. Fix what the first testers find. Then two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
 **Waiting on you:** Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
 ## 2026-12-31 — Switches and sockets
@@ -23,7 +23,19 @@ Yash chose the view of the wall below the plan (option A) and plates as in India
 - A project saved by the live version opened, and Undo went back through a suggestion after a reload. A second tab was told about a conflict. Plain http and a backup with 66 plates worked.
 - Dragging walls in Banyan without plates took the same time as on `main`, measured in turns. The laptop ran at 1.5 of its 2.7 GHz, so wall `hall-east` was over 50 ms at the 95th percentile on both: 70 to 81 ms here and 69 to 70 ms on `main`. With 66 plates it took 73 ms. Dragging a plate took 51 ms on the plan and 67 ms on the wall.
 
-**Known limits:** On A4 in feet, the pages of Banyan are crowded. A lamp plugged into a socket has no switch, so it stays on. While building, one long scripted sweep of the mouse over a walk ended in a browser crash. 1,200 more moves did not repeat it, and the cause is not known.
+**Known limits:** On A4 in feet, the pages of Banyan are crowded. A lamp plugged into a socket has no switch, so it stays on. While building, one long scripted sweep of the mouse over a walk ended with "Target crashed". The time limit of a script gives the same message when it closes the browser, which is the likely cause but not proven for that run.
+
+**Independent review of `d3b8c16`: FAIL.** A non-author Opus 5.6 reviewer ran the tests, three journeys and 1,066 random homes, and drove the build at two sizes. Its findings, and what was done:
+
+1. *Blocking.* **Suggest again** brought a second plate for one that somebody had changed. With all 28 plates of Willow raised by 50 mm it made 45. Now the suggestion is first worked out as if the user had no plates. Each of theirs then stands for the one it is most like, and only the rest is placed. In random homes with some or all plates changed, 635 of 730 homes got too many before. Now 3 of 596 do, where the script had moved a plate through a wall into the next room, so the old room needs one again.
+2. *Blocking.* The key L left lamps off and said they were on, when two switches share a lamp. It now sets the lamps of the room together.
+3. The style of the tool changed the checkboxes in Export, and, found while fixing it, the button **More layouts**. All its styles now stay inside its panel. Every element in both dialogs has the same style as on `main` at 1280 and 390 px.
+4. A backup with a damaged list of plates was refused with a technical message. It now says what is wrong.
+5. In 9 of 770 random homes a switchboard was behind an open door. Now in none of 1,012.
+
+Two more faults turned up while fixing these. A plate on the other side of a thin wall counted for a bed or counter on this side. And where no socket could reach a cooktop, three useless ones were placed. Both have tests or are covered by the random homes.
+
+**Checks after the fixes:** `npm run check` passed with 778 unit tests and the 6 speed limits, and so did every journey group. Two recovery checks timed out while the plan and 3D groups ran at the same time. The plan group passed alone. `sockets` now changes a plate and suggests again, and the walk uses L on two switches that share a lamp. The reviewer has not seen the fixes yet.
 
 **Not checked:** the usual heights by an electrician, Safari, Firefox, a real phone, a printer, a screen reader and AutoCAD.
 

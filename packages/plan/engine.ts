@@ -40,6 +40,7 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
     throw new Error("Invalid revision or level");
   }
   if (plan.furnished !== undefined && plan.furnished !== true) throw new Error("Invalid furnished mark");
+  if (plan.plates !== undefined && (!Array.isArray(plan.plates) || !plan.plates.every(plate => plate && typeof plate === "object"))) throw new Error("Invalid list of switches and sockets");
   const ids = new Set<string>();
   for (const entity of [plan.level,...plan.walls,...plan.openings,...plan.items,...plan.rooms,...plan.plates??[]]) {
     const {id} = entity;

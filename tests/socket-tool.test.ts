@@ -11,7 +11,8 @@ import { changeBetween, removed, summary } from "../studio/plan/messages.ts";
 import { marks } from "../studio/sockets/marks.ts";
 import { boardFor, byRoom, details, foundText, overview, problemText } from "../studio/sockets/panel.ts";
 import { drawWall, elevation, layWall } from "../studio/sockets/wall.ts";
-import { about, roomSwitches, switchText } from "../studio/sockets/words.ts";
+import { Switches } from "../studio/scene/switches.ts";
+import { about, roomLamps, switchText } from "../studio/sockets/words.ts";
 
 const ids = () => { let i = 0; return (kind: string) => `${kind}-new-${++i}`; };
 const change = (plan: Plan, ...edits: readonly Edit[]) => applyProposal(plan, edits, plan.revision);
@@ -132,31 +133,37 @@ describe("switches in a walk", () => {
     assert.match(switchText(wired.plan, undefined, true), /turns nothing on yet/);
   });
 
-  test("one key turns all lamps of a room off and then on, and presses only one of two switches for the same lamps", () => {
-    const { plan, view } = wired, off = new Set<string>(), runs = (plate: string, module: number) => plan.plates?.find(({ id }) => id === plate)?.modules[module]?.runs ?? [];
-    const on = (plate: string, module: number) => runs(plate, module).some(id => !off.has(id));
-    const press = (room: string) => {
-      const all = roomSwitches(plan, view, room, on);
-      for (const { plate, module } of all?.press ?? []) { const was = on(plate, module); for (const id of runs(plate, module)) if (was) off.add(id); else off.delete(id); }
-      return all;
-    };
+  test("one key turns all lamps of a room with a switch off and then on", () => {
+    const { plan, view } = wired, switches = new Switches();
     for (const { room } of view.faces) {
       assert.ok(room);
-      const first = press(room.id);
-      assert.ok(first && !first.on && first.press.length, room.name);
-      assert.equal(first.some, ["Living", "Bedroom 2"].includes(room.name), `${room.name}: whether a lamp there has no switch`);
-      const lamps = first.press.flatMap(({ plate, module }) => runs(plate, module));
-      assert.equal(new Set(lamps).size, lamps.length, `${room.name}: each lamp is switched once`);
-      assert.ok(lamps.every(id => off.has(id)));
-      const second = press(room.id);
-      assert.ok(second?.on);
-      assert.equal(off.size, 0, `${room.name} is as it was`);
+      const { switched, others } = roomLamps(plan, view, room.id), before = [...switches.off];
+      assert.ok(switched.length, room.name);
+      assert.equal(others > 0, ["Living", "Bedroom 2"].includes(room.name), `${room.name}: whether a lamp there has no switch`);
+      switches.turn(plan, switched, false);
+      assert.ok(switched.every(id => switches.off.has(id)));
+      switches.turn(plan, switched, true);
+      assert.deepEqual([...switches.off], before, `${room.name} is as it was`);
     }
-    // With one lamp off already, the rest goes off too.
-    const living = view.faces.find(({ room }) => room?.name === "Living")?.room?.id ?? "", one = roomSwitches(plan, view, living, on)?.press[0];
-    assert.ok(one);
-    for (const id of runs(one.plate, one.module)) off.add(id);
-    assert.equal(press(living)?.on, false);
-    assert.equal(roomSwitches(willowPlan, analyze(willowPlan), living, on), undefined);
+    assert.deepEqual(roomLamps(willowPlan, analyze(willowPlan), view.faces[0]?.room?.id ?? "").switched, []);
+  });
+
+  test("it works with switches that share lamps, and moves no rocker without need", () => {
+    const switched = wired.plan.items.filter(({ kind }) => kind === "ceiling-light").map(({ id }) => id).slice(0, 3);
+    assert.equal(switched.length, 3);
+    const plan = { ...wired.plan, plates: [{ id: "one", host: "north", side: "positive", offset: 3000, height: 1200, modules: [{ kind: "switch", runs: switched.slice(1, 2) }, { kind: "switch", runs: switched }] }] } as Plan, switches = new Switches();
+    for (const on of [false, true, false, true]) {
+      switches.turn(plan, switched, on);
+      assert.equal(switches.off.size, on ? 0 : switched.length);
+      assert.equal(switches.isOn(plan, "one", 0), on);
+      assert.equal(switches.isOn(plan, "one", 1), on);
+    }
+    // With one lamp off already, only the others change.
+    switches.press(plan, "one", 0);
+    switches.turn(plan, switched, false);
+    assert.equal(switches.off.size, switched.length);
+    const stood = [0, 1].map(i => switches.position({ id: "one" }, i));
+    switches.turn(plan, switched, false);
+    assert.deepEqual([0, 1].map(i => switches.position({ id: "one" }, i)), stood);
   });
 });

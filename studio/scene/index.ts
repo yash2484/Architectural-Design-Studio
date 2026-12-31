@@ -65,6 +65,8 @@ export interface SceneHandle {
   evening(on: boolean): void;
   /** Presses a switch or a fan control, also outside a walk. `module` is its place in `modules` of the plate. Returns whether what it runs is on now, or nothing where there is no such switch. */
   press(plate: string, module: number): boolean | undefined;
+  /** Turns these lamps on or off together, as somebody would with their switches. */
+  turn(lamps: readonly string[], on: boolean): void;
   /** Whether what a switch runs is on. A switch that runs nothing to see tells its own position. */
   switchedOn(plate: string, module: number): boolean | undefined;
   /** The lamps and ceiling fans of the plan that are off. Everything is on at first, and it lasts as long as the scene. */
@@ -336,12 +338,15 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   spot.visible = false;
   scene.add(spot);
 
-  const press = (plate: string, module: number) => {
-    const on = disposed ? undefined : model.press(plate, module);
-    if (on === undefined) return undefined;
+  const relight = () => {
     // Without a graphics context the new light comes with the next one.
     if (within && !lost) interior?.relight(model);
     requestRender();
+  };
+  const press = (plate: string, module: number) => {
+    const on = disposed ? undefined : model.press(plate, module);
+    if (on === undefined) return undefined;
+    relight();
     walk.switched(plate, module, on);
     return on;
   };
@@ -550,6 +555,11 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     standAt: p => walk.on && walk.drop(p),
     push: (forward, right) => walk.push(forward, right),
     press,
+    turn(lamps, on) {
+      if (disposed) return;
+      model.turn(lamps, on);
+      relight();
+    },
     switchedOn: (plate, module) => model.isOn(plate, module),
     lampsOff: () => new Set(shown.plan.items.flatMap(({ id }) => model.switches.off.has(id) ? [id] : [])),
     evening(on) {

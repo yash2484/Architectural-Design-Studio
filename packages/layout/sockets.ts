@@ -42,6 +42,9 @@ const FIXED: ReadonlySet<FurnitureKind | undefined> = new Set<FurnitureKind>(["c
 const STANDING: ReadonlySet<FurnitureKind | undefined> = new Set<FurnitureKind>(["nightstand", "side-table", "table-lamp", "floor-lamp"]);
 export const isLamp = (item: Item) => { const kind = furnitureKind(item); return FIXED.has(kind) || STANDING.has(kind); };
 
+/** Whether a router can go here. The network socket behind a TV is for the TV. */
+const hasWifi = ({ modules }: Pick<Plate, "modules">) => modules.some(({ kind }) => kind === "network") && !modules.some(({ kind }) => kind === "tv");
+
 /** Which of the wishes still make sense in this home, and are not there already. */
 export function openWishes(plan: Plan, view: View): readonly Wish[] {
   const rooms = view.faces.map(face => ({ uses: usesOf(plan, face), kinds: new Set(itemsIn(plan, face).map(furnitureKind)) }));
@@ -52,7 +55,7 @@ export function openWishes(plan: Plan, view: View): readonly Wish[] {
     if (wish === "fans") return lacks("bedroom", "ceiling-fan") || lacks("living", "ceiling-fan");
     if (wish === "heater") return lacks("bath", "water-heater");
     if (wish === "tv") return rooms.some(({ kinds }) => kinds.has("sofa") && !kinds.has("tv") && !kinds.has("tv-unit"));
-    return rooms.length > 0 && !plan.plates?.some(({ modules, suggested }) => !suggested && modules.some(({ kind }) => kind === "network"));
+    return rooms.length > 0 && !plan.plates?.some(plate => !plate.suggested && hasWifi(plate));
   });
 }
 
@@ -73,18 +76,43 @@ interface Side { readonly wall: Wall; readonly side: Plate["side"]; readonly nx:
 /** A plate belongs to a piece that stands no farther from its wall. */
 const ARM_MM = 700;
 
+/** Everything a suggestion takes care of has a name, such as one side of a bed. This says which are needed, and which plate of the user does it already. */
+type Needs = ReadonlyMap<string, { readonly own: Plate; /** All plates of the user in that room. */ readonly around: readonly Plate[] } | undefined>;
+
 /** Collects what is suggested. Each step sees the furniture and plates that the steps before it brought. */
 class Home {
   plan: Plan;
   view: View;
   readonly edits: Edit[] = [];
+  /** The plate that does each task, by name. */
+  readonly tasks = new Map<string, string>();
   readonly #id: (kind: string) => string;
-  constructor(plan: Plan, id: (kind: string) => string) {
+  readonly #needs: Needs | undefined;
+  constructor(plan: Plan, id: (kind: string) => string, needs?: Needs) {
     this.plan = plan;
+    this.#needs = needs;
     this.view = analyze(plan);
     this.#id = id;
   }
   get plates() { return this.plan.plates ?? []; }
+
+  /** Does one task, unless a plate of the user does it already or nobody would need it without their plates. */
+  task(name: string, make: () => Plate | undefined): Plate | undefined {
+    const known = this.#needs?.get(name);
+    if (known) return known.own;
+    if (this.#needs && !this.#needs.has(name)) return undefined;
+    const made = make();
+    if (made) this.tasks.set(name, made.id);
+    return made;
+  }
+  /** Places a switchboard. Where the user has one already, it is only for what no switch in that room turns on. */
+  board(name: string, modules: readonly Module[], make: (modules: readonly Module[]) => Plate | undefined) {
+    const known = this.#needs?.get(name);
+    if (!known) { const made = make(modules); if (made) this.tasks.set(name, made.id); return; }
+    const done = new Set(known.around.filter(isBoard).flatMap(({ modules }) => modules.flatMap(({ runs = [] }) => runs)));
+    const rest = modules.flatMap((module): Module[] => { const runs = (module.runs ?? []).filter(id => !done.has(id)); return runs.length ? [{ ...module, runs }] : []; });
+    if (rest.length) make(rest);
+  }
 
   /** Nothing here moves a wall, so the rooms stay as they are and the engine checks everything once at the end. */
   add(modules: readonly Module[], find: (plate: Plate) => Plate | undefined): Plate | undefined {
@@ -93,6 +121,11 @@ class Home {
     this.plan = { ...this.plan, plates: [...this.plates, plate] };
     this.edits.push({ type: "createPlate", plate });
     return plate;
+  }
+  /** Takes back a plate that turned out to be of no use. */
+  drop(plate: Plate) {
+    this.plan = { ...this.plan, plates: this.plates.filter(other => other !== plate) };
+    this.edits.splice(this.edits.findIndex(edit => edit.type === "createPlate" && edit.plate === plate), 1);
   }
   /** Puts more on a suggested switchboard that is right beside a point, so that no two of them sit next to each other. */
   join(modules: readonly Module[], at: Point, room: Face, facing: readonly [number, number], within: number): Plate | undefined {
@@ -112,8 +145,14 @@ class Home {
     }
     return undefined;
   }
+  #doors: readonly ReturnType<typeof doorGeometry>[] | undefined;
+  /** Whether an open door covers a spot on a wall. */
+  behindDoor({ x, y, nx, ny }: Spot) {
+    this.#doors ??= this.plan.openings.flatMap(opening => { const cut = this.view.cuts.get(opening.id), wall = this.plan.walls.find(({ id }) => id === opening.host); return opening.kind === "door" && cut && wall ? [doorGeometry(opening, cut, axis(wall).horizontal)] : []; });
+    return this.#doors.some(door => intersectsSwing(door, [x + nx * 60 - 30, y + ny * 60 - 30, 60, 60]));
+  }
   /** Places a plate near a point, on the wall that looks the given way. It may give way by `most` millimetres. */
-  near(modules: readonly Module[], height: number, at: Point, room: Face, most: number, facing?: readonly [number, number]): Plate | undefined {
+  near(modules: readonly Module[], height: number, at: Point, room: Face, most: number, facing?: readonly [number, number], clear = false): Plate | undefined {
     for (const off of [0, 100, -100, 200, -200, 300, -300, 450, -450, 600, -600]) {
       if (Math.abs(off) > most) break;
       const made = this.add(modules, plate => {
@@ -121,7 +160,7 @@ class Home {
           const run = axis(wall), placed = slidePlate(this.plan, this.view, { ...plate, host: wall.id, side, height }, at[run.along] + off, 10);
           if (!placed) return [];
           const spot = plateSpot(this.plan, placed);
-          return roomAt(this.view, spot) === room ? [{ placed, along: Math.abs(spot.along - at[run.along] - off), far: Math.abs(spot[run.across] - at[run.across]) }] : [];
+          return roomAt(this.view, spot) === room && !(clear && this.behindDoor(spot)) ? [{ placed, along: Math.abs(spot.along - at[run.along] - off), far: Math.abs(spot[run.across] - at[run.across]) }] : [];
         }).filter(({ along, far }) => along <= Math.max(60, most) && far <= ARM_MM).sort((a, b) => a.far + a.along - b.far - b.along);
         return spots[0]?.placed;
       });
@@ -180,6 +219,49 @@ class Home {
   }
 }
 
+// What the user has already ------------------------------------------------------------------------
+
+/** Whether somebody who comes in finds switches here. Those at a bed are lower. */
+const isBoard = ({ height, modules }: Plate) => height >= 900 && modules.some(({ kind }) => kind === "switch" || kind === "fan");
+/** How far a plate of the user can be from the suggested one and still do the same, and between which heights. */
+const REACH: Readonly<Record<string, { readonly far: number; readonly low: number; readonly high: number }>> = {
+  bed: { far: 900, low: 200, high: 1500 }, counter: { far: 800, low: 800, high: 1700 }, basin: { far: 900, low: 700, high: 1800 }, desk: { far: 900, low: 200, high: 1500 },
+  sofa: { far: 2800, low: 0, high: 1100 }, lamp: { far: 1100, low: 0, high: 1100 }, wall: { far: Number.POSITIVE_INFINITY, low: 0, high: 1100 },
+};
+
+/**
+ * Compares the plates of the user with a suggestion that was made as if there were none. Each of theirs stands for one
+ * suggested plate at most, the one that is most like it. So a plate that was moved or changed does not come back.
+ */
+function needsOf(ideal: Home, kept: readonly Plate[]): Needs {
+  const { plan, view, tasks } = ideal, names = new Map<string, string[]>();
+  for (const [name, id] of tasks) names.set(id, [...names.get(id) ?? [], name]);
+  const placed = (plate: Plate) => { const spot = plateSpot(plan, plate); return { plate, spot, room: roomAt(view, spot), runs: new Set(plate.modules.flatMap(({ runs = [] }) => runs)), uses: plate.modules.map(({ kind, runs = [] }) => `${kind} ${[...runs].sort()}`) }; };
+  type Placed = ReturnType<typeof placed>;
+  const away = (a: Placed, b: Placed) => Math.hypot(a.spot.x - b.spot.x, a.spot.y - b.spot.y);
+  const does = (own: Placed, wanted: Placed, name: string) => {
+    const [kind = ""] = name.split(" "), far = away(own, wanted), { height, modules } = own.plate;
+    if (kind === "wifi") return hasWifi(own.plate);
+    if (kind === "board") return isBoard(own.plate) && ([...wanted.runs].some(id => own.runs.has(id)) || own.room === wanted.room && far < 1500);
+    const reach = REACH[kind];
+    return !!reach && own.room === wanted.room && far <= reach.far && height >= reach.low && height <= reach.high && modules.some(({ kind }) => kind === "socket" || kind === "usb");
+  };
+  const cost = (own: Placed, wanted: Placed) => {
+    const alike = own.uses.filter(use => wanted.uses.includes(use)).length / Math.max(1, own.uses.length, wanted.uses.length), turned = own.spot.nx !== wanted.spot.nx || own.spot.ny !== wanted.spot.ny;
+    return (hasWifi(own.plate) && hasWifi(wanted.plate) ? -1e6 : 0) + away(own, wanted) + Math.abs(own.plate.height - wanted.plate.height) / 2 + (turned ? 300 : 0) + 600 * (1 - alike);
+  };
+  // What a machine needs counts here as well, so that its socket stands for no other one.
+  const all = ideal.plates.map(placed), mine = kept.map(placed);
+  const pairs = mine.flatMap(own => all.filter(wanted => { const of = names.get(wanted.plate.id); return of ? of.some(name => does(own, wanted, name)) : own.room === wanted.room && away(own, wanted) < 900 && own.plate.modules.some(({ kind }) => kind === "power" || kind === "tv" || kind === "socket"); }).map(wanted => ({ own, wanted, cost: cost(own, wanted) }))).sort((a, b) => a.cost - b.cost);
+  const used = new Set<Placed>(), needs = new Map<string, { own: Plate; around: readonly Plate[] } | undefined>([...tasks.keys()].map(name => [name, undefined]));
+  for (const { own, wanted } of pairs) {
+    if (used.has(own) || used.has(wanted)) continue;
+    used.add(own).add(wanted);
+    for (const name of names.get(wanted.plate.id) ?? []) if (does(own, wanted, name)) needs.set(name, { own: own.plate, around: mine.filter(({ plate, room }) => plate === own.plate || room === wanted.room).map(({ plate }) => plate) });
+  }
+  return needs;
+}
+
 // What goes where ----------------------------------------------------------------------------------
 
 const on = (kind: "switch" | "fan", items: readonly Item[]): Module => items.length ? { kind, runs: items.map(({ id }) => id) } : { kind };
@@ -201,30 +283,27 @@ function waysInto({ plan, view }: Home, room: Face): Way[] {
     });
   });
 }
-/** Puts switches beside a door, on the side of its handle if it can. Where furniture stands there, the next walls are tried. */
-function beside(home: Home, { opening, wall, nx, ny, jambs, room }: Way, modules: readonly Module[]): Plate | undefined {
-  const { width } = plateFace({ modules }), { plan, view } = home, run = axis(wall), cut = view.cuts.get(opening.id), face = run.at + (nx + ny) * wall.thickness / 2;
+/** Puts switches beside a door, on the side of its handle if it can. Where furniture stands there, the next walls are tried. Behind an open door they are the last resort. */
+const beside = (home: Home, way: Way, modules: readonly Module[]) => besideWay(home, way, modules, true) ?? besideWay(home, way, modules, false);
+function besideWay(home: Home, { wall, nx, ny, jambs, room }: Way, modules: readonly Module[], clear: boolean): Plate | undefined {
+  const { width } = plateFace({ modules }), { plan, view } = home, run = axis(wall), face = run.at + (nx + ny) * wall.thickness / 2;
   const [handle, hinge] = jambs, out = Math.sign(handle - hinge), off = width / 2 + 80;
   const spot = (along: number, away = 0): Point => run.horizontal ? { x: along, y: face + ny * away } : { x: face + nx * away, y: along };
   for (const [jamb, way] of [[handle, out], [hinge, -out]] as const) {
-    const made = home.join(modules, spot(jamb + way * off), room, [nx, ny], 700) ?? home.near(modules, USUAL_MM.board, spot(jamb + way * off), room, 450, [nx, ny]);
+    const made = home.join(modules, spot(jamb + way * off), room, [nx, ny], 700) ?? home.near(modules, USUAL_MM.board, spot(jamb + way * off), room, 450, [nx, ny], clear);
     if (made) return made;
   }
-  // The wall around the corner, out of the way of the open door.
-  const door = opening.kind === "door" && cut ? doorGeometry(opening, cut, run.horizontal) : undefined;
+  // The wall around the corner.
   for (const [jamb, way] of [[handle, out], [hinge, -out]] as const) for (const away of [250, 600, 950, 1300]) {
-    const made = home.near(modules, USUAL_MM.board, spot(jamb + way * 200, away), room, 200, run.horizontal ? [-way, 0] : [0, -way]);
-    if (!made) continue;
-    const at = plateSpot(plan, made);
-    if (door && intersectsSwing(door, [at.x + at.nx * 60 - 30, at.y + at.ny * 60 - 30, 60, 60])) { home.edits.pop(); home.plan = { ...home.plan, plates: home.plates.slice(0, -1) }; continue; }
-    return made;
+    const made = home.near(modules, USUAL_MM.board, spot(jamb + way * 200, away), room, 200, run.horizontal ? [-way, 0] : [0, -way], clear);
+    if (made) return made;
   }
   // In a room with little free wall it is the nearest place that there is.
   const from = spot((handle + hinge) / 2), size = plateFace({ modules });
   const places = home.sides(room).flatMap(({ wall, side }) => stretchesOn(plan, view, wall, side, { width: size.width, height: USUAL_MM.board, tall: size.height }).flatMap(part => {
     const { start, sign } = axis(wall);
     return Array.from({ length: Math.floor((part.to - part.from) / 50) + 1 }, (_, i) => { const seat = { host: wall.id, side, offset: Math.round((Math.round(part.from + i * 50) - start) * sign), height: USUAL_MM.board }, at = plateSpot(plan, seat); return { seat, at, far: Math.hypot(at.x - from.x, at.y - from.y) }; });
-  })).filter(({ at }) => roomAt(view, at) === room).sort((a, b) => a.far - b.far);
+  })).filter(({ at, far }) => roomAt(view, at) === room && (!clear || far < 2500 && !home.behindDoor(at))).sort((a, b) => a.far - b.far);
   for (const { seat } of places) { const made = home.add(modules, plate => plateFits(plan, view, { ...plate, ...seat }) ? { ...plate, ...seat } : undefined); if (made) return made; }
   return undefined;
 }
@@ -289,7 +368,7 @@ function plugIn(home: Home, room: Face, items = itemsIn(home.plan, room)) {
     if (!PLUGGED.has(kind) || home.plates.some(plate => feeds(home.plan, home.view, plate, item))) continue;
     const [x, y, w, h] = pluggedPart(item), { back: [bx, by], right: [rx, ry] } = stand(item), at = { x: x + w / 2 + bx * w / 2, y: y + h / 2 + by * h / 2 }, facing = [-bx, -by] as const;
     const wide = Math.abs(rx) * w + Math.abs(ry) * h, next = (gap: number, way: 1 | -1) => ({ x: at.x + way * rx * (wide / 2 + gap), y: at.y + way * ry * (wide / 2 + gap) });
-    const put = (modules: readonly Module[], height: number, spots: readonly Point[]) => { for (const spot of spots) { const made = home.near(modules, height, spot, room, 200, facing); if (made && feeds(home.plan, home.view, made, item)) return; } };
+    const put = (modules: readonly Module[], height: number, spots: readonly Point[]) => { for (const spot of spots) { const made = home.near(modules, height, spot, room, 200, facing); if (!made) continue; if (feeds(home.plan, home.view, made, item)) return; home.drop(made); } };
     if (kind === "air-conditioner") put([POWER], USUAL_MM.ac, [next(110, 1), next(110, -1)]);
     else if (kind === "water-heater") put([POWER], USUAL_MM.heater, [next(110, 1), next(110, -1)]);
     else if (kind === "tv" || kind === "tv-unit") put([{ kind: "tv" }, { kind: "network" }, SOCKET, SOCKET], USUAL_MM.tv, [at]);
@@ -303,18 +382,19 @@ function bedsides(home: Home, room: Face) {
   const tables = ofKind(home, room, "nightstand");
   for (const bed of ofKind(home, room, "bed")) {
     const { x, y, w, d, right: [rx, ry], back: [bx, by] } = stand(bed), heads: Point[] = [], before = home.plates;
+    let done = false;
     for (const way of [1, -1] as const) {
       const head = { x: x + bx * d / 2 + way * rx * (w / 2 + 250), y: y + by * d / 2 + way * ry * (w / 2 + 250) };
       heads.push({ x: x + bx * (d / 2 + 120) + way * rx * w / 2, y: y + by * (d / 2 + 120) + way * ry * w / 2 });
       const table = tables.find(item => { const at = middle(item); return Math.hypot(at.x - head.x, at.y - head.y) < 700; }), at = table ? middle(table) : { x: head.x - way * rx * 120, y: head.y - way * ry * 120 };
-      // A switchboard at the bed can do this as well.
-      if (home.join(table ? [on("switch", [table]), SOCKET, USB] : [SOCKET, USB], at, room, [-bx, -by], 400)) continue;
-      // Between two beds one plate is enough.
-      if (home.plates.some(plate => { const spot = plateSpot(home.plan, plate); return plate.height === USUAL_MM.bedside && Math.hypot(spot.x - at.x, spot.y - at.y) < 500; })) continue;
-      home.near(table ? [on("switch", [table]), SOCKET, USB] : [SOCKET, USB], USUAL_MM.bedside, at, room, 200, [-bx, -by]);
+      const modules = table ? [on("switch", [table]), SOCKET, USB] : [SOCKET, USB];
+      // A switchboard at the bed can do this as well, and between two beds one plate is enough.
+      if (home.task(`bed ${bed.id} ${way}`, () => home.join(modules, at, room, [-bx, -by], 400)
+        ?? home.plates.find(plate => { const spot = plateSpot(home.plan, plate); return plate.height === USUAL_MM.bedside && roomAt(home.view, spot) === room && Math.hypot(spot.x - at.x, spot.y - at.y) < 500; })
+        ?? home.near(modules, USUAL_MM.bedside, at, room, 200, [-bx, -by]))) done = true;
     }
     // The head of a bed along a wall can be far from the wall behind it.
-    if (home.plates === before) for (const at of heads) if (home.near([SOCKET, USB], USUAL_MM.bedside, at, room, 300)) break;
+    if (!done && home.plates === before) home.task(`bed ${bed.id}`, () => { for (const at of heads) { const made = home.near([SOCKET, USB], USUAL_MM.bedside, at, room, 300); if (made) return made; } return undefined; });
   }
 }
 
@@ -324,17 +404,17 @@ function counters(home: Home, room: Face) {
     const { x, y, w, d, right: [rx, ry], back: [bx, by] } = stand(item), kind = furnitureKind(item);
     const taken = kind === "hob-counter" ? w < 700 ? [-w / 2, w / 2] : [-w * 0.103 - 380, -w * 0.103 + 380] : kind === "sink-counter" ? w < 560 ? [-w / 2, w / 2] : [-w * 0.035 - 270, -w * 0.035 + 270] : [0, 0];
     const [from = 0, to = 0] = taken, keep = to > from ? 300 : 0;
-    for (const [low, high] of to > from ? [[-w / 2, from - keep], [to + keep, w / 2]] as const : [[-w / 2, w / 2]] as const) {
+    for (const [part, [low, high]] of (to > from ? [[-w / 2, from - keep], [to + keep, w / 2]] as const : [[-w / 2, w / 2]] as const).entries()) {
       if (high - low < 250) continue;
       const along = (low + high) / 2, at = { x: x + rx * along + bx * d / 2, y: y + ry * along + by * d / 2 };
-      const close = home.plates.some(plate => { const spot = plateSpot(home.plan, plate); return plate.height === USUAL_MM.counter && Math.hypot(spot.x - at.x, spot.y - at.y) < 700; });
-      if (!close) home.near(kind === "hob-counter" ? [POWER, SOCKET] : [SOCKET, SOCKET], USUAL_MM.counter, at, room, Math.min(200, (high - low) / 2), [-bx, -by]);
+      home.task(`counter ${item.id} ${part}`, () => home.plates.find(plate => { const spot = plateSpot(home.plan, plate); return plate.height === USUAL_MM.counter && roomAt(home.view, spot) === room && Math.hypot(spot.x - at.x, spot.y - at.y) < 700; })
+        ?? home.near(kind === "hob-counter" ? [POWER, SOCKET] : [SOCKET, SOCKET], USUAL_MM.counter, at, room, Math.min(200, (high - low) / 2), [-bx, -by]));
     }
   }
 }
 
 /** Whether a socket near the floor or beside a bed is close to a point already. */
-const served = (home: Home, room: Face, at: Point, within: number) => home.plates.some(plate => {
+const served = (home: Home, room: Face, at: Point, within: number) => home.plates.find(plate => {
   const spot = plateSpot(home.plan, plate);
   return plate.height < 1100 && plate.modules.some(({ kind }) => kind === "socket" || kind === "power") && roomAt(home.view, spot) === room && Math.hypot(spot.x - at.x, spot.y - at.y) < within;
 });
@@ -343,24 +423,28 @@ const served = (home: Home, room: Face, at: Point, within: number) => home.plate
 function sockets(home: Home, room: Face, use: ReadonlySet<Use>) {
   for (const desk of ofKind(home, room, "desk")) {
     const { x, y, d, back: [bx, by] } = stand(desk);
-    home.near([SOCKET, SOCKET, USB], USUAL_MM.desk, { x: x + bx * d / 2, y: y + by * d / 2 }, room, 300, [-bx, -by]);
+    home.task(`desk ${desk.id}`, () => home.near([SOCKET, SOCKET, USB], USUAL_MM.desk, { x: x + bx * d / 2, y: y + by * d / 2 }, room, 300, [-bx, -by]));
   }
   for (const sofa of ofKind(home, room, "sofa")) {
     const { x, y, w, d, right: [rx, ry], back: [bx, by] } = stand(sofa);
-    for (const way of [1, -1]) {
-      const at = { x: x + bx * d / 2 + way * rx * (w / 2 + 120), y: y + by * d / 2 + way * ry * (w / 2 + 120) };
-      if (served(home, room, at, 1000)) continue;
-      const made = home.near([SOCKET, USB], USUAL_MM.socket, at, room, 300, [-bx, -by]);
-      // One is enough for a phone. The other end may have a lamp, which asks for its own.
-      if (made) break;
-    }
+    // One is enough for a phone. The other end may have a lamp, which asks for its own.
+    home.task(`sofa ${sofa.id}`, () => {
+      let near: Plate | undefined;
+      for (const way of [1, -1]) {
+        const at = { x: x + bx * d / 2 + way * rx * (w / 2 + 120), y: y + by * d / 2 + way * ry * (w / 2 + 120) }, there = served(home, room, at, 1000);
+        near ??= there;
+        const made = there ? undefined : home.near([SOCKET, USB], USUAL_MM.socket, at, room, 300, [-bx, -by]);
+        if (made) return made;
+      }
+      return near;
+    });
   }
-  for (const lamp of ofKind(home, room, "floor-lamp", "side-table", "table-lamp")) if (!served(home, room, middle(lamp), 1100)) home.add([SOCKET], plate => {
+  for (const lamp of ofKind(home, room, "floor-lamp", "side-table", "table-lamp")) home.task(`lamp ${lamp.id}`, () => served(home, room, middle(lamp), 1100) ?? home.add([SOCKET], plate => {
     const placed = plateNear(home.plan, home.view, { ...plate, height: USUAL_MM.socket }, middle(lamp), 10);
     if (!placed) return undefined;
     const spot = plateSpot(home.plan, placed), at = middle(lamp);
     return Math.hypot(spot.x - at.x, spot.y - at.y) < 1500 ? placed : undefined;
-  });
+  }));
   if (!use.has("bedroom") && !use.has("living") && !use.has("hall")) return;
   // The longest wall that has none yet and that nothing stands at.
   const width = plateFace({ modules: [SOCKET] }).width, free = home.sides(room).flatMap(({ wall, side }) => stretchesOn(home.plan, home.view, wall, side, { width, height: USUAL_MM.socket, tall: 76 }).flatMap(({ from, to }) => {
@@ -373,7 +457,7 @@ function sockets(home: Home, room: Face, use: ReadonlySet<Use>) {
   })).sort((a, b) => b.open.length - a.open.length)[0];
   if (!free || free.open.length < 5) return;
   const run = axis(free.wall), along = free.open[Math.floor(free.open.length / 2)] as number;
-  home.add([SOCKET], plate => slidePlate(home.plan, home.view, { ...plate, host: free.wall.id, side: free.side, height: USUAL_MM.socket }, along, 10) ?? { ...plate, host: free.wall.id, side: free.side, height: USUAL_MM.socket, offset: (along - run.start) * run.sign });
+  home.task(`wall ${home.view.faces.indexOf(room)}`, () => home.add([SOCKET], plate => slidePlate(home.plan, home.view, { ...plate, host: free.wall.id, side: free.side, height: USUAL_MM.socket }, along, 10) ?? { ...plate, host: free.wall.id, side: free.side, height: USUAL_MM.socket, offset: (along - run.start) * run.sign }));
 }
 
 /** The switches of a room beside the door that people come in by, and for a bathroom outside of it. */
@@ -382,20 +466,21 @@ function boards(home: Home, uses: ReadonlyMap<Face, ReadonlySet<Use>>) {
   const waysOf = new Map([...uses.keys()].map(room => [room, waysInto(home, room).sort((a, b) => reach(a) - reach(b))]));
   const second: (() => void)[] = [];
   for (const [room, use] of uses) {
-    const ways = waysOf.get(room) ?? [], [main, ...others] = ways, lamps = lampGroups(home, room), fans = ofKind(home, room, "ceiling-fan");
+    const ways = waysOf.get(room) ?? [], [main, ...others] = ways, lamps = lampGroups(home, room), fans = ofKind(home, room, "ceiling-fan"), name = `board ${home.view.faces.indexOf(room)}`;
     if (!main) continue;
     const switches = lamps.length ? lamps.map(group => on("switch", group)) : [on("switch", [])];
     if (use.has("bath") && main.other) {
       const outside = (waysOf.get(main.other) ?? []).find(({ opening }) => opening === main.opening), heater = ofKind(home, room, "water-heater"), modules = [...switches, ...heater.length ? [on("switch", heater)] : []];
-      if (outside && beside(home, outside, modules)) continue;
+      home.board(name, modules, some => outside && beside(home, outside, some) || beside(home, main, some));
+      continue;
     }
     const wet = use.has("bath") ? [] : [SOCKET], modules = [...switches.slice(0, 6), ...fans.slice(0, 2).map(fan => on("fan", [fan])), ...wet];
-    beside(home, main, modules);
+    home.board(name, modules, some => beside(home, main, some));
     // From the other end of a hall, and from the front door of an open room, nobody crosses the dark.
     if (use.has("hall") || use.has("living")) second.push(() => {
       const at = (way: Way) => { const [x, y, w, h] = home.view.cuts.get(way.opening.id) as Box; return { x: x + w / 2, y: y + h / 2 }; }, from = at(main);
       const far = others.map(way => ({ way, away: Math.hypot(at(way).x - from.x, at(way).y - from.y) })).sort((a, b) => b.away - a.away)[0];
-      if (far && far.away > 3000 && lamps.length) beside(home, far.way, lamps.slice(0, 2).map(group => on("switch", group)));
+      if (far && far.away > 3000 && lamps.length) home.task(`${name} far`, () => beside(home, far.way, lamps.slice(0, 2).map(group => on("switch", group))));
     });
   }
   // They come after the boards that a room cannot do without.
@@ -403,13 +488,13 @@ function boards(home: Home, uses: ReadonlyMap<Face, ReadonlySet<Use>>) {
 }
 
 /** Close to the middle of the home, on a console if there is one. */
-function wifi(home: Home, uses: ReadonlyMap<Face, ReadonlySet<Use>>) {
+function wifi(home: Home, uses: ReadonlyMap<Face, ReadonlySet<Use>>): Plate | undefined {
   const rooms = [...uses].filter(([, use]) => use.has("hall") || use.has("living")).map(([room]) => room), all = home.view.faces.flatMap(({ outline }) => outline), box = bounds(all), centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
   const modules: Module[] = [{ kind: "network" }, SOCKET];
-  if (home.plates.some(plate => plate.modules.some(({ kind }) => kind === "network") && plate.height === USUAL_MM.wifi)) return;
   for (const room of rooms) for (const table of ofKind(home, room, "console")) {
     const { x, y, d, back: [bx, by] } = stand(table);
-    if (home.near(modules, USUAL_MM.wifi, { x: x + bx * d / 2, y: y + by * d / 2 }, room, 450, [-bx, -by])) return;
+    const made = home.near(modules, USUAL_MM.wifi, { x: x + bx * d / 2, y: y + by * d / 2 }, room, 450, [-bx, -by]);
+    if (made) return made;
   }
   const spots = (rooms.length ? rooms : home.view.faces).flatMap(room => home.sides(room).flatMap(({ wall, side }) => {
     const run = axis(wall), { width, height } = plateFace({ modules });
@@ -418,17 +503,13 @@ function wifi(home: Home, uses: ReadonlyMap<Face, ReadonlySet<Use>>) {
       return { wall, side, along, far: Math.hypot(spot.x - centre.x, spot.y - centre.y) };
     });
   })).sort((a, b) => a.far - b.far);
-  for (const { wall, side, along } of spots) if (home.add(modules, plate => slidePlate(home.plan, home.view, { ...plate, host: wall.id, side, height: USUAL_MM.wifi }, along, 10))) return;
+  for (const { wall, side, along } of spots) { const made = home.add(modules, plate => slidePlate(home.plan, home.view, { ...plate, host: wall.id, side, height: USUAL_MM.wifi }, along, 10)); if (made) return made; }
+  return undefined;
 }
 
-/**
- * Switches and sockets for the furniture of a home, as edits for one step to undo. What somebody placed or changed stays,
- * and what was suggested before and never touched gives way. The same plan and wishes always give the same answer.
- */
-export function suggestPlates(plan: Plan, wishes: readonly Wish[], id: (kind: string) => string): Edit[] {
-  const old = plan.plates?.filter(({ suggested }) => suggested) ?? [], kept = plan.plates?.filter(({ suggested }) => !suggested) ?? [];
-  const home = new Home({ ...plan, plates: kept }, id), wanted = new Set(wishes), uses = new Map(home.view.faces.map(face => [face, usesOf(plan, face)]));
-  furnish(home, uses, wanted);
+function fill(home: Home, wishes: ReadonlySet<Wish>) {
+  const uses = new Map(home.view.faces.map(face => [face, usesOf(home.plan, face)]));
+  furnish(home, uses, wishes);
   boards(home, uses);
   for (const [room, use] of uses) {
     plugIn(home, room);
@@ -437,11 +518,29 @@ export function suggestPlates(plan: Plan, wishes: readonly Wish[], id: (kind: st
     if (use.has("bath")) for (const basin of ofKind(home, room, "vanity")) {
       const { x, y, w, d, right: [rx, ry], back: [bx, by] } = stand(basin), wet = ofKind(home, room, "bathtub", "shower").map(middle);
       const ends = [1, -1].map(way => ({ x: x + bx * d / 2 + way * rx * (w / 2 - 90), y: y + by * d / 2 + way * ry * (w / 2 - 90) })), far = (p: Point) => wet.length ? Math.min(...wet.map(q => Math.hypot(p.x - q.x, p.y - q.y))) : 0;
-      for (const at of ends.sort((a, b) => far(b) - far(a))) if (home.near([SOCKET], USUAL_MM.basin, at, room, 600, [-bx, -by])) break;
+      home.task(`basin ${basin.id}`, () => { for (const at of ends.sort((a, b) => far(b) - far(a))) { const made = home.near([SOCKET], USUAL_MM.basin, at, room, 600, [-bx, -by]); if (made) return made; } return undefined; });
     }
     sockets(home, room, use);
   }
-  if (wanted.has("wifi")) wifi(home, uses);
+  if (wishes.has("wifi")) home.task("wifi", () => wifi(home, uses));
+}
+
+/**
+ * Switches and sockets for the furniture of a home, as edits for one step to undo. What somebody placed or changed stays
+ * and is not suggested a second time, and what was suggested before and never touched gives way. The same plan and wishes
+ * always give the same answer.
+ */
+export function suggestPlates(plan: Plan, wishes: readonly Wish[], id: (kind: string) => string): Edit[] {
+  const old = plan.plates?.filter(({ suggested }) => suggested) ?? [], kept = plan.plates?.filter(({ suggested }) => !suggested) ?? [], wanted = new Set(wishes);
+  let needs: Needs | undefined;
+  if (kept.length) {
+    let next = 0;
+    const ideal = new Home({ ...plan, plates: [] }, kind => `${kind}-ideal-${++next}`);
+    fill(ideal, kept.some(hasWifi) ? new Set([...wanted, "wifi"]) : wanted);
+    needs = needsOf(ideal, kept);
+  }
+  const home = new Home({ ...plan, plates: kept }, id, needs);
+  fill(home, wanted);
   return [...old.map(({ id }): Edit => ({ type: "deletePlate", id })), ...home.edits];
 }
 

@@ -75,7 +75,7 @@ Choose **Colours** and select a named room to change its floor and walls, or an 
 
 Choose **Sockets**. The furniture fades, and every switch and socket has a mark on its wall. Dark marks have switches, and white marks have only sockets and other points. The plates are the kind used in India, where each socket has its own small switch.
 
-**Suggest for the whole home** places them for the furniture in your plan. First tick what else you will have, such as air conditioners, ceiling fans, a water heater, a TV or a Wi-Fi router. The machines become objects in the plan if they are missing. **Suggest again** replaces only what was suggested and not touched since. **Undo** takes a suggestion back in one step.
+**Suggest for the whole home** places them for the furniture in your plan. First tick what else you will have, such as air conditioners, ceiling fans, a water heater, a TV or a Wi-Fi router. The machines become objects in the plan if they are missing. **Suggest again** replaces only what was suggested and not touched since. What you placed, moved or changed stays, and nothing is suggested a second time for it. A fixed lamp that no switch in its room turns on gets one. **Undo** takes a suggestion back in one step.
 
 **Place one yourself** offers a switchboard, sockets and other points. Choose one and click a wall. A new switchboard gets a switch for each kind of lamp in its room.
 

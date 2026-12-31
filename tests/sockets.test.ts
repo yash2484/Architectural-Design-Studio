@@ -8,7 +8,7 @@ import { foundIn, isLamp, itemsIn, openWishes, plugFor, suggestPlates, USUAL_MM,
 import { analyze, applyProposal, type Edit } from "../packages/plan/engine.ts";
 import { furnitureBounds, furnitureKind } from "../packages/plan/furniture.ts";
 import type { Plan, Plate } from "../packages/plan/model.ts";
-import { plateFace, plateProblems, plateSpot, roomAt } from "../packages/plan/plates.ts";
+import { hasRoomFor, plateFace, plateProblems, plateSpot, roomAt, slidePlate } from "../packages/plan/plates.ts";
 import { startFrom } from "../studio/projects/starts.ts";
 
 const ids = () => { let i = 0; return (kind: string) => `${kind}-new-${++i}`; };
@@ -79,6 +79,50 @@ describe("the suggestion", () => {
   });
 });
 
+describe("a suggestion after changes", () => {
+  const own = ({ suggested: _, ...plate }: Plate): Plate => plate;
+  const again = (plan: Plan, plates: readonly Plate[]) => { let next = 0; const base = { ...plan, plates }; return change(base, suggestPlates(base, WISHES, kind => `${kind}-again-${++next}`)); };
+  const homes = [["Willow", willow], ["Banyan", banyan]] as const;
+  for (const [name, plan] of homes) {
+    const all = plan.plates ?? [], view = analyze(plan);
+    test(`keeps every changed plate of ${name} and brings none for it again`, () => {
+      const changes: readonly [string, (plate: Plate) => Plate | undefined][] = [
+        ["raised", plate => ({ ...plate, height: plate.height + 50 })], ["lowered", plate => ({ ...plate, height: plate.height - 100 })],
+        ["moved", plate => slidePlate(plan, view, plate, plateSpot(plan, plate).along + 300)],
+        ["with one more", plate => hasRoomFor(plate, "usb") ? { ...plate, modules: [...plate.modules, { kind: "usb" }] } : undefined],
+        ["without its last socket", plate => plate.modules.length > 1 && plate.modules.at(-1)?.kind === "socket" ? { ...plate, modules: plate.modules.slice(0, -1) } : undefined],
+      ];
+      // Every plate gets one of the changes, and every change comes to several plates.
+      for (const [i, plate] of all.entries()) {
+        if (name === "Banyan" && i % 3) continue;
+        const [how, alter] = changes[i % changes.length] ?? assert.fail();
+        const mine = alter(plate);
+        if (!mine) continue;
+        const base = all.map(other => other === plate ? own(mine) : other), after = again(plan, base);
+        // A machine that its socket no longer reaches needs another one.
+        const unfed = plateProblems({ ...plan, plates: base }, view).filter(({ kind }) => kind === "unfed").length;
+        assert.ok(after.plates?.some(({ id }) => id === plate.id), `${plate.id} ${how} stays`);
+        assert.ok((after.plates?.length ?? 0) <= all.length + unfed, `${plate.id} ${how}: ${all.length} became ${after.plates?.length}`);
+        assert.ok((after.plates?.length ?? 0) >= all.length - 1, `${plate.id} ${how}: ${all.length} became ${after.plates?.length}`);
+        const on = switched(after);
+        assert.ok([...switched(plan)].every(id => on.has(id)), `${plate.id} ${how}: every lamp keeps a switch`);
+      }
+    });
+    test(`adds nothing when all plates of ${name} were changed`, () => {
+      for (const up of [0, 50, -50]) assert.equal(again(plan, all.map(plate => own({ ...plate, height: plate.height + up }))).plates?.length, all.length);
+    });
+  }
+  test("a switchboard from before the first suggestion gets only what it lacks", () => {
+    const runs = (plate: Plate) => willowPlan.items.filter(({ id }) => switched({ ...willow, plates: [plate] }).has(id)), board = willow.plates?.find(plate => plate.height === USUAL_MM.board && plate.modules.at(-1)?.kind === "socket" && runs(plate).length > 0) ?? assert.fail(), lamps = runs(board), name = roomOf(willow, board)?.room?.name;
+    const hand: Plate = { ...own(board), id: "mine", modules: [{ kind: "switch", runs: lamps.map(({ id }) => id) }] }, plan = change(willowPlan, [{ type: "createPlate", plate: hand }]), made = change(plan, suggestPlates(plan, [], ids()));
+    const boards = made.plates?.filter(plate => roomOf(made, plate)?.room?.name === name && plate.height === USUAL_MM.board) ?? [], { x, y } = plateSpot(made, hand);
+    assert.deepEqual(boards.filter(plate => { const spot = plateSpot(made, plate); return Math.hypot(spot.x - x, spot.y - y) < 1500 && plate.modules.some(({ kind }) => kind === "socket"); }), []);
+    // A lamp that nobody thought of gets a switch, and only that.
+    const bare = change(plan, [{ type: "updatePlate", plate: { ...hand, modules: [{ kind: "switch" }] } }]), rest = change(bare, suggestPlates(bare, [], ids()));
+    assert.ok(lamps.every(({ id }) => switched(rest).has(id)));
+  });
+});
+
 test("only wishes that make sense are open", () => {
   const open = (plan: Plan) => openWishes(plan, analyze(plan));
   assert.deepEqual(open(willowPlan), WISHES);
@@ -112,6 +156,12 @@ test("odd homes get what fits, or nothing", () => {
     const made = wired(plan);
     assert.deepEqual(plateProblems(made, analyze(made)).filter(({ kind }) => kind !== "unfed"), []);
   }
+});
+
+test("a machine that no socket can reach gets none, and not one at every spot that was tried", () => {
+  const hob = willowPlan.items.find(item => furnitureKind(item) === "hob-counter") ?? assert.fail(), plan = { ...willowPlan, items: willowPlan.items.filter(item => item === hob).map(item => ({ ...item, footprint: [item.footprint[0], item.footprint[1] - 400, item.footprint[2], item.footprint[3]] as const })) } as Plan, made = wired(plan, []);
+  assert.deepEqual(plateProblems(made, analyze(made)).map(({ kind }) => kind), ["unfed"]);
+  assert.equal(made.plates?.filter(({ height }) => height === USUAL_MM.hob).length, 0);
 });
 
 test("one machine gets a socket of its own", () => {

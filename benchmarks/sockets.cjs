@@ -9,6 +9,8 @@ module.exports=async(browser,url)=>{
     const at=id=>p.locator(`#${id}`),saved=()=>p.getByText('Saved locally',{exact:true}).waitFor(),marks=p.locator('#sockets .mark'),title=()=>at('sockets-title').textContent();
     const says=async(id,what)=>p.waitForFunction(([id,source])=>new RegExp(source).test(document.getElementById(id).textContent),[id,what.source]).catch(async()=>assert.match(await at(id).textContent(),what));
     const panel=async selector=>{await sheet(p);await p.locator(`#sockets-panel ${selector}`).first()[press]();};
+    /** Opens a room in the list, which may be open already. */
+    const unfold=async room=>{const details=`details[data-room=${room}]`;await sheet(p);if(!await p.locator(`${details}[open]`).count())await panel(`${details} summary`);};
     const screen=(x,y)=>at('drawing').evaluate((svg,[x,y])=>{const q=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());return [q.x,q.y];},[x,y]);
     const middle=async part=>{await part.waitFor();const box=await part.boundingBox();return [box.x+box.width/2,box.y+box.height/2];};
     const tap=([x,y])=>touch?p.touchscreen.tap(x,y):p.mouse.click(x,y);
@@ -33,8 +35,14 @@ module.exports=async(browser,url)=>{
       const count=await marks.count();assert.ok(count>20,`${count} marks`);
       await at('undo')[press]();await saved();assert.equal(await marks.count(),0);await at('redo')[press]();await saved();assert.equal(await marks.count(),count);
 
+      // What someone changed stays, and the next suggestion does not bring it a second time.
+      await unfold('living');await panel('details[data-room=living] .line');const changed=await at('element').inputValue();
+      await sheet(p);await at('plate-height').fill('1100');await p.keyboard.press('Enter');await saved();
+      await panel('#sockets-back');await unfold('again');await panel('[data-do=suggest]');await saved();assert.equal(await marks.count(),count,'nothing twice');assert.equal(await p.locator(`#sockets [data-id="${changed}"]`).count(),1);
+      await at('undo')[press]();await saved();await at('undo')[press]();await saved();assert.equal(await marks.count(),count);
+
       // A plate from the list, and its wall seen straight on.
-      await panel('details[data-room=living] summary');await panel('.line:has-text("TV")');
+      await unfold('living');await panel('.line:has-text("TV")');
       assert.equal(await title(),'TV');await sheet(p,false);await at('wall-view').waitFor();
       assert.equal(await at('wall-title').textContent(),'Living, seen straight on');assert.equal(await p.locator('#sockets .mark.here').count(),1);
       const seen=await p.evaluate(()=>{const outer=document.getElementById('canvas').getBoundingClientRect(),wall=document.getElementById('wall-view').getBoundingClientRect();return {inside:wall.left>=outer.left-1&&wall.right<=outer.right+1&&wall.bottom<=outer.bottom+1,wide:document.documentElement.scrollWidth<=innerWidth};});
