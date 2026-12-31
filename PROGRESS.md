@@ -1,6 +1,6 @@
 # Project progress
 
-**Now:** Switches and sockets are built on `feat/sockets`: the tool in Plan, plates in 3D, working switches in a walk, and pages for the electrician. The independent review of `d3b8c16` failed it with two blocking findings. Both are fixed and wait for the reviewer's second look.
+**Now:** Switches and sockets are built on `feat/sockets`: the tool in Plan, plates in 3D, working switches in a walk, and pages for the electrician. The independent reviewer failed it twice, the second time for one wrong label. All findings are fixed. The last fix waits for a short third look.
 **Next:** Merge PR 19 after a pass and Yash's yes. Fix what the first testers find. Then two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
 **Waiting on you:** Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
@@ -35,7 +35,9 @@ Yash chose the view of the wall below the plan (option A) and plates as in India
 
 Two more faults turned up while fixing these. A plate on the other side of a thin wall counted for a bed or counter on this side. And where no socket could reach a cooktop, three useless ones were placed. Both have tests or are covered by the random homes.
 
-**Checks after the fixes:** `npm run check` passed with 778 unit tests and the 6 speed limits, and so did every journey group. Two recovery checks timed out while the plan and 3D groups ran at the same time. The plan group passed alone. `sockets` now changes a plate and suggests again, and the walk uses L on two switches that share a lamp. The reviewer has not seen the fixes yet.
+**Checks after the fixes:** `npm run check` passed with 778 unit tests and the 6 speed limits, and so did every journey group. Two recovery checks timed out while the plan and 3D groups ran at the same time. The plan group passed alone. `sockets` now changes a plate and suggests again, and the walk uses L on two switches that share a lamp. The reviewer saw these fixes in `003e2dd`, below.
+
+**Second look at `003e2dd`: FAIL,** by the same reviewer. The five points above are fixed: no plate was doubled for a changed one in its original steps, and 10,164 random homes had no switchboard behind an open door. One fault was new and blocking. After L, the label beside a resting pointer still said that the lamp was on. It follows now, and the walk journey checks it and fails without the fix. A plate beside a bed that had lost its socket and USB still got a second one beside it. That is fixed for every kind of plate, with a test. The author's own sweep then found that a changed socket over a counter took the fridge its own one, because its cable reached. Each machine now keeps its own socket. In a new run, 9 of 1,080 random homes gained a plate, and no lamp lost its switch. After that, `npm run check` with 782 unit tests and the 6 speed limits passed, and so did the walk and 3D journeys. The plan group failed twice and then passed: one to three recovery checks ran into their 15 seconds. Recovery alone passed three times, and under the same load it took 31 to 34 s here and 32 to 37 s on `main`. In the run that failed while it was measured, the processor ran at 53 to 60% of its speed, and at up to 78% in the one that passed. So the slow laptop is the likely cause. No limit was changed.
 
 **Not checked:** the usual heights by an electrician, Safari, Firefox, a real phone, a printer, a screen reader and AutoCAD.
 

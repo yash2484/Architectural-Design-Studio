@@ -424,7 +424,10 @@ export class Walk {
   /** Tells the app about a switch that was pressed. */
   switched(plate: string, module: number, on: boolean) {
     this.#app?.switched?.(plate, module, on);
-    // The name beside a resting pointer follows.
+    this.relabel();
+  }
+  /** Lamps changed, and the name beside a resting pointer follows. */
+  relabel() {
     if (this.#hover) this.#aim(this.#hover);
   }
 

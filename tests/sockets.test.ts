@@ -108,10 +108,29 @@ describe("a suggestion after changes", () => {
         assert.ok([...switched(plan)].every(id => on.has(id)), `${plate.id} ${how}: every lamp keeps a switch`);
       }
     });
+    test(`brings no part of a plate in ${name} back beside it`, () => {
+      for (const [i, plate] of all.entries()) {
+        // A machine without its socket and a lamp without its switch at the door do get one.
+        if (plate.modules.length < 2 || plate.height === USUAL_MM.board || plate.height === USUAL_MM.tv || plate.height === USUAL_MM.wifi || name === "Banyan" && i % 2) continue;
+        for (const part of [plate.modules[0], plate.modules.at(-1)]) if (part) assert.equal(again(plan, all.map(other => other === plate ? own({ ...plate, modules: [part] }) : other)).plates?.length, all.length, `${plate.id} with only ${part.kind}`);
+      }
+    });
     test(`adds nothing when all plates of ${name} were changed`, () => {
       for (const up of [0, 50, -50]) assert.equal(again(plan, all.map(plate => own({ ...plate, height: plate.height + up }))).plates?.length, all.length);
     });
   }
+  test("machines that a suggestion brings get their sockets, also beside plates of the user", () => {
+    for (const base of [willowPlan, banyanPlan]) {
+      const whole = base === willowPlan ? willow : banyan, first = whole.plates?.[0] ?? assert.fail(), plan = { ...base, plates: [{ ...own(first), id: "mine", modules: [{ kind: "socket" }] }] } as Plan, made = wired(plan);
+      assert.equal(made.items.length, whole.items.length);
+      assert.deepEqual(plateProblems(made, analyze(made)), []);
+    }
+  });
+  test("a fridge keeps its own socket when the one over the counter beside it was changed", () => {
+    const fridge = willow.plates?.find(({ height }) => height === USUAL_MM.fridge) ?? assert.fail(), counters = willow.plates?.filter(({ height }) => height === USUAL_MM.counter) ?? [];
+    assert.ok(counters.length > 1);
+    for (const plate of counters) assert.ok(again(willow, (willow.plates ?? []).map(other => other === plate ? own({ ...plate, height: plate.height + 50 }) : other)).plates?.some(({ host, height, offset }) => host === fridge.host && height === fridge.height && offset === fridge.offset));
+  });
   test("a switchboard from before the first suggestion gets only what it lacks", () => {
     const runs = (plate: Plate) => willowPlan.items.filter(({ id }) => switched({ ...willow, plates: [plate] }).has(id)), board = willow.plates?.find(plate => plate.height === USUAL_MM.board && plate.modules.at(-1)?.kind === "socket" && runs(plate).length > 0) ?? assert.fail(), lamps = runs(board), name = roomOf(willow, board)?.room?.name;
     const hand: Plate = { ...own(board), id: "mine", modules: [{ kind: "switch", runs: lamps.map(({ id }) => id) }] }, plan = change(willowPlan, [{ type: "createPlate", plate: hand }]), made = change(plan, suggestPlates(plan, [], ids()));

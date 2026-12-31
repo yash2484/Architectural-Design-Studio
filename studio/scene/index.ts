@@ -559,6 +559,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       if (disposed) return;
       model.turn(lamps, on);
       relight();
+      walk.relabel();
     },
     switchedOn: (plate, module) => model.isOn(plate, module),
     lampsOff: () => new Set(shown.plan.items.flatMap(({ id }) => model.switches.off.has(id) ? [id] : [])),

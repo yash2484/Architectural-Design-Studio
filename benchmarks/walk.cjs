@@ -394,7 +394,8 @@ async function switches(browser,url,errors){
     await p.mouse.move(5,5);const one=difference(all,await picture());assert.ok(one.count>2e4&&one.most>40,`the lamp is dark: ${one.count}, ${one.most}`);
     await p.mouse.click(...spot);await still();assert.match(await hint(),/ is on$/);await p.mouse.move(5,5);alike(all,await picture());
     // Without a mouse, one key does the same for the room, and it stays so in the next one.
-    await press('l');await still();assert.equal(await hint(),'The lamps in Bedroom 1 are off');const dark=difference(all,await picture());assert.ok(dark.count>one.count,`${dark.count} pixels change`);
+    await p.mouse.move(...spot);await still();await press('l');await still();assert.equal(await hint(),'The lamps in Bedroom 1 are off');
+    await p.waitForFunction(()=>/ · off$/.test(document.getElementById('walk-aim').textContent),undefined,{timeout:5000}).catch(async()=>assert.fail(`beside the resting pointer: ${await p.locator('#walk-aim').textContent()}`));await p.mouse.move(5,5);await still();const dark=difference(all,await picture());assert.ok(dark.count>one.count,`${dark.count} pixels change`);
     await go('living');await press('l');await still();assert.equal(await hint(),'In Living, the lamps with a switch are off','the lamp on the side table has none');await press('l');await still();assert.equal(await hint(),'In Living, the lamps with a switch are on');
     await go('bedroom-1');await click('walk-evening');await click('walk-evening');assert.match(await hint(),/^It is evening\. 2 lamps are off\./);
     await press('l');await still();await p.mouse.move(5,5);alike(all,await picture());

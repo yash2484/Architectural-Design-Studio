@@ -84,7 +84,7 @@ class Home {
   plan: Plan;
   view: View;
   readonly edits: Edit[] = [];
-  /** The plate that does each task, by name. */
+  /** The plate that does each task, by name. Machines go by their place in the list, because new ones have another ID each time. */
   readonly tasks = new Map<string, string>();
   readonly #id: (kind: string) => string;
   readonly #needs: Needs | undefined;
@@ -95,6 +95,8 @@ class Home {
     this.#id = id;
   }
   get plates() { return this.plan.plates ?? []; }
+  /** Whether the user has plates of their own, which were compared with a suggestion already. */
+  get again() { return !!this.#needs; }
 
   /** Does one task, unless a plate of the user does it already or nobody would need it without their plates. */
   task(name: string, make: () => Plate | undefined): Plate | undefined {
@@ -242,22 +244,30 @@ function needsOf(ideal: Home, kept: readonly Plate[]): Needs {
   const does = (own: Placed, wanted: Placed, name: string) => {
     const [kind = ""] = name.split(" "), far = away(own, wanted), { height, modules } = own.plate;
     if (kind === "wifi") return hasWifi(own.plate);
+    if (kind === "plug") { const item = plan.items[Number(name.slice(kind.length))]; return !!item && feeds(plan, view, own.plate, item); }
     if (kind === "board") return isBoard(own.plate) && ([...wanted.runs].some(id => own.runs.has(id)) || own.room === wanted.room && far < 1500);
     const reach = REACH[kind];
-    return !!reach && own.room === wanted.room && far <= reach.far && height >= reach.low && height <= reach.high && modules.some(({ kind }) => kind === "socket" || kind === "usb");
+    // One part is enough. Whoever took the others off a plate does not want them back beside it.
+    return !!reach && own.room === wanted.room && far <= reach.far && height >= reach.low && height <= reach.high && modules.some(({ kind, runs = [] }) => kind === "socket" || kind === "usb" || kind === "power" && wanted.plate.modules.some(part => part.kind === "power") || runs.some(id => wanted.runs.has(id)));
   };
   const cost = (own: Placed, wanted: Placed) => {
     const alike = own.uses.filter(use => wanted.uses.includes(use)).length / Math.max(1, own.uses.length, wanted.uses.length), turned = own.spot.nx !== wanted.spot.nx || own.spot.ny !== wanted.spot.ny;
     return (hasWifi(own.plate) && hasWifi(wanted.plate) ? -1e6 : 0) + away(own, wanted) + Math.abs(own.plate.height - wanted.plate.height) / 2 + (turned ? 300 : 0) + 600 * (1 - alike);
   };
-  // What a machine needs counts here as well, so that its socket stands for no other one.
   const all = ideal.plates.map(placed), mine = kept.map(placed);
-  const pairs = mine.flatMap(own => all.filter(wanted => { const of = names.get(wanted.plate.id); return of ? of.some(name => does(own, wanted, name)) : own.room === wanted.room && away(own, wanted) < 900 && own.plate.modules.some(({ kind }) => kind === "power" || kind === "tv" || kind === "socket"); }).map(wanted => ({ own, wanted, cost: cost(own, wanted) }))).sort((a, b) => a.cost - b.cost);
-  const used = new Set<Placed>(), needs = new Map<string, { own: Plate; around: readonly Plate[] } | undefined>([...tasks.keys()].map(name => [name, undefined]));
+  const pairs = mine.flatMap(own => all.filter(wanted => names.get(wanted.plate.id)?.some(name => does(own, wanted, name))).map(wanted => ({ own, wanted, cost: cost(own, wanted) }))).sort((a, b) => a.cost - b.cost);
+  const used = new Map<Placed, Placed>(), needs = new Map<string, { own: Plate; around: readonly Plate[] } | undefined>([...tasks.keys()].map(name => [name, undefined]));
   for (const { own, wanted } of pairs) {
-    if (used.has(own) || used.has(wanted)) continue;
-    used.add(own).add(wanted);
+    if (used.has(own) || [...used.values()].includes(wanted)) continue;
+    used.set(own, wanted);
     for (const name of names.get(wanted.plate.id) ?? []) if (does(own, wanted, name)) needs.set(name, { own: own.plate, around: mine.filter(({ plate, room }) => plate === own.plate || room === wanted.room).map(({ plate }) => plate) });
+  }
+  // A machine keeps a socket of its own beside the one over a counter. A spare plate or one with several sockets does for more of them.
+  const plug = (name: string) => name.startsWith("plug ");
+  for (const [name, known] of needs) {
+    if (known || !plug(name)) continue;
+    const own = mine.find(one => { const stands = used.get(one); return (!stands || names.get(stands.plate.id)?.every(plug) && one.plate.modules.filter(({ kind }) => kind === "power" || kind === "socket").length > 1) && does(one, one, name); });
+    if (own) needs.set(name, { own: own.plate, around: [] });
   }
   return needs;
 }
@@ -365,10 +375,15 @@ function furnish(home: Home, uses: ReadonlyMap<Face, ReadonlySet<Use>>, wishes: 
 function plugIn(home: Home, room: Face, items = itemsIn(home.plan, room)) {
   for (const item of items) {
     const kind = furnitureKind(item);
-    if (!PLUGGED.has(kind) || home.plates.some(plate => feeds(home.plan, home.view, plate, item))) continue;
+    if (!PLUGGED.has(kind)) continue;
     const [x, y, w, h] = pluggedPart(item), { back: [bx, by], right: [rx, ry] } = stand(item), at = { x: x + w / 2 + bx * w / 2, y: y + h / 2 + by * h / 2 }, facing = [-bx, -by] as const;
     const wide = Math.abs(rx) * w + Math.abs(ry) * h, next = (gap: number, way: 1 | -1) => ({ x: at.x + way * rx * (wide / 2 + gap), y: at.y + way * ry * (wide / 2 + gap) });
-    const put = (modules: readonly Module[], height: number, spots: readonly Point[]) => { for (const spot of spots) { const made = home.near(modules, height, spot, room, 200, facing); if (!made) continue; if (feeds(home.plan, home.view, made, item)) return; home.drop(made); } };
+    const put = (modules: readonly Module[], height: number, spots: readonly Point[]) => home.task(`plug ${home.plan.items.findIndex(({ id }) => id === item.id)}`, () => {
+      const there = home.plates.find(plate => (!home.again || plate.suggested) && feeds(home.plan, home.view, plate, item));
+      if (there) return there;
+      for (const spot of spots) { const made = home.near(modules, height, spot, room, 200, facing); if (!made) continue; if (feeds(home.plan, home.view, made, item)) return made; home.drop(made); }
+      return undefined;
+    });
     if (kind === "air-conditioner") put([POWER], USUAL_MM.ac, [next(110, 1), next(110, -1)]);
     else if (kind === "water-heater") put([POWER], USUAL_MM.heater, [next(110, 1), next(110, -1)]);
     else if (kind === "tv" || kind === "tv-unit") put([{ kind: "tv" }, { kind: "network" }, SOCKET, SOCKET], USUAL_MM.tv, [at]);
