@@ -87,7 +87,7 @@ Click a mark, or a line in the list, to change it:
 
 **To check** names furniture that hides a socket, and a fridge, hob or washing machine without one. **Move it to a free place** and **Add one** put that right.
 
-In the evening walk, click a switch to turn its lamps on or off. The studio does not save this. **Export** prints a page for your electrician.
+In a walk, click a switch to turn its lamps or its ceiling fan on or off, or press L for all lamps of the room. All of them are on when you open the studio, because the plan does not store this. Plates are on the walls in 3D too, and a click on one opens it here. **Export** prints a page for your electrician.
 
 The suggestions are positions and wishes. The studio knows nothing about wires, loads or building rules. An electrician decides those.
 
@@ -149,6 +149,7 @@ The **Files** menu looks after your work. **Download project** saves a JSON back
 | ? | Everywhere | Open the help |
 | W A S D or arrows | Walk | Walk |
 | Q, E | Walk | Turn left or right |
+| L | Walk | Turn the lamps of the room off or on, if it has switches |
 | Escape | Walk | Leave the walk |
 
 To place furniture without a mouse, type in the search field and press Enter, or press the down arrow and choose from the list. Use the arrows to choose a room and press Enter to place the object.

@@ -374,7 +374,7 @@ const parts={
   1280:sized(1280,800),1440:sized(1440,900),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
   willow3d:edited('willow'),banyan3d:edited('banyan'),switches3d:browser=>require('./scene.cjs')(browser,url,1280,800,'willow',['resources']),
-  walk:browser=>require('./walk.cjs')(browser,url,['moving','map','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady','evening','real','mirror']),
+  walk:browser=>require('./walk.cjs')(browser,url,['moving','map','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady','evening','switches','real','mirror']),
 };
 /** GitHub gives each group a machine of its own. */
 const groups={

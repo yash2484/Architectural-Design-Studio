@@ -104,6 +104,23 @@ export function runsName(plan:Plan,runs:readonly string[]|undefined):string{
   if(items.length>1&&kinds.size===1){const name=furnitureName([...kinds][0]);return name?`${items.length} ${ON_TABLES.has([...kinds][0])?`lamps on ${name}s`:`${name}s`}`:`${items.length} lamps`;}
   return listed(items.map(item=>lampName(plan,item)));
 }
+/** What a switch did, such as "3 ceiling lights are off". */
+export function switchText(plan:Plan,runs:readonly string[]|undefined,on:boolean):string{
+  const count=plan.items.filter(({id})=>runs?.includes(id)).length;
+  return count?`${runsName(plan,runs)} ${count>1?'are':'is'} ${on?'on':'off'}`:'This switch turns nothing on yet. Choose its lamps with Sockets in Plan.';
+}
+/** The switches to press so that all lamps of a room change together: off if one of them is on. A lamp with two switches needs only one of them. */
+export function roomSwitches(plan:Plan,view:View,room:string,on:(plate:string,module:number)=>boolean|undefined):{readonly press:readonly {readonly plate:string;readonly module:number}[];readonly on:boolean}|undefined{
+  const face=view.faces.find((one,i)=>(one.room?.id??`face:${i}`)===room),here=new Set(face?plan.items.filter(item=>isLamp(item)&&roomOf(view,item)===face).map(({id})=>id):[]),seen=new Set<string>();
+  const all=(plan.plates??[]).flatMap(({id,modules})=>modules.flatMap(({kind,runs=[]},module)=>{
+    if(kind!=='switch'||!runs.some(one=>here.has(one)&&!seen.has(one)))return [];
+    for(const one of runs)seen.add(one);
+    return [{plate:id,module,lit:!!on(id,module)}];
+  }));
+  if(!all.length)return undefined;
+  const lit=all.some(one=>one.lit);
+  return {press:all.filter(one=>one.lit===lit).map(({plate,module})=>({plate,module})),on:!lit};
+}
 /** One use of a plate in a sentence or list. */
 export const moduleName=(plan:Plan,{kind,runs}:Module)=>kind==='switch'?runs?.length?`switch for ${runsName(plan,runs)}`:'spare switch':kind==='fan'?`control for ${runs?.length?runsName(plan,runs):'a ceiling fan'}`:MODULE_NAMES[kind].replace(/^(?![A-Z]{2})./,first=>first.toLowerCase());
 /** Everything on a plate, such as "switch for Pendant lamp, 2 × socket". */

@@ -11,7 +11,7 @@ import { changeBetween, removed, summary } from "../studio/plan/messages.ts";
 import { marks } from "../studio/sockets/marks.ts";
 import { boardFor, byRoom, details, foundText, overview, problemText } from "../studio/sockets/panel.ts";
 import { drawWall, elevation, layWall } from "../studio/sockets/wall.ts";
-import { about } from "../studio/sockets/words.ts";
+import { about, roomSwitches, switchText } from "../studio/sockets/words.ts";
 
 const ids = () => { let i = 0; return (kind: string) => `${kind}-new-${++i}`; };
 const change = (plan: Plan, ...edits: readonly Edit[]) => applyProposal(plan, edits, plan.revision);
@@ -121,5 +121,41 @@ describe("what is told about a change", () => {
     assert.equal(changeBetween(wired, from), `${(wired.plan.plates?.length ?? 0) + wired.plan.items.length - willowPlan.items.length} things deleted`);
     assert.equal(removed(before.plan, "p"), "Socket deleted · Undo brings it back");
     assert.equal(caption(before.plan, "p"), "Socket · 300 mm high");
+  });
+});
+
+describe("switches in a walk", () => {
+  test("a press is told with what it did", () => {
+    const [bath, all] = [["F"], ["J", "K", "L"]].map((_, i) => wired.plan.plates?.flatMap(({ modules }) => modules).filter(({ kind, runs = [] }) => kind === "switch" && (i ? runs.length > 1 : runs.length === 1))[0]?.runs ?? []);
+    assert.match(switchText(wired.plan, bath, false), /^[A-Z].* is off$/);
+    assert.match(switchText(wired.plan, all, true), /^3 ceiling lights are on$/);
+    assert.match(switchText(wired.plan, undefined, true), /turns nothing on yet/);
+  });
+
+  test("one key turns all lamps of a room off and then on, and presses only one of two switches for the same lamps", () => {
+    const { plan, view } = wired, off = new Set<string>(), runs = (plate: string, module: number) => plan.plates?.find(({ id }) => id === plate)?.modules[module]?.runs ?? [];
+    const on = (plate: string, module: number) => runs(plate, module).some(id => !off.has(id));
+    const press = (room: string) => {
+      const all = roomSwitches(plan, view, room, on);
+      for (const { plate, module } of all?.press ?? []) { const was = on(plate, module); for (const id of runs(plate, module)) if (was) off.add(id); else off.delete(id); }
+      return all;
+    };
+    for (const { room } of view.faces) {
+      assert.ok(room);
+      const first = press(room.id);
+      assert.ok(first && !first.on && first.press.length, room.name);
+      const lamps = first.press.flatMap(({ plate, module }) => runs(plate, module));
+      assert.equal(new Set(lamps).size, lamps.length, `${room.name}: each lamp is switched once`);
+      assert.ok(lamps.every(id => off.has(id)));
+      const second = press(room.id);
+      assert.ok(second?.on);
+      assert.equal(off.size, 0, `${room.name} is as it was`);
+    }
+    // With one lamp off already, the rest goes off too.
+    const living = view.faces.find(({ room }) => room?.name === "Living")?.room?.id ?? "", one = roomSwitches(plan, view, living, on)?.press[0];
+    assert.ok(one);
+    for (const id of runs(one.plate, one.module)) off.add(id);
+    assert.equal(press(living)?.on, false);
+    assert.equal(roomSwitches(willowPlan, analyze(willowPlan), living, on), undefined);
   });
 });

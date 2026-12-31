@@ -1,7 +1,7 @@
 // Walking through the home at eye level with real keys, mouse and touch. Which way each key goes, and how far, is in tests/walk-keys.test.ts, where the clock is under control. A walk never changes the plan, and the view of the whole home comes back as it was.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{eyeAt}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu,sheet}=require('./visitor.cjs'),{difference,pixels}=require('./pictures.cjs');
-const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts'),{banyanPlan}=require('../fixtures/banyan.ts'),{frameOf,markerAt}=require('../studio/walk-map.ts');
+const {open,alike}=require('./scene.cjs'),{eyeAt,viewOf}=require('./view3d.cjs'),{willowPlan}=require('../fixtures/willow.ts'),{planMenu,sheet}=require('./visitor.cjs'),{difference,pixels}=require('./pictures.cjs');
+const {analyze}=require('../packages/plan/engine.ts'),{walkable}=require('../packages/plan/walk.ts'),{banyanPlan}=require('../fixtures/banyan.ts'),{frameOf,markerAt}=require('../studio/walk-map.ts'),{plateFace,plateSpot}=require('../packages/plan/plates.ts');
 const floor=walkable(willowPlan,analyze(willowPlan)),EAST=0,NORTH=-Math.PI/2;
 /** A walk through Willow starts at the front door, looks along the hall and a little down. */
 const door=floor.start(''),TILT=Math.atan2(door.height-1600,door.towards.x-door.at.x);assert.equal(door.towards.y,door.at.y);
@@ -371,7 +371,35 @@ async function mirror(browser,url,errors){
   }catch(error){console.error('walk, mirror');throw error;}finally{await app.context.close();}
 }
 
-const chapters={moving,steady,map,touch,evening,real,mirror};
+/** Switches work as at home, for the mouse and for one key. The plan does not change, and a plate in 3D opens in its tool. */
+async function switches(browser,url,errors){
+  const app=await enter(browser,url,{viewport:{width:1280,height:720},reducedMotion:'reduce'},errors),{p,at,canvas,still,hint,picture,start,go,press,exact,click}=app;
+  try{
+    await at('plan').click();await at('Sockets').click();await p.locator('[data-do=suggest]').click();await p.getByText('Saved locally',{exact:true}).waitFor();
+    const home={...willowPlan,...await exact()},view=analyze(home),box=home.plates.filter(plate=>plate.modules[0].runs?.length===1&&plate.height<1000&&plateSpot(home,plate).x<3800).sort((a,b)=>plateSpot(home,a).x-plateSpot(home,b).x).at(-1);
+    /** The middle of one part of a plate, in the plan. The right of someone who looks at the wall is a quarter turn from where it faces. */
+    const part=(plate,module)=>{const {x,y,nx,ny}=plateSpot(home,plate),cell=plateFace(plate).cells.find(({index})=>index===module);return [x+ny*cell.x,y-nx*cell.x,plate.height+cell.y];};
+    await at('model').click();await still();
+    const area=await canvas.boundingBox();await p.mouse.click(...viewOf(home,area)(...part(box,0)));await still();
+    assert.equal(await at('element').inputValue(),box.id,'a click on a plate in 3D selects it');assert.equal(await at('sockets-title').textContent(),'Beside the bed');
+    await press('Escape');await press('Escape');await start();await go('bedroom-1');await click('walk-evening');
+    assert.equal(await hint(),'It is evening and all lamps are on. Click a switch, or press L for the whole room.');
+    const all=await picture(),stand=walkable(home,view).start('bedroom-1'),dx=stand.towards.x-stand.at.x,dy=stand.towards.y-stand.at.y;
+    const seen=eyeAt(home,await canvas.boundingBox(),stand.at,Math.atan2(dy,dx),Math.atan2(stand.height-1600,Math.hypot(dx,dy))),spot=seen.to(...part(box,0));
+    await p.mouse.move(...spot);await still();assert.match(await p.locator('#walk-aim').textContent(),/^Lamp on Nightstand.* · on$/);
+    await p.mouse.click(...spot);await still();assert.match(await hint(),/^Lamp on Nightstand.* is off$/);assert.match(await p.locator('#walk-aim').textContent(),/ · off$/);
+    await p.mouse.move(5,5);const one=difference(all,await picture());assert.ok(one.count>2e4&&one.most>40,`the lamp is dark: ${one.count}, ${one.most}`);
+    await p.mouse.click(...spot);await still();assert.match(await hint(),/ is on$/);await p.mouse.move(5,5);alike(all,await picture());
+    // Without a mouse, one key does the same for the room, and it stays so in the next one.
+    await press('l');await still();assert.equal(await hint(),'The lamps in Bedroom 1 are off');const dark=difference(all,await picture());assert.ok(dark.count>one.count,`${dark.count} pixels change`);
+    await go('living');await press('l');await still();assert.equal(await hint(),'The lamps in Living are off');await press('l');await still();assert.equal(await hint(),'The lamps in Living are on');
+    await go('bedroom-1');await click('walk-evening');await click('walk-evening');assert.match(await hint(),/^It is evening\. 2 lamps are off\./);
+    await press('l');await still();await p.mouse.move(5,5);alike(all,await picture());
+    assert.deepEqual({...willowPlan,...await exact()},home,'the plan stays as it was');
+  }catch(error){console.error('walk, switches',await hint().catch(()=>''));if(process.env.SHOTS)await p.screenshot({path:`${process.env.SHOTS}/switches.png`});throw error;}finally{await app.context.close();}
+}
+
+const chapters={moving,steady,map,touch,evening,switches,real,mirror};
 module.exports=async(browser,url,only)=>{
   const errors=[];
   for(const name of only)await chapters[name](browser,url,errors);

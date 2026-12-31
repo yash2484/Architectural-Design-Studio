@@ -1,3 +1,4 @@
+import {isLamp} from '../packages/layout/sockets.ts';
 import {willowPlan} from '../fixtures/willow.ts';
 import {activate,amend,backup,begin,fork,importCopy,importLimit,putBack,record,remove,rename,takeBack,travel,type Branch,type Project} from '../packages/document/history.ts';
 import {addRoom,RoomError} from '../packages/plan/add-room.ts';
@@ -44,6 +45,7 @@ import {mountWalkMap} from './walk-map.ts';
 import {mountTrace} from './plan/trace.ts';
 import {type Kind,problemText} from './sockets/panel.ts';
 import {mountSockets} from './sockets/tool.ts';
+import {roomSwitches,runsName,switchText} from './sockets/words.ts';
 
 const el=<T extends Element=HTMLElement>(id:string)=>document.getElementById(id) as unknown as T;
 const button=(id:string)=>el<HTMLButtonElement>(id);
@@ -371,6 +373,21 @@ function listRooms(){
 /** A click on the small plan leaves the keys with the picture, as a choice in the list of rooms does. */
 const walkMap=mountWalkMap(el('walk-map'),el('walk-bar'),to=>{if(scene?.standAt(to)){told=here;tell('');hint(whereabouts());}focusDrawing();});
 const stick=mountJoystick(el('walk-stick'),(forward,right)=>scene?.push(forward,right));
+const runsOf=(plate:string,module:number)=>doc.plan.plates?.find(({id})=>id===plate)?.modules[module]?.runs;
+/** What the pointer means during a walk: a switch, or the room where a click leads. */
+const aimed={room:'',switch:''};
+function showAim(x:number,y:number){
+  const label=el('walk-aim'),name=aimed.switch||aimed.room;
+  label.textContent=name;
+  if(name)label.style.transform=`translate(${Math.min(x+14,innerWidth-label.offsetWidth-8)}px,${y+16}px)`;
+}
+/** Without a mouse, one key changes all lamps of the room. */
+function switchRoom(){
+  const all=scene&&roomSwitches(doc.plan,base,here,scene.switchedOn);
+  if(!all){tell(here?`No switch turns on a lamp in ${roomName(here)}. Place one with Sockets in Plan.`:'Go into a room to use its switches.');return;}
+  for(const {plate,module} of all.press)scene?.press(plate,module);
+  tell(`The lamps in ${roomName(here)} are ${all.on?'on':'off'}`);
+}
 const walker:WalkApp={
   room(id){
     here=walkRoom.value=id;walkMap.room(id);
@@ -381,12 +398,10 @@ const walker:WalkApp={
   },
   way(end){if(end==='cut off')tell('No way leads there on foot, so this is the nearest spot. The room list goes straight to any room.');},
   stands:walkMap.stands,
-  aims(room,x,y){
-    // The own room needs no name. The next one has it beside the pointer, so nobody has to guess what is behind a door.
-    const label=el('walk-aim'),name=room&&room!==here?roomName(room):'';
-    label.textContent=name;
-    if(name)label.style.transform=`translate(${Math.min(x+14,innerWidth-label.offsetWidth-8)}px,${y+16}px)`;
-  },
+  // The own room needs no name. The next one has it beside the pointer, so nobody has to guess what is behind a door.
+  aims(room,x,y){aimed.room=room&&room!==here?roomName(room):'';showAim(x,y);},
+  points(at,x,y){const runs=at&&runsOf(at.plate,at.module);aimed.switch=!at?'':runs?.length?`${runsName(doc.plan,runs)} · ${at.on?'on':'off'}`:'Spare switch';showAim(x,y);},
+  switched(plate,module,on){tell(switchText(doc.plan,runsOf(plate,module),on));},
 };
 function showWalk(on:boolean){
   if(on)scrolled=scrollY;
@@ -438,11 +453,15 @@ button('walk').onclick=()=>void startWalk();
 button('walk-end').onclick=leaveWalk;
 /** Evening or day. It is a way to look at the home and no part of the plan, so it lasts until the page is closed. */
 let evening=false;
+function eveningText(){
+  const off=scene?.lampsOff(),dark=doc.plan.items.filter(item=>off?.has(item.id)&&isLamp(item)).length,switches=doc.plan.plates?.some(({modules})=>modules.some(({runs})=>runs?.length));
+  return `${dark?`It is evening. ${dark===1?'1 lamp is':`${dark} lamps are`} off.`:'It is evening and all lamps are on.'}${switches?' Click a switch, or press L for the whole room.':''}`;
+}
 button('walk-evening').onclick=event=>{
   evening=!evening;
   button('walk-evening').setAttribute('aria-pressed',String(evening));
   scene?.evening(evening);
-  tell('');hint(evening?'It is evening and all lamps are on.':'It is day.');
+  tell('');hint(evening?eveningText():'It is day.');
   // After a click the letters walk again.
   if(event.detail)focusDrawing();
 };
@@ -1230,7 +1249,7 @@ function dragItem(to:Point,free:boolean){
   drag.moved=true;showItem(next);
 }
 /** What of a wall can be clicked in 3D. */
-const onWalls=(kind:string)=>kind==='wall'||kind==='skirting';
+const onWalls=(kind:string)=>kind==='wall'||kind==='skirting'||kind==='plate';
 /** Where a piece can be put in 3D: on a floor, on what stands there, and for what hangs also on a wall. */
 const landingSpot=(target?:Target)=>target&&(target.kind==='floor'||target.kind==='furniture'||!!placing&&forWall(placing)&&onWalls(target.kind))?{x:Math.round(target.at.x),y:Math.round(target.at.y)}:undefined;
 /** Clicks and drags in the 3D view do what they do in Plan. */
@@ -1246,7 +1265,7 @@ const hands:SceneApp={
   },
   click(target,free){
     settle();
-    if(colouring){pickColour(target?.id??'');return;}
+    if(colouring){pickColour(target?.kind==='plate'?'':target?.id??'');return;}
     if(tool==='Pan')return;
     if(placing){
       const anchor=landingSpot(target);
@@ -1314,6 +1333,7 @@ document.addEventListener('keydown',e=>{
   // The keys that walk are heard by the scene.
   if(walking){
     if(e.key==='Escape')leaveWalk();
+    else if(letter==='l'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&!(e.target instanceof HTMLSelectElement)){e.preventDefault();switchRoom();}
     else if(e.key.toLowerCase()==='d'&&(e.ctrlKey||e.metaKey))e.preventDefault();
     return;
   }

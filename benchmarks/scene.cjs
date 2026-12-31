@@ -48,20 +48,23 @@ async function open(browser,url,home,options,errors){
   /** The control does what a click would, without waiting for a frame that software takes long to draw. */
   const push=id=>at(id).evaluate(button=>button.click());
   await p.goto(url);await opened(p);await saved();
+  /** The plan as it was saved, with the IDs it has there. */
+  const exact=async()=>{
+    await saved();
+    return p.evaluate(()=>new Promise((done,fail)=>{
+      const request=indexedDB.open('plan-studio-local',1);request.onerror=()=>fail(request.error);
+      request.onsuccess=()=>{
+        const got=request.result.transaction('projects').objectStore('projects').get('workspace');
+        got.onsuccess=()=>{request.result.close();const {branches,active}=got.result.project??got.result,{steps,cursor}=branches[active];done(steps[cursor]);};
+      };
+    }));
+  };
   return {context,p,at,saved,push,click:id=>at(id).click(),select:id=>at('element').selectOption(id),press:async(...keys)=>{for(const key of keys)await p.keyboard.press(key);},
     drag:async([x,y],[u,v])=>{await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move((x+u)/2,(y+v)/2,{steps:2});await p.mouse.move(u,v,{steps:2});},
     start:async()=>{if(home!=='banyan')return;await at('new').click();await p.locator('#starts input[value=banyan]').check();await at('confirm').click();await saved();},
-    /** The plan as it was saved. */
-    plan:async()=>{
-      await saved();
-      return settled(await p.evaluate(()=>new Promise((done,fail)=>{
-        const request=indexedDB.open('plan-studio-local',1);request.onerror=()=>fail(request.error);
-        request.onsuccess=()=>{
-          const got=request.result.transaction('projects').objectStore('projects').get('workspace');
-          got.onsuccess=()=>{request.result.close();const {branches,active}=got.result.project??got.result,{steps,cursor}=branches[active];done(steps[cursor]);};
-        };
-      })));
-    }};
+    exact,
+    /** The plan as it was saved, with short names for new things. */
+    plan:async()=>settled(await exact())};
 }
 
 /** Selecting, dragging and the keys run at every size. The rest is shared out, because software takes a tenth of a second or more for each frame. */
