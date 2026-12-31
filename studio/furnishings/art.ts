@@ -1,4 +1,4 @@
-import { chandelierArms, HOB_BESIDE_MM, pendantsAlong } from '../../packages/plan/furniture.ts';
+import { chandelierArms, FAN_BLADES, HOB_BESIDE_MM, pendantsAlong } from '../../packages/plan/furniture.ts';
 import type { Box } from '../../packages/plan/model.ts';
 
 // Top-down furnishing art for the plan editor, in absolute mm from the upper-left inside corner.
@@ -419,7 +419,8 @@ export function wallCabinet(w: number, h: number): string {
 // Lights ------------------------------------------------------------------------------------------
 // What hangs from the ceiling or on a wall is dashed and see-through, like a wall cabinet. The middle of each light is solid.
 
-const glow = (s: string) => finish(paint(s, C.shade).replaceAll("/>", ' fill-opacity="0.6"/>'));
+const sheer = (s: string, fill: string) => finish(paint(s, fill).replaceAll("/>", ' fill-opacity="0.6"/>'));
+const glow = (s: string) => sheer(s, C.shade);
 const hung = (s: string, w: number, dash: string) => glow(s) + ink(s, w, INK, dash);
 /** Four short rays between two rings, as drawings mark a light. */
 const rays = (cx: number, cy: number, from: number, to: number, turn = 0.25) => path(Array.from({ length: 4 }, (_, i) => {
@@ -463,3 +464,31 @@ export const mirrorLight = (w: number, h: number) => part(rect(w * 0.35, 5, w * 
 
 /** A shade with an open top above its foot. */
 export const tableLamp = (r: number) => part(circle(r, r, r - 6), C.shade, 11) + fine(circle(r, r, r * 0.68), 7) + part(circle(r, r, r * 0.2), C.metal, 8);
+
+// Appliances on walls and ceilings ------------------------------------------------------------------
+
+/** A flat box at the wall with the flap where the air comes out along its front. */
+export function airConditioner(w: number, h: number): string {
+  const e = Math.min(7, w / 8), from = w * 0.09, to = w * 0.91, flap = h * 0.66, n = Math.max(2, Math.min(24, Math.round(w / 75)));
+  return sheer(rect(e, 7, w - 2 * e, h - 14, Math.min(34, w / 6)), C.water) + ink(rect(e, 7, w - 2 * e, h - 14, Math.min(34, w / 6)), 14, INK, "46 30") +
+    fine(path(d`M${from} ${h * 0.2}H${to}M${from} ${h * 0.32}H${to}`), 8) + ink(path(d`M${from} ${flap}H${to}`), 11) +
+    fine(path(Array.from({ length: n }, (_, i) => d`M${from + (to - from) * (i + 0.5) / n} ${flap + 18}V${h - 28}`).join("")), 8);
+}
+
+/** Three blades around a motor, inside the circle that they sweep. The grain runs along each blade. */
+export function ceilingFan(r: number): string {
+  const blade = path(d`M${r * 0.24} ${-r * 0.075}L${r * 0.86} ${-r * 0.125}Q${r * 0.965} ${-r * 0.12} ${r * 0.965} 0Q${r * 0.965} ${r * 0.12} ${r * 0.86} ${r * 0.125}L${r * 0.24} ${r * 0.075}Z`);
+  const iron = path(d`M${r * 0.12} ${-r * 0.03}L${r * 0.33} ${-r * 0.045}V${r * 0.045}L${r * 0.12} ${r * 0.03}Z`);
+  return fine(circle(r, r, r - 8), 10, "46 34") + FAN_BLADES.map((angle) => at(r, r, sheer(blade, GRAIN) + ink(blade, 14) + part(iron, C.metal, 10), angle)).join("") +
+    part(circle(r, r, r * 0.165), C.metal, 14) + fine(circle(r, r, r * 0.085), 9);
+}
+
+/** A dark screen in front of its bracket on the wall. */
+export const tv = (w: number, h: number) => part(rect(w * 0.36, 3, w * 0.28, h * 0.4, 3), C.metal, 6) + part(rect(Math.min(3, w / 8), h * 0.4, w - 2 * Math.min(3, w / 8), h * 0.6 - 3, Math.min(6, w / 8)), C.screen, 6);
+
+/** A round tank on its bracket, with the two pipes that lie under it and the dial at its front. */
+export function waterHeater(w: number, h: number): string {
+  const x = w / 2, r = w / 2 - 7, y = h - 7 - r, tank = circle(x, y, r);
+  return part(rect(w * 0.24, 5, w * 0.52, h * 0.09, 6), C.metal, 10) + sheer(tank, C.water) + ink(tank, 14, INK, "46 30") + fine(circle(x, y, r * 0.72), 9) +
+    [-1, 1].map((side) => part(circle(x + side * w * 0.15, y, w * 0.045), C.metal, 10)).join("") + part(rect(x - w * 0.08, h * 0.84, w * 0.16, h * 0.07, 10), C.metal, 9);
+}

@@ -9,6 +9,7 @@ export interface State {readonly plan:Plan;readonly view:ReturnType<typeof analy
 const BACK:Readonly<Partial<Record<FurnitureKind,0|1|2|3|undefined>>>={
   counter:0,'sink-counter':0,'hob-counter':0,fridge:0,'wall-cabinet':0,'tall-cabinet':0,wardrobe:0,'chest-of-drawers':0,bookshelf:0,
   'tv-unit':0,console:0,toilet:0,shower:0,'washing-machine':0,vanity:1,mirror:0,bathtub:undefined,'wall-light':0,'mirror-light':0,
+  'air-conditioner':0,tv:0,'water-heater':0,
 };
 /** How far from a wall something still stands against it, in millimetres. */
 const NEAR_MM=20;

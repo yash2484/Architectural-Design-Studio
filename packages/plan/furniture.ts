@@ -23,6 +23,10 @@ const FIT:Readonly<Record<FurnitureKind,Fit>>={
   bathtub:{high:710},shower:{high:2060},toilet:{high:810},vanity:{high:1070},'washing-machine':{high:850},
   // Between the tap of a washbasin and the light above it.
   mirror:{low:1080,high:1930},
+  // An air conditioner hangs above wardrobes, and a water heater above showers and doors. A TV hangs above a chest of drawers.
+  'air-conditioner':{low:2200,high:2500},'water-heater':{low:2100,high:2550},tv:{low:900,high:1600},
+  // Its motor is the lowest part. The blades turn above the head of anyone who stands under it.
+  'ceiling-fan':{low:2380,high:CEILING_MM},
   desk:{high:730,room:true},'office-chair':{high:1000,tucks:true},
   'floor-lamp':{high:1560},'table-lamp':{high:420,rests:true},
   // A chandelier ends above doors and wardrobes. Bar pendants end above the head of a visitor. A pendant hangs lower,
@@ -67,6 +71,9 @@ export function pendantsAlong(w:number):readonly number[]{
 /** The ends of the six arms of a chandelier, as shares of the way from its middle to the edges. They reach all four. */
 export const chandelierArms:readonly {readonly across:number;readonly along:number}[]=
   [[1,0],[0.5,1],[-0.5,1],[-1,0],[-0.5,-1],[0.5,-1]].map(([across=0,along=0])=>({across,along}));
+
+/** Where the blades of a ceiling fan point, in degrees clockwise from the right as the plan shows them. */
+export const FAN_BLADES:readonly number[]=[-90,30,150];
 
 const fit=(item:Item):Fit=>{const kind=furnitureKind(item);return kind?FIT[kind]:{high:Infinity};};
 export const liesFlat=(item:Item)=>fit(item).flat===true;
@@ -155,8 +162,9 @@ function clears(item:Item,at:number,other:Item):boolean{
   return !part||x>=part[1]||x+w<=part[0];
 }
 
-/** Whether a mirror hangs over a console. Only the plant on the console reaches higher, and that stands in front of the glass. */
-const mirrorOver=(mirror:Item,other:Item)=>furnitureKind(mirror)==='mirror'&&furnitureKind(other)==='console';
+/** What hangs flat on the wall over a console. Only the plant on the console reaches higher, and that stands in front of it. */
+const OVER_CONSOLE:ReadonlySet<FurnitureKind|undefined>=new Set<FurnitureKind>(['mirror','tv']);
+const overConsole=(flat:Item,other:Item)=>OVER_CONSOLE.has(furnitureKind(flat))&&furnitureKind(other)==='console';
 
 /** What each item is in the way of, by the items it was compared with. They never change in place, so a moving wall has nothing to compare again. */
 const CLASHES=new WeakMap<Plan['items'],Map<Item,readonly Item[]>>();
@@ -172,7 +180,7 @@ function clashesAmong(items:Plan['items'],item:Item):Item[]{
   return items.filter(other=>{
     if(other.id===item.id||!overlap(box,furnitureBounds(other)))return false;
     const its=fit(other),[itsLow,itsHigh]=furnitureHeights(other),itsAt=restingHeight({items},other);
-    return at+low<itsAt+itsHigh&&itsAt+itsLow<at+high&&!(its.flat||own.tucks&&its.room||own.room&&its.tucks||clears(item,at,other)||clears(other,itsAt,item)||mirrorOver(item,other)||mirrorOver(other,item));
+    return at+low<itsAt+itsHigh&&itsAt+itsLow<at+high&&!(its.flat||own.tucks&&its.room||own.room&&its.tucks||clears(item,at,other)||clears(other,itsAt,item)||overConsole(item,other)||overConsole(other,item));
   });
 }
 

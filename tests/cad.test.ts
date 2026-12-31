@@ -188,6 +188,15 @@ describe("furniture", () => {
     assert.ok(circle && num(circle, 40) === 250 && num(circle, 10) === 1350 && num(circle, 20) === 3850 && !circle.dashed);
     assert.ok(on("FURNITURE", "POLYLINE").every(({ dashed }) => dashed));
   });
+  test("a fan is a dashed circle, and what hangs on a wall is a dashed box with its back at the wall", () => {
+    const fan = of(plan(box, [], { items: [{ id: "fan", kind: "ceiling-fan", footprint: [1000, 1000, 1200, 1200] }] })).on("FURNITURE", "CIRCLE");
+    assert.ok(fan.length === 1 && fan[0]?.dashed && num(fan[0], 40) === 600);
+    for (const [kind, w, h] of [["air-conditioner", 900, 220], ["tv", 1230, 60], ["water-heater", 400, 400]] as const) {
+      const { on } = of(plan(box, [], { items: [{ id: "a", kind, footprint: [1000, 100, w, h] }] }));
+      assert.equal(on("FURNITURE", "CIRCLE").length, 0, kind);
+      assert.ok(on("FURNITURE", "POLYLINE").length === 1 && on("FURNITURE", "POLYLINE")[0]?.dashed, kind);
+    }
+  });
   test("carries the name it is given, else its kind, and an item without a kind does not stop the export", () => {
     const items: Item[] = [sofa(0), { id: "unknown", footprint: [500, 500, 600, 600] }];
     assert.deepEqual(of(plan(box, [], { items })).texts("FURNITURE"), ["sofa"]);

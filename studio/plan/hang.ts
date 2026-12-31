@@ -1,6 +1,6 @@
 import {furnitureBounds,furnitureKind,hangs,hangsFromCeiling,liesFlat} from '../../packages/plan/furniture.ts';
 import {axis,contains} from '../../packages/plan/geometry.ts';
-import type {Item,Point} from '../../packages/plan/model.ts';
+import type {FurnitureKind,Item,Point} from '../../packages/plan/model.ts';
 import type {State} from './against.ts';
 
 type Turn=0|90|180|270;
@@ -10,7 +10,7 @@ interface Face {readonly turn:Turn;readonly at:number;readonly from:number;reado
 /** How far behind the face of a wall a point still means this face, in millimetres. */
 const BEHIND_MM=300;
 
-/** Mirrors, wall lights and wall cabinets. Their back belongs on a wall, wherever they are put. */
+/** Mirrors, wall lights, wall cabinets, TVs, air conditioners and water heaters. Their back belongs on a wall, wherever they are put. */
 export const hangsOnWall=(item:Item)=>hangs(item)&&!hangsFromCeiling(item);
 
 const middle=(item:Item):Point=>{const [x,y,w,h]=item.footprint;return {x:x+w/2,y:y+h/2};};
@@ -128,7 +128,9 @@ export function hangAgain(item:Item,before:Item,state:State):Item|undefined{
   const [,,width,depth]=item.footprint,face=facesOf(state,depth).find(each=>each.to-each.from>=width&&backOn(each,before));
   return face&&backTo(face,item,within(face,width,middle(item)[lengthwise(face.turn)]));
 }
-/** Whether lights and mirrors go to the middle of what is below them. Cabinets stand in rows instead. */
-export const centres=(item:Item)=>furnitureKind(item)!=='wall-cabinet';
+/** What does not go to the middle of what is below it. Cabinets stand in rows, and an air conditioner goes wherever the wall has room. */
+const FREE:ReadonlySet<FurnitureKind|undefined>=new Set<FurnitureKind>(['wall-cabinet','air-conditioner']);
+/** Whether something goes to the middle of what is below it, as lights, mirrors, TVs and water heaters do. */
+export const centres=(item:Item)=>!FREE.has(furnitureKind(item));
 /** The direction along the wall of something that hangs there. */
 export const slides=(item:Item)=>lengthwise(item.rotation??0);

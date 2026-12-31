@@ -19,7 +19,7 @@ const NOTE = "Concept only - verify dimensions and consult a qualified professio
 const MAX_TEXT = 255;
 /** Kinds with a round top or shade, as in the plan of the studio. They have no back. */
 const ROUND: ReadonlySet<FurnitureKind | undefined> = new Set<FurnitureKind>(
-  ["coffee-table", "side-table", "round-rug", "plant", "bar-stool", "floor-lamp", "table-lamp", "ceiling-light", "pendant", "chandelier"]);
+  ["coffee-table", "side-table", "round-rug", "plant", "bar-stool", "floor-lamp", "table-lamp", "ceiling-light", "pendant", "chandelier", "ceiling-fan"]);
 
 type Edges = readonly [left: number, top: number, right: number, bottom: number];
 const edges = ([x, y, w, h]: Box): Edges => [x, y, x + w, y + h];

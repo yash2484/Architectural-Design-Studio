@@ -39,7 +39,7 @@ describe("fit rules", () => {
   test("a chair still warns against walls, other chairs and everything without room under it", () => {
     for (const kind of FURNITURE_KINDS) {
       const { flagged } = judge({ ...empty, items: [item("a", kind, [0, 0, 1400, 800]), item("seat", "dining-chair", [300, 500, 450, 500])] });
-      const free = ["dining-table", "desk", "island", "rug", "round-rug", "wall-cabinet", "ceiling-light", "pendant", "bar-pendants", "chandelier", "wall-light", "mirror-light", "mirror"].includes(kind);
+      const free = ["dining-table", "desk", "island", "rug", "round-rug", "wall-cabinet", "ceiling-light", "pendant", "bar-pendants", "chandelier", "wall-light", "mirror-light", "mirror", "air-conditioner", "ceiling-fan", "tv", "water-heater"].includes(kind);
       assert.deepEqual(flagged, free ? [] : ["a", "seat"], kind);
     }
     const inWall = judge({ ...empty, walls: [wall], items: [item("table", "dining-table", [100, 0, 1400, 800]), item("seat", "dining-chair", [-200, 100, 450, 500])] });
@@ -60,6 +60,19 @@ describe("fit rules", () => {
       assert.deepEqual(judge({ ...empty, walls: [wall], items: [item("rug", rug, [-500, 0, 2400, 1700]), item("on", kind, [100, 100, 900, 900])] }).flagged, [], `${kind} on ${rug}`);
   });
 
+  test("appliances on walls and ceilings hang over low furniture and are in the way of what is as high", () => {
+    const pair = (kind: FurnitureKind, other: FurnitureKind) => judge({ ...empty, items: [item("a", kind, [0, 0, 900, 300]), item("b", other, [0, 0, 1000, 480])] }).flagged.length > 0;
+    for (const [kind, clear, clash] of [
+      ["tv", ["chest-of-drawers", "console", "bench", "desk", "rug", "air-conditioner", "water-heater", "ceiling-fan"], ["tv", "tv-unit", "mirror", "wardrobe", "wall-cabinet", "wall-light", "bookshelf"]],
+      ["air-conditioner", ["wardrobe", "bed", "sofa", "tv", "tall-cabinet", "bookshelf", "mirror"], ["air-conditioner", "water-heater", "ceiling-fan", "chandelier", "pendant"]],
+      ["water-heater", ["toilet", "shower", "vanity", "bathtub", "washing-machine", "mirror", "mirror-light"], ["water-heater", "air-conditioner", "ceiling-fan"]],
+      ["ceiling-fan", ["bed", "dining-table", "sofa", "wardrobe", "mirror", "tv"], ["ceiling-fan", "chandelier", "ceiling-light", "pendant", "bar-pendants"]],
+    ] as const) {
+      for (const other of clear) assert.equal(pair(kind, other), false, `${kind} and ${other}`);
+      for (const other of clash) assert.equal(pair(kind, other), true, `${kind} and ${other}`);
+    }
+  });
+
   test("a door opens over a rug but not over a chair", () => {
     const door = { id: "door", host: "wall", kind: "door", offset: 2600, width: 900 } as const;
     const warn = (kind: FurnitureKind) => judge({ ...empty, walls: [wall], openings: [door], items: [item("x", kind, [200, -200, 420, 500])] }).warnings;
@@ -69,7 +82,7 @@ describe("fit rules", () => {
   });
 
   test("a wall cabinet hangs over low furniture and warns against tall furniture, walls and windows", () => {
-    const tall = ["wardrobe", "bookshelf", "floor-lamp", "mirror", "fridge", "wall-cabinet", "tall-cabinet", "shower", "pendant", "bar-pendants", "wall-light", "mirror-light"];
+    const tall = ["wardrobe", "bookshelf", "floor-lamp", "mirror", "fridge", "wall-cabinet", "tall-cabinet", "shower", "pendant", "bar-pendants", "wall-light", "mirror-light", "tv"];
     for (const kind of FURNITURE_KINDS) {
       const { flagged } = judge({ ...empty, items: [item("a", kind, [0, 0, 1400, 800]), item("cabinet", "wall-cabinet", [100, 0, 800, 350])] });
       assert.deepEqual(flagged, tall.includes(kind) ? ["a", "cabinet"] : [], kind);
@@ -87,7 +100,7 @@ describe("fit rules", () => {
     const { warnings } = judge({ ...empty, walls: [wall], openings: [door], items: [item("cabinet", "wall-cabinet", [200, -200, 800, 350])] });
     assert.match(warnings, /Door 1 cannot open fully, because furniture is in the way/);
     // A door passes under what ends above its head.
-    const free = ["rug", "round-rug", "ceiling-light", "chandelier"];
+    const free = ["rug", "round-rug", "ceiling-light", "chandelier", "air-conditioner", "ceiling-fan", "water-heater"];
     for (const kind of FURNITURE_KINDS) assert.equal(blocksDoors(item("x", kind, [0, 0, 1, 1])), !free.includes(kind), kind);
     assert.equal(DOOR_HEAD_MM, HEIGHTS_MM.doorHead);
   });

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { type BufferGeometry, Group, type Material, Mesh, Raycaster, Vector3 } from "three";
 import { earlierWillow, willowPlan } from "../fixtures/willow.ts";
 import { applyEdit } from "../packages/plan/engine.ts";
-import { CEILING_MM, FURNITURE_KINDS, furnitureBounds, furnitureHeights, hangsFromCeiling, liesFlat } from "../packages/plan/furniture.ts";
+import { CEILING_MM, FAN_BLADES, FURNITURE_KINDS, furnitureBounds, furnitureHeights, hangs, hangsFromCeiling, liesFlat } from "../packages/plan/furniture.ts";
 import type { FurnitureKind, Item, Plan } from "../packages/plan/model.ts";
 import { BuildingModel } from "../studio/scene/building.ts";
 import { createFinishes } from "../studio/scene/finishes.ts";
@@ -55,9 +55,9 @@ describe("furniture models", () => {
         // Math.min and Math.max pass NaN through, so finite bounds mean finite positions.
         assert.ok([...min.toArray(), ...max.toArray()].every(Number.isFinite), `${label}: ${finish} is finite`);
         assert.ok(min.x >= -w / 2000 && max.x <= w / 2000 && min.z >= -d / 2000 && max.z <= d / 2000, `${label}: ${finish} leaves the footprint`);
-        // A wardrobe is the tallest at 2.1 m, well under the walls. Only what hangs from the ceiling reaches it.
-        const ceiling = kind !== undefined && hangsFromCeiling({ id: "", kind, footprint: [0, 0, w, d] });
-        assert.ok(min.y > 0 && max.y < (ceiling ? CEILING_MM / 1000 : 2.15), `${label}: ${finish} height`);
+        // A wardrobe is the tallest that stands, at 2.1 m, well under the walls. Only what hangs is higher, up to the ceiling.
+        const up = kind !== undefined && hangs({ id: "", kind, footprint: [0, 0, w, d] });
+        assert.ok(min.y > 0 && max.y < (up ? CEILING_MM / 1000 : 2.15), `${label}: ${finish} height`);
       }
       if (!kind) continue;
       // The fit rules rely on these heights, so no size may pass them.
@@ -153,6 +153,9 @@ describe("furniture models", () => {
       ["wall cabinet doors at the bottom", { kind: "wall-cabinet", footprint: [0, 0, 800, 350] }, "steel", 1, 3, 0, 1],
       ["tall cabinet doors at the bottom", { kind: "tall-cabinet", footprint: [0, 0, 600, 600] }, "steel", 0, 3, 0, 1],
       ["washing machine door at the bottom", { kind: "washing-machine", footprint: [0, 0, 600, 600] }, "graphite", 0.3, 0.6, 0, 1],
+      ["air conditioner display at the bottom", { kind: "air-conditioner", footprint: [0, 0, 900, 220] }, "steel", 2.25, 3, 0, 1],
+      ["TV frame at the bottom", { kind: "tv", footprint: [0, 0, 1230, 60] }, "steel", 0.8, 0.915, 0, 1],
+      ["water heater lamp at the bottom", { kind: "water-heater", footprint: [0, 0, 400, 400] }, "clay", 2, 3, 0, 1],
       ["cistern at the top", { kind: "toilet", footprint: [0, 0, 400, 680] }, "ceramic", 0.6, 2, 0, -1],
     ];
     // The rest sit near the edge they are named for. These only lean towards it.
@@ -172,6 +175,37 @@ describe("furniture models", () => {
         assert.ok(found.x * dx + found.z * dy > reach * 0.15, `${label} turned ${rotation}: ${found.toArray()}`);
         if (!OFF_EDGE.has(label)) assert.ok(found.x * dx + found.z * dy > reach * 0.4, `${label} turned ${rotation}: near the edge`);
       } finally { model.dispose(); }
+    }
+  });
+
+  test("a ceiling fan has three pitched blades that reach its circle, on the same lines as in the plan", () => {
+    const blades = furnitureModel("ceiling-fan", 1200, 1200).find(part => part.finish === "oak")?.geometry ?? assert.fail(), position = blades.getAttribute("position");
+    const all = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i).multiplyScalar(1000));
+    assert.ok(all.every(({ x, z }) => Math.hypot(x, z) < 600));
+    const tips = all.filter(({ x, z }) => Math.hypot(x, z) > 595), blade = (p: Vector3) => FAN_BLADES.findIndex(angle => Math.cos(Math.atan2(p.z, p.x) - angle * Math.PI / 180) > 0.9);
+    assert.deepEqual([...new Set(tips.map(blade))].toSorted(), [0, 1, 2]);
+    // One long edge of each blade is higher than the other, on the same side of all three.
+    for (const [i, angle] of FAN_BLADES.entries()) {
+      const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180), own = all.filter(p => blade(p) === i), side = (sign: number) => own.filter(({ x, z }) => sign * (c * z - s * x) > 50).map(({ y }) => y);
+      assert.ok(Math.max(...side(1)) < Math.min(...side(-1)), `blade ${i}`);
+    }
+  });
+
+  test("closed blades are the right way out", () => {
+    const { geometry } = furnitureModel("ceiling-fan", 1200, 1200).find(part => part.finish === "oak") ?? assert.fail(), position = geometry.getAttribute("position"), index = geometry.getIndex() ?? assert.fail();
+    let volume = 0;
+    for (let i = 0; i < index.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => new Vector3().fromBufferAttribute(position, index.getX(i + k)).sub(new Vector3(0, 2.45, 0))) as [Vector3, Vector3, Vector3];
+      volume += a.dot(b.cross(c)) / 6;
+    }
+    // Three blades of about 440 by 120 by 7 mm.
+    assert.ok(volume > 0.0008 && volume < 0.0016, `${volume}`);
+  });
+
+  test("a TV keeps the shape of a screen, and hangs as low whatever its size", () => {
+    for (const w of [700, 1000, 1230]) {
+      const box = furnitureModel("tv", w, 60).map(({ geometry }) => geometry.boundingBox ?? assert.fail()), low = Math.min(...box.map(({ min }) => min.y)), high = Math.max(...box.map(({ max }) => max.y));
+      assert.ok(Math.abs(low - 0.901) < 0.002 && Math.abs(w / 1000 / (high - low) - 16 / 9) < 0.03, `${w}: ${w / 1000 / (high - low)}`);
     }
   });
 

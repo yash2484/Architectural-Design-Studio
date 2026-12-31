@@ -1,5 +1,6 @@
 import type { FurnitureKind } from "../../../packages/plan/model.ts";
 import type { Finish } from "../finishes.ts";
+import { airConditioner, ceilingFan, tv, waterHeater } from "./appliances.ts";
 import { bathtub, mirror, shower, toilet, vanity, washingMachine } from "./bath.ts";
 import { type Build, GAP } from "./common.ts";
 import { barStool, dining, diningChair } from "./dining.ts";
@@ -12,8 +13,8 @@ import { desk, officeChair } from "./work.ts";
 
 /** Below this size a model is drawn at this size and squeezed into its footprint. */
 const SMALLEST = 300;
-/** Some lamps and mirrors are smaller than that when they have their usual size. */
-const SMALLEST_SLIGHT = 80, SLIGHT: ReadonlySet<FurnitureKind | undefined> = new Set<FurnitureKind>(["table-lamp", "bar-pendants", "wall-light", "mirror-light", "mirror"]);
+/** Some lamps and things on walls are smaller than that when they have their usual size. */
+const SMALLEST_SLIGHT = 80, SLIGHT: ReadonlySet<FurnitureKind | undefined> = new Set<FurnitureKind>(["table-lamp", "bar-pendants", "wall-light", "mirror-light", "mirror", "air-conditioner", "tv"]);
 /** What only lies on these tops. No other part of them has these finishes. */
 const LYING: Partial<Record<FurnitureKind, ReadonlySet<Finish>>> = { console: new Set<Finish>(["clay", "sage", "soil", "leaf"]), "chest-of-drawers": new Set<Finish>(["clay", "sage"]) };
 const { max } = Math;
@@ -57,6 +58,10 @@ const MODELS: Record<FurnitureKind, readonly [turn: 0 | 1 | 2 | 3, build: Build]
   shower: [0, shower],
   toilet: [0, toilet],
   mirror: [0, mirror],
+  "air-conditioner": [0, airConditioner],
+  "ceiling-fan": [0, ceilingFan],
+  tv: [0, tv],
+  "water-heater": [0, waterHeater],
   "washing-machine": [0, washingMachine],
   "office-chair": [2, officeChair],
   "floor-lamp": [0, floorLamp],

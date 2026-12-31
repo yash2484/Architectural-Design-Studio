@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { FAN_BLADES } from "../packages/plan/furniture.ts";
 import type { FurnitureKind, Item } from "../packages/plan/model.ts";
 import { furnitureSymbol } from "../studio/furnishings/catalog.ts";
 import { dressSymbol } from "../studio/furnishings/dressing.ts";
@@ -44,6 +45,17 @@ describe("plan symbols agree with their 3D models at any size", () => {
   test("no symbol of a counter has a side below zero", () => {
     for (const kind of ["counter", "sink-counter", "hob-counter"] as const) for (const w of WIDTHS) for (const h of [1, 40, 100, 111, 300, 600])
       assert.doesNotMatch(furnitureSymbol(kind, w, h), /(?:width|height)="-/, `${kind} of ${w} by ${h} mm`);
+  });
+
+  test("a fan has its blades on the same lines as in 3D, inside the circle that they sweep", () => {
+    const art = furnitureSymbol("ceiling-fan", 1200, 1200);
+    assert.deepEqual([...art.matchAll(/translate\(600 600\) rotate\((-?\d+)\)/g)].map(([, angle]) => Number(angle)), FAN_BLADES);
+    assert.match(art, /<circle cx="600" cy="600" r="592"/);
+  });
+
+  test("appliances have no side below zero at any size", () => {
+    for (const kind of ["air-conditioner", "ceiling-fan", "tv", "water-heater"] as const) for (const w of WIDTHS) for (const h of [1, 40, 60, 220, 400, 1200])
+      assert.doesNotMatch(furnitureSymbol(kind, w, h), /(?:width|height|r)="-|NaN/, `${kind} of ${w} by ${h} mm`);
   });
 
   test("a bar stool in walnut shows walnut in the plan, and one without a choice looks as it did", () => {

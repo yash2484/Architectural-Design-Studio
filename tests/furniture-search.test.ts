@@ -47,7 +47,16 @@ describe("furniture search", () => {
     assert.equal(best("fridge"), "fridge");
     assert.equal(best("couch"), "sofa");
     assert.equal(best("piano"), undefined);
+    assert.equal(best("stand"), "nightstand");
+    assert.equal(best("shelves"), "bookshelf");
   });
+});
+
+test("finds appliances by the words people use", () => {
+  const best = (query: string) => bestMatch(searchFurniture(all, query), query)?.id;
+  for (const [id, queries] of [["air-conditioner", ["ac", "AC", "aircon", "air con", "split", "split unit", "air conditioner", "conditioner"]], ["ceiling-fan", ["fan", "fans", "ceiling fan"]],
+    ["tv", ["tv", "telly", "television", "flat screen"]], ["water-heater", ["geyser", "boiler", "heater", "hot water", "water heater"]], ["tv-unit", ["tv unit", "media"]], ["washing-machine", ["machine", "washer"]]] as const)
+    for (const query of queries) assert.equal(best(query), id, query);
 });
 
 test("groups keep the order of the catalog and leave out the empty ones", () => {

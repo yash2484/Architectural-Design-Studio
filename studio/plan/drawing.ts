@@ -192,7 +192,7 @@ function markup(plan:Plan,view:View,base:View,selected:string,{spaces,stopped,it
     const kind=furnitureKind(item),earlier=isEarlierCounter(item);
     const display=furnitureBounds(item),[dx,dy,displayW,displayH]=display;
     const collision=colliding.has(item);
-    const round=kind==='coffee-table'||kind==='side-table'||kind==='round-rug'||kind==='bar-stool'||kind==='floor-lamp'||kind==='table-lamp'||kind==='ceiling-light'||kind==='pendant'||kind==='chandelier';
+    const round=kind==='coffee-table'||kind==='side-table'||kind==='round-rug'||kind==='bar-stool'||kind==='floor-lamp'||kind==='table-lamp'||kind==='ceiling-light'||kind==='pendant'||kind==='chandelier'||kind==='ceiling-fan';
     const [hitX,hitY,hitW,hitH]=reach(item,selectedItem);
     const color=collision?'#a22e18':selectedItem?'#2056d9':'#59665e';
     if(selectedItem&&!item.locked){

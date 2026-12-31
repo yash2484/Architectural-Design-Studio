@@ -42,6 +42,7 @@ export type FurnitureKind =
   | 'counter'|'sink-counter'|'hob-counter'|'island'|'fridge'|'wall-cabinet'|'tall-cabinet'
   | 'bathtub'|'shower'|'toilet'|'vanity'|'mirror'|'washing-machine'
   | 'desk'|'office-chair'
+  | 'air-conditioner'|'ceiling-fan'|'tv'|'water-heater'
   | 'floor-lamp'|'table-lamp'|'ceiling-light'|'pendant'|'bar-pendants'|'chandelier'|'wall-light'|'mirror-light';
 export interface Item {
   readonly id: string;
