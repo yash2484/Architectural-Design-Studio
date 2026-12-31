@@ -1,7 +1,7 @@
 import type {analyze} from '../../packages/plan/engine.ts';
 import {furnitureKind} from '../../packages/plan/furniture.ts';
 import {axis,contains} from '../../packages/plan/geometry.ts';
-import type {Item,Opening,Plan,Wall} from '../../packages/plan/model.ts';
+import type {Item,Opening,Plan,Plate,Wall} from '../../packages/plan/model.ts';
 import {furnitureName} from '../furnishings.ts';
 
 type View=ReturnType<typeof analyze>;
@@ -32,21 +32,32 @@ export function wallName(plan:Plan,wall:Wall){
 
 export const openingName=(plan:Plan,o:Opening)=>`${capital(o.kind)} ${plan.openings.filter(({kind})=>kind===o.kind).findIndex(({id})=>id===o.id)+1}`;
 
+/** What a plate mostly is. One with a switch for a lamp or fan is a switchboard, whatever else it has. */
+export function plateKind({modules}:Pick<Plate,'modules'>):'board'|'tv'|'network'|'power'|'socket'|'usb'{
+  const has=(kind:string)=>modules.some(module=>module.kind===kind);
+  return has('switch')||has('fan')?'board':has('tv')?'tv':has('network')?'network':has('power')?'power':has('socket')?'socket':'usb';
+}
+const PLATES={board:'switchboard',tv:'TV point',network:'Wi-Fi point',power:'power socket',socket:'socket',usb:'USB charger'} as const;
+export function plateName(plan:Plan,plate:Plate){
+  const kind=plateKind(plate),alike=(plan.plates??[]).filter(other=>plateKind(other)===kind);
+  return `${capital(PLATES[kind])}${alike.length>1?` ${alike.findIndex(({id})=>id===plate.id)+1}`:''}`;
+}
+
 /** What anything in the plan is called in a message. The list of objects uses the same names. */
 export function objectName(plan:Plan,id:string){
   const room=plan.rooms.find(r=>r.id===id),wall=plan.walls.find(w=>w.id===id);
-  const o=plan.openings.find(other=>other.id===id),item=plan.items.find(other=>other.id===id);
-  return room?room.name:wall?wallName(plan,wall):o?openingName(plan,o):item?itemName(plan,item):'This object';
+  const o=plan.openings.find(other=>other.id===id),item=plan.items.find(other=>other.id===id),plate=plan.plates?.find(other=>other.id===id);
+  return room?room.name:wall?wallName(plan,wall):o?openingName(plan,o):item?itemName(plan,item):plate?plateName(plan,plate):'This object';
 }
 
 /** The plain word for a kind of object, as on a button. */
 export function kindWord(plan:Plan,id:string){
-  const item=plan.items.find(other=>other.id===id);
-  return item?furnitureName(furnitureKind(item))??'furniture':plan.openings.find(o=>o.id===id)?.kind??(plan.walls.some(w=>w.id===id)?'wall':'room');
+  const item=plan.items.find(other=>other.id===id),plate=plan.plates?.find(other=>other.id===id);
+  return plate?PLATES[plateKind(plate)]:item?furnitureName(furnitureKind(item))??'furniture':plan.openings.find(o=>o.id===id)?.kind??(plan.walls.some(w=>w.id===id)?'wall':'room');
 }
 
 /** The enclosures on both sides of a door, window or passage. Outside there is none. */
-function beside(plan:Plan,view:View,o:Opening){
+export function besideOpening(plan:Plan,view:View,o:Opening){
   const cut=view.cuts.get(o.id),host=plan.walls.find(w=>w.id===o.host);
   if(!cut||!host)return [];
   const [x,y,w,h]=cut,across=axis(host).horizontal?[0,h/2+1]:[w/2+1,0];
@@ -55,7 +66,7 @@ function beside(plan:Plan,view:View,o:Opening){
 
 /** Where a door, window or passage is, for someone who looks for it on the plan: "front door" or "window in Living". */
 export function openingPlace(plan:Plan,view:View,o:Opening){
-  const rooms=(other:Opening)=>beside(plan,view,other).filter(face=>face!==undefined);
+  const rooms=(other:Opening)=>besideOpening(plan,view,other).filter(face=>face!==undefined);
   const [one,two]=rooms(o),name=(face:View['faces'][number])=>face.room?.name??'a space without a name';
   if(!one)return `${o.kind} in ${objectName(plan,o.host)}`;
   if(two)return one===two?`${o.kind} in ${name(one)}`:`${o.kind} between ${name(one)} and ${name(two)}`;

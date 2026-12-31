@@ -1,6 +1,7 @@
 import { wallBands } from "./bands.ts";
 import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, OpeningError, onRun, overlapArea } from "./geometry.ts";
-import type { Item, Opening, Plan, Point, Room, Wall } from "./model.ts";
+import type { Item, Opening, Plan, Plate, Point, Room, Wall } from "./model.ts";
+import { checkPlates, keepPlates } from "./plates.ts";
 import {furnitureBounds,isFurnitureKind,resizeFurniture,rotateFurniture} from './furniture.ts';
 import { checkItemFinishes, checkRoomFinishes, type FinishUse, ITEM_USES, type ItemUse } from "./finishes.ts";
 import { deriveTopology, type TopologySegment } from "./topology.ts";
@@ -25,6 +26,9 @@ export type Edit =
   | { type: "unassignRoom"; id: string }
   /** The name is checked against the uses of the room or item it goes to. */
   | { type: "setFinish"; id: string; use: FinishUse; name: string }
+  | { type: "createPlate"; plate: Plate }
+  | { type: "updatePlate"; plate: Plate }
+  | { type: "deletePlate"; id: string }
   | { type: "lock"; id: string; locked: boolean };
 
 export function analyze(plan: Plan) {
@@ -37,7 +41,7 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
   }
   if (plan.furnished !== undefined && plan.furnished !== true) throw new Error("Invalid furnished mark");
   const ids = new Set<string>();
-  for (const entity of [plan.level,...plan.walls,...plan.openings,...plan.items,...plan.rooms]) {
+  for (const entity of [plan.level,...plan.walls,...plan.openings,...plan.items,...plan.rooms,...plan.plates??[]]) {
     const {id} = entity;
     if (typeof id !== "string" || !id.trim() || ids.has(id)) throw new Error(`Missing or duplicate ID ${id}`);
     if ("locked" in entity && typeof entity.locked !== "boolean") throw new Error(`Invalid lock on ${id}`);
@@ -63,6 +67,7 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
     const [x,y,w,h]=furnitureBounds(item);
     if(x< -1_000_000||y< -1_000_000||x+w>1_000_000||y+h>1_000_000)throw new Error(`Furniture ${item.id} exceeds the supported plan boundary`);
   }
+  checkPlates(plan);
   const graph = deriveTopology(plan.walls,separators);
   const bands = wallBands(plan);
   const faces = graph.faces.map(face => ({...face, room: undefined as Room | undefined}));
@@ -235,6 +240,13 @@ function editPlan(plan:Plan, edit:Edit):Plan {
       if(!ITEM_USES.includes(use as ItemUse))throw new Error(`Furniture has no ${use} finish.`);
       return {...plan,items:plan.items.map(candidate=>candidate===item?{...item,[use]:name}:candidate)};
     }
+    case "createPlate": return {...plan,plates:[...plan.plates??[],edit.plate]};
+    case "updatePlate": {
+      const target=plan.plates?.find(plate=>plate.id===edit.plate.id);
+      if(!target)throw new Error(`Missing plate ${edit.plate.id}`);
+      return {...plan,plates:plan.plates?.map(plate=>plate===target?edit.plate:plate)??[]};
+    }
+    case "deletePlate": return {...plan,plates:remove(plan.plates??[],edit.id)};
     case "unassignRoom": return {...plan,rooms:remove(plan.rooms,edit.id)};
     case "lock": {
       const change = <T extends {id:string}>(i:T) => i.id === edit.id ? {...i,locked:edit.locked} : i;
@@ -465,7 +477,7 @@ function analyzePrior(plan:Plan) {
 export function previewProposal(plan:Plan, edits:readonly Edit[], expectedRevision:number) {
   if (expectedRevision !== plan.revision) throw new Error("Stale revision");
   if (!edits.length || edits.some(edit=>edit.type === "lock")) throw new Error("Expected edits without lock changes");
-  const next = {...edits.reduce(editPlan,plan),revision:plan.revision+1};
+  const next = {...keepPlates(plan,edits.reduce(editPlan,plan)),revision:plan.revision+1};
   const original = new Set([...plan.walls,...plan.openings,...plan.rooms,...plan.items].map(e=>e.id));
   const lockStates = new Map([...plan.walls,...plan.openings,...plan.rooms,...plan.items].map(e=>[e.id, Boolean(e.locked)]));
   for (const entity of [...next.walls,...next.openings,...next.rooms,...next.items]) {
