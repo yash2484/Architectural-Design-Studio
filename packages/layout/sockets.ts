@@ -3,7 +3,7 @@ import { analyze, type Edit } from "../plan/engine.ts";
 import { furnitureBounds, furnitureClashes, furnitureForm, furnitureHeights, furnitureHitsWall, furnitureKind, furnitureObstacleBoxes } from "../plan/furniture.ts";
 import { axis, bounds, contains, labelPoint } from "../plan/geometry.ts";
 import type { Box, FurnitureKind, Item, Module, Opening, Plan, Plate, Point, Wall } from "../plan/model.ts";
-import { feeds, hasRoomFor, hiddenBy, PLUGGED, plateFace, plateFits, plateNear, plateSpot, pluggedPart, roomAt, slidePlate, type Spot, stretchesOn } from "../plan/plates.ts";
+import { crowdedBy, feeds, hasRoomFor, hiddenBy, PLUGGED, plateFace, plateFits, plateNear, plateSpot, pluggedPart, roomAt, slidePlate, type Spot, stretchesOn } from "../plan/plates.ts";
 import { backOf } from "./place.ts";
 
 type View = ReturnType<typeof analyze>;
@@ -89,18 +89,10 @@ class Home {
   /** Nothing here moves a wall, so the rooms stay as they are and the engine checks everything once at the end. */
   add(modules: readonly Module[], find: (plate: Plate) => Plate | undefined): Plate | undefined {
     const plate = find({ id: this.#id("plate"), host: "", side: "positive", offset: 0, height: 0, modules, suggested: true });
-    if (!plate || hiddenBy(this.plan, plate) || this.crowds(plate)) return undefined;
+    if (!plate || hiddenBy(this.plan, plate) || crowdedBy(this.plan, plate)) return undefined;
     this.plan = { ...this.plan, plates: [...this.plates, plate] };
     this.edits.push({ type: "createPlate", plate });
     return plate;
-  }
-  /** Whether another plate is in the same place. */
-  crowds(plate: Plate) {
-    const spot = plateSpot(this.plan, plate), { width, height } = plateFace(plate);
-    return this.plates.some(other => {
-      const its = plateSpot(this.plan, other), size = plateFace(other);
-      return its.nx === spot.nx && its.ny === spot.ny && Math.abs(its.x - spot.x) < (spot.horizontal ? (width + size.width) / 2 + 20 : 1) && Math.abs(its.y - spot.y) < (spot.horizontal ? 1 : (width + size.width) / 2 + 20) && Math.abs(other.height - plate.height) < (height + size.height) / 2 + 20;
-    });
   }
   /** Puts more on a suggested switchboard that is right beside a point, so that no two of them sit next to each other. */
   join(modules: readonly Module[], at: Point, room: Face, facing: readonly [number, number], within: number): Plate | undefined {
@@ -112,12 +104,9 @@ class Home {
       // Its sockets stay at the end.
       const last = plate.modules.filter(({ kind }) => kind === "socket"), all = [...plate.modules.filter(({ kind }) => kind !== "socket"), ...more, ...last];
       if (!hasRoomFor({ modules: all.slice(0, -1) }, (all.at(-1) as Module).kind)) continue;
-      const others = this.plates.filter(other => other !== plate), next = slidePlate(this.plan, this.view, { ...plate, modules: all }, spot.along, 10);
-      if (!next || hiddenBy(this.plan, next)) continue;
-      const kept = this.plan;
-      this.plan = { ...kept, plates: others };
-      if (this.crowds(next)) { this.plan = kept; continue; }
-      this.plan = { ...kept, plates: this.plates.length ? kept.plates?.map(other => other === plate ? next : other) ?? [] : [next] };
+      const next = slidePlate(this.plan, this.view, { ...plate, modules: all }, spot.along, 10);
+      if (!next || hiddenBy(this.plan, next) || crowdedBy(this.plan, next)) continue;
+      this.plan = { ...this.plan, plates: this.plates.map(other => other === plate ? next : other) };
       this.edits.splice(this.edits.findIndex(edit => edit.type === "createPlate" && edit.plate === plate), 1, { type: "createPlate", plate: next });
       return next;
     }
@@ -294,8 +283,8 @@ function furnish(home: Home, uses: ReadonlyMap<Face, ReadonlySet<Use>>, wishes: 
 }
 
 /** Sockets for one machine each. */
-function plugIn(home: Home, room: Face) {
-  for (const item of itemsIn(home.plan, room)) {
+function plugIn(home: Home, room: Face, items = itemsIn(home.plan, room)) {
+  for (const item of items) {
     const kind = furnitureKind(item);
     if (!PLUGGED.has(kind) || home.plates.some(plate => feeds(home.plan, home.view, plate, item))) continue;
     const [x, y, w, h] = pluggedPart(item), { back: [bx, by], right: [rx, ry] } = stand(item), at = { x: x + w / 2 + bx * w / 2, y: y + h / 2 + by * h / 2 }, facing = [-bx, -by] as const;
@@ -454,6 +443,14 @@ export function suggestPlates(plan: Plan, wishes: readonly Wish[], id: (kind: st
   }
   if (wanted.has("wifi")) wifi(home, uses);
   return [...old.map(({ id }): Edit => ({ type: "deletePlate", id })), ...home.edits];
+}
+
+/** A socket for one machine that has none. What is behind or beside it may leave no room for one. */
+export function plugFor(plan: Plan, item: Item, id: (kind: string) => string): Edit[] {
+  const home = new Home(plan, id), room = home.view.faces.find(({ outline }) => contains(outline, middle(item)));
+  if (room) plugIn(home, room, [item]);
+  // Whoever asks for this one wants to keep it.
+  return home.edits.map(edit => { if (edit.type !== "createPlate") return edit; const { suggested: _, ...plate } = edit.plate; return { type: "createPlate", plate }; });
 }
 
 /** What the plan shows already that needs a switch or a socket, for whoever wonders what the suggestion goes by. */

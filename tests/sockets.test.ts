@@ -4,7 +4,7 @@ import { banyanPlan } from "../fixtures/banyan.ts";
 import { willowPlan } from "../fixtures/willow.ts";
 import type { Answer, Brief } from "../packages/layout/brief.ts";
 import { suggest } from "../packages/layout/index.ts";
-import { foundIn, isLamp, itemsIn, openWishes, suggestPlates, USUAL_MM, usesOf, WISHES, type Wish } from "../packages/layout/sockets.ts";
+import { foundIn, isLamp, itemsIn, openWishes, plugFor, suggestPlates, USUAL_MM, usesOf, WISHES, type Wish } from "../packages/layout/sockets.ts";
 import { analyze, applyProposal, type Edit } from "../packages/plan/engine.ts";
 import { furnitureBounds, furnitureKind } from "../packages/plan/furniture.ts";
 import type { Plan, Plate } from "../packages/plan/model.ts";
@@ -111,5 +111,17 @@ test("odd homes get what fits, or nothing", () => {
   for (const plan of [{ ...willowPlan, items: [] }, { ...willowPlan, openings: [] }, { ...willowPlan, rooms: [] }, { ...willowPlan, walls: willowPlan.walls.slice(0, 1), openings: [], rooms: [] }, { ...banyanPlan, items: banyanPlan.items.map(({ id, footprint }) => ({ id, footprint })) }] as Plan[]) {
     const made = wired(plan);
     assert.deepEqual(plateProblems(made, analyze(made)).filter(({ kind }) => kind !== "unfed"), []);
+  }
+});
+
+test("one machine gets a socket of its own", () => {
+  const without = change(willow, (willow.plates ?? []).filter(plate => plate.modules.some(({ kind }) => kind === "power")).map(({ id }): Edit => ({ type: "deletePlate", id }))), problems = plateProblems(without, analyze(without));
+  assert.deepEqual(problems.map(({ kind }) => kind), problems.map(() => "unfed"));
+  assert.ok(problems.length >= 6);
+  for (const problem of problems) {
+    if (problem.kind !== "unfed") continue;
+    const made = change(without, plugFor(without, problem.item, ids()));
+    assert.equal(plateProblems(made, analyze(made)).length, problems.length - 1, problem.item.kind);
+    assert.ok(!made.plates?.at(-1)?.suggested);
   }
 });

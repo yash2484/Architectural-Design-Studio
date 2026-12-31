@@ -198,6 +198,38 @@ export function hiddenBy(plan: Plan, plate: Plate): Item | undefined {
   });
 }
 
+/** Another plate in the same place. */
+export function crowdedBy(plan: Plan, plate: Plate): Plate | undefined {
+  const spot = plateSpot(plan, plate), { width, height } = plateFace(plate);
+  return plan.plates?.find(other => {
+    if (other.id === plate.id) return false;
+    const its = plateSpot(plan, other), size = plateFace(other), wide = (width + size.width) / 2 + 20;
+    return its.nx === spot.nx && its.ny === spot.ny && Math.abs(its.x - spot.x) < (spot.horizontal ? wide : 1) && Math.abs(its.y - spot.y) < (spot.horizontal ? 1 : wide) && Math.abs(other.height - plate.height) < (height + size.height) / 2 + 20;
+  });
+}
+
+/** The nearest place for a plate on free wall that nothing stands in front of: on its own wall first, then on the others of its room. */
+export function clearSpot(plan: Plan, view: View, plate: Plate): Plate | undefined {
+  const own = hostOf(plan, plate);
+  if (!own) return undefined;
+  const from = spotOn(own, plate), room = roomAt(view, from), { width, height: tall } = plateFace(plate);
+  const places = plan.walls.flatMap(wall => (["negative", "positive"] as const).flatMap(side => {
+    const run = axis(wall), same = wall === own && side === plate.side;
+    return stretchesOn(plan, view, wall, side, { width, height: plate.height, tall }).flatMap(({ from: low, to: high }) => {
+      const spots = [low, high];
+      for (let along = Math.ceil(low / 50) * 50; along < high; along += 50) spots.push(along);
+      return spots.map(along => {
+        const offset = (Math.round(along) - run.start) * run.sign, spot = spotOn(wall, { side, offset });
+        return { next: { ...plate, host: wall.id, side, offset }, spot, far: Math.hypot(spot.x - from.x, spot.y - from.y) + (same ? 0 : 100_000) };
+      });
+    });
+  })).sort((a, b) => a.far - b.far);
+  return places.find(({ next, spot }) => {
+    const there = roomAt(view, spot);
+    return there && (!room || there === room) && plateFits(plan, view, next) && !hiddenBy(plan, next) && !crowdedBy(plan, next);
+  })?.next;
+}
+
 /** How far a cable reaches from the side of a machine. */
 const CABLE_MM = 700;
 /** The cooktop and oven in a counter, along its width from its middle. The rest of the counter has other uses. */

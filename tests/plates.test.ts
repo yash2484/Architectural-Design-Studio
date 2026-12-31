@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { willowPlan } from "../fixtures/willow.ts";
 import { analyze, applyProposal, type Edit } from "../packages/plan/engine.ts";
 import type { Item, Module, Plan, Plate } from "../packages/plan/model.ts";
-import { feeds, hasRoomFor, hiddenBy, MODULE_KINDS, plateFace, plateFits, plateNear, plateProblems, plateSpot, roomAt, slidePlate } from "../packages/plan/plates.ts";
+import { clearSpot, crowdedBy, feeds, hasRoomFor, hiddenBy, MODULE_KINDS, plateFace, plateFits, plateNear, plateProblems, plateSpot, roomAt, slidePlate } from "../packages/plan/plates.ts";
 
 /** Bedroom 1 of Willow runs from 0 to 3,800 mm across and from 0 to 3,400 mm down, with its door at 2,600 to 3,500 mm in the wall below. */
 const board: Plate = { id: "board", host: "hall-top", side: "negative", offset: 0, height: 1200, modules: [{ kind: "switch", runs: ["item-45"] }, { kind: "fan" }, { kind: "socket" }] };
@@ -121,6 +121,20 @@ describe("what needs a look", () => {
     assert.equal(hiddenBy(beside, only(beside)), undefined);
     const above = change(hidden, { type: "updatePlate", plate: { ...placed, height: 2400 } });
     assert.equal(hiddenBy(above, only(above)), undefined);
+  });
+  test("has a clear place nearby, on the same wall if there is one", () => {
+    const hidden = change(plan, { type: "createItem", item: wardrobe(1700, 2800) }), view = analyze(hidden), clear = clearSpot(hidden, view, only(hidden)) ?? assert.fail("no clear spot");
+    assert.deepEqual([clear.host, clear.side, clear.height, clear.id], [placed.host, placed.side, placed.height, placed.id]);
+    assert.equal(hiddenBy(hidden, clear), undefined);
+    assert.ok(plateFits(hidden, view, clear));
+    // Not on top of another plate that is there already.
+    const both = change(hidden, { type: "createPlate", plate: { ...clear, id: "other" } }), next = clearSpot(both, analyze(both), only(both)) ?? assert.fail();
+    assert.equal(crowdedBy(both, clear)?.id, "other");
+    assert.equal(crowdedBy(both, next), undefined);
+    // Along the whole wall there is a wardrobe, so it goes to another wall of the room.
+    const full = change(plan, { type: "createItem", item: { ...wardrobe(0, 2800), footprint: [0, 2800, 3800, 600] } }), away = clearSpot(full, analyze(full), only(full)) ?? assert.fail();
+    assert.notEqual(away.host, placed.host);
+    assert.equal(roomAt(analyze(full), plateSpot(full, away))?.room?.name, "Bedroom 1");
   });
   test("is a plate where a door is now", () => {
     const low = change(willowPlan, { type: "createPlate", plate: { ...placed, height: 300 } }), moved = change(low, { type: "resizeOpening", id: "door-1", offset: 2100, width: 900 });
