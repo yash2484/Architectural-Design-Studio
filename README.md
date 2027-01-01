@@ -20,7 +20,7 @@ Open <http://localhost:5173>. Vite prints another port if 5173 is taken.
 ## A short tour
 
 1. **Open a home.** The first screen offers Willow House, with two bedrooms and 82 m², Banyan Apartment, with five bedrooms and 244 m², a blank plan and suggested layouts.
-2. **Ask for layouts.** Choose **New plan**, then **Suggest layouts for my rooms**. Enter a size and answer three more questions to get up to three furnished plans. **More layouts** looks for others, and **Open this layout** saves the one you like as a plan you can edit.
+2. **Ask for layouts.** Choose **New plan** in the menu beside the plan's name, then **Suggest layouts for my rooms**. Enter a size and answer three more questions to get up to three furnished plans. **More layouts** looks for others, and **Open this layout** saves the one you like as a plan you can edit.
 3. **Change a wall.** In Plan, drag a wall, or click its blue dimension and type a length. The floor areas follow, and the change is saved at once. The arrows beside the plan name undo and redo it.
 4. **Switch to 3D.** Click a sofa, then drag it. Press R to turn it or Ctrl+D to copy it.
 5. **Pick finishes.** Choose **Colours**, then click a room for its floor and walls, or an object for its fabric, wood or worktop.
@@ -75,6 +75,7 @@ The studio is made for a desktop first. On a small screen you can still view, ed
 | Units | Read and type every length in millimetres, or in feet and inches |
 | Print | Put a plan on A4, A3, Letter or Tabloid at a true scale, with measurements and a list of rooms, or save it as a picture. Homes with switches and sockets get a numbered page for the electrician |
 | Projects | Keep several plans, rename, copy and delete them, undo and redo after a reload, and download or open a JSON backup |
+| Compare | See two plans side by side in Plan or in 3D, with their floor areas and a numbered list of what is different |
 | Phones and tablets | Swipe and pinch the plan, tap to select, and walk with a stick on the screen |
 | CAD | Save a plan as a 1:1 DXF drawing with walls, doors, windows, furniture, rooms, switches and measurements on layers of their own |
 

@@ -98,7 +98,7 @@ async function run(browser,width,height,editing){
     await p.locator('[data-scene-state="ready"]').waitFor({state:'attached'});
     assert.ok(await at('model').isEnabled());await click('model');await canvas.waitFor();
     await click('plan');await at('project').selectOption('0');await select('door-1');assert.equal(await at('width').inputValue(),'900');
-    await click('new');await at('name').fill('Blank');await click('confirm');await saved();
+    await planMenu(p,'new');await at('name').fill('Blank');await click('confirm');await saved();
     for(const [x,y,u,v] of [[0,0,8000,0],[8000,0,8000,6000],[8000,6000,0,6000],[0,6000,0,0],[4000,0,4000,6000]]){
       await click('Wall');await place(x,y);await place(u,v);await saved();
     }
@@ -200,7 +200,7 @@ async function starts(browser,width,height){
     await at('element').selectOption('partition');await at('delta').fill('100');await p.keyboard.press('Enter');await saved();
     const willow=await drawn();
 
-    await at('new').click();
+    await planMenu(p,'new');
     await p.getByRole('group',{name:'Start from'}).waitFor();
     assert.equal(await p.getByRole('group',{name:'Start from'}).getByRole('radio').count(),3);
     assert.deepEqual([await start(),await name()],['blank','Blank plan']);
@@ -214,7 +214,7 @@ async function starts(browser,width,height){
     assert.deepEqual(await names(),['Willow House'],'closing adds nothing');
     await planMenu(p,'copy');assert.ok(await at('start').isHidden());assert.equal(await name(),'Willow House copy');await p.keyboard.press('Escape');
 
-    await at('new').click();assert.deepEqual([await start(),await name()],['blank','Blank plan'],'each new plan begins afresh');
+    await planMenu(p,'new');assert.deepEqual([await start(),await name()],['blank','Blank plan'],'each new plan begins afresh');
     await p.keyboard.press('ArrowUp');assert.equal(await start(),'banyan');
     await p.keyboard.press('Enter');await saved();
     assert.deepEqual(await names(),['Willow House','Banyan Apartment']);
@@ -283,7 +283,7 @@ async function plans(browser){
     await select('partition');await at('drawing').focus();await p.keyboard.press('Escape');assert.equal(await at('element').inputValue(),'');
     await select('partition');await at('plan-options').click();assert.ok(await at('remove').isDisabled());assert.ok(await at('only').isVisible());
     await p.keyboard.press('Escape');assert.ok(!await shown());assert.equal(await at('element').inputValue(),'partition','Escape closes only the menu');
-    await at('plan-options').focus();await p.keyboard.press('Enter');await p.keyboard.press('Tab');assert.equal(await focus(),'rename');await p.keyboard.press('Enter');
+    await at('plan-options').focus();await p.keyboard.press('Enter');await p.keyboard.press('Tab');assert.equal(await focus(),'new');await p.keyboard.press('Tab');assert.equal(await focus(),'rename');await p.keyboard.press('Enter');
     assert.equal(await at('name').inputValue(),'Willow House');await p.keyboard.type('Our house');await p.keyboard.press('Enter');await saved();assert.equal(await focus(),'plan-options','the keyboard goes on where it was');assert.deepEqual(await names(),['Our house']);
     assert.equal(await at('element').inputValue(),'partition','a new name changes nothing else');
     await planMenu(p,'copy');await p.keyboard.press('Enter');await saved();assert.deepEqual(await names(),['Our house','Our house copy']);

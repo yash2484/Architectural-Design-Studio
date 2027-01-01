@@ -123,7 +123,7 @@ header .own{display:flex;align-items:center;gap:8px;min-width:0}
 header .actions{justify-content:end;margin:0;gap:4px;min-width:0}
 #project{flex:0 1 auto;min-width:0;text-overflow:ellipsis}
 #saved{margin-right:6px}
-#new .icon{display:none}
+#compare-with .icon{display:none}
 #files{gap:3px}#files .icon{width:16px;height:16px}
 #undo,#redo{position:relative;width:36px;padding:0}
 /* Only the arrow fades, so the words beside it stay readable. */
@@ -134,7 +134,7 @@ header .actions{justify-content:end;margin:0;gap:4px;min-width:0}
 @media(hover:hover){:is(#undo,#redo):hover:not(.pressed) .tip{display:flex}}
 @media(max-width:1050px){.modes{grid-template-columns:repeat(3,64px)}.modes .icon{display:none}header .own{gap:4px}#plan-options{margin:0}}
 /* The start screen and Help are also in the menu of the plan. */
-@media(max-width:900px){#home,#help{display:none}#new{width:36px;padding:0}#new .icon{display:block}#new span{display:none}}
+@media(max-width:900px){#home,#help{display:none}#compare-with{width:36px;padding:0}#compare-with .icon{display:block}#compare-with span{display:none}}
 
 /* The first screen. It fills the window, because there is nothing else to do yet. */
 #welcome{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:auto;background:#f8f8f6}

@@ -63,7 +63,7 @@ module.exports=async(browser,url)=>{
       await at('model').tap();await p.locator('#scene canvas').waitFor();const scene=await p.locator('#scene canvas').boundingBox();assert.ok(scene.height>viewport.height*.6);await at('plan').tap();
       await planMenu(p,'menu-help');assert.ok(await at('guide-help').isVisible());await p.locator('#guide-help .close').tap();
       // Banyan has rooms that are too small for a readable name. Such a name waits until someone zooms in.
-      await at('new').tap();await p.getByRole('radio',{name:/Banyan/}).check();await at('confirm').tap();await saved();
+      await planMenu(p,'new');await p.getByRole('radio',{name:/Banyan/}).check();await at('confirm').tap();await saved();
       const shown=()=>p.locator('#drawing .label').evaluateAll(all=>all.filter(one=>Number(getComputedStyle(one).opacity)>.5).map(one=>one.querySelector('text').getBoundingClientRect().height)),few=await shown();
       assert.ok(few.length>=3&&few.every(height=>height>=8.5),few.join());for(let i=0;i<8;i++)await at('in').tap();await drawn();assert.ok((await shown()).length===await p.locator('#drawing .label').count(),'zoomed in, every name is there');
       assert.deepEqual(errors,[]);console.log(name,'passed',browser.version());

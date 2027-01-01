@@ -61,7 +61,7 @@ async function open(browser,url,home,options,errors){
   };
   return {context,p,at,saved,push,click:id=>at(id).click(),select:id=>at('element').selectOption(id),press:async(...keys)=>{for(const key of keys)await p.keyboard.press(key);},
     drag:async([x,y],[u,v])=>{await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move((x+u)/2,(y+v)/2,{steps:2});await p.mouse.move(u,v,{steps:2});},
-    start:async()=>{if(home!=='banyan')return;await at('new').click();await p.locator('#starts input[value=banyan]').check();await at('confirm').click();await saved();},
+    start:async()=>{if(home!=='banyan')return;await planMenu(p,'new');await p.locator('#starts input[value=banyan]').check();await at('confirm').click();await saved();},
     exact,
     /** The plan as it was saved, with short names for new things. */
     plan:async()=>settled(await exact())};

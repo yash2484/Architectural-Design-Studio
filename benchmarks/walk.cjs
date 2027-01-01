@@ -175,7 +175,7 @@ async function steady(browser,url,errors){
     await select('bedroom-2');await click('walk-here');await inRoom('Bedroom 2');await click('walk-end');assert.equal(await view(),'plan');assert.equal(await at('element').inputValue(),'bedroom-2');assert.equal(await p.evaluate(()=>document.activeElement.id),'walk-here','the button in the room has the focus back');
     await start();await click('model');assert.equal(await view(),'model');assert.ok(await canvas.isVisible());assert.ok(await at('walk-bar').isHidden());await press('Escape');await click('plan');
     await show();await click('Furnish');await start();await press('Escape');assert.ok(await at('furniture-panel').isHidden(),'a walk closes the furniture list');assert.ok(await p.locator('nav').isVisible());
-    await start();await click('new');await p.keyboard.press('w');await at('confirm').click();await saved();assert.ok(await at('walk-bar').isHidden());assert.ok(await at('drawing').isVisible());
+    await start();await planMenu(p,'new');await p.keyboard.press('w');await at('confirm').click();await saved();assert.ok(await at('walk-bar').isHidden());assert.ok(await at('drawing').isVisible());
     await show();await click('walk');assert.match(await hint(),/^Draw walls around a room first/,'an empty plan has nowhere to walk');assert.ok(await at('walk-bar').isHidden());
     await at('project').selectOption('0');await still();await click('fit');await select('');await start();alike(entry,await picture());await click('plan');assert.ok(await at('drawing').isVisible());assert.ok(await p.locator('aside').isVisible());
     // A walk that began in Plan ends there too when the list opens a plan without rooms.
@@ -273,7 +273,7 @@ async function map(browser,url,errors){
     await click('undo');await saved();await still();assert.equal(await place(),'Bath');assert.deepEqual(await lit(),['bath']);assert.deepEqual(await plan(),before);
 
     // The larger home, chosen during a walk. Beside its two wings there is nothing to go to. Then Plan, and 3D once more.
-    await press('Escape');await click('new');await p.locator('#starts input[value=banyan]').check();await click('confirm');await saved();await at('project').selectOption('0');await show();await start();
+    await press('Escape');await planMenu(p,'new');await p.locator('#starts input[value=banyan]').check();await click('confirm');await saved();await at('project').selectOption('0');await show();await start();
     await at('project').selectOption('1');await still();assert.equal(await card.locator('[data-room]').count(),18);assert.equal(await card.locator('.item').count(),banyanPlan.items.length);
     const kitchen=banyanPlan.rooms.find(({name})=>name==='Kitchen');await p.mouse.click(...await onMap(p,banyanPlan,kitchen.anchor.x,kitchen.anchor.y));await still();await inRoom('Kitchen');
     const kept=await transform();await p.mouse.click(...await onMap(p,banyanPlan,5000,13000));await still();assert.equal(await transform(),kept,'nothing happens outside the home');

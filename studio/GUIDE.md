@@ -13,6 +13,7 @@ How to use the studio. The [README](../README.md) explains how to start it.
 - [Walk](#walk)
 - [Print and export](#print-and-export)
 - [Projects and files](#projects-and-files)
+- [Compare two plans](#compare-two-plans)
 - [Keyboard](#keyboard)
 - [Earlier studies](#earlier-studies)
 
@@ -24,7 +25,7 @@ The switch at the top changes between **Plan**, **3D** and **Walk**. All three s
 
 ## Suggested layouts
 
-Choose **Suggested layouts** on the first screen, **Suggest layouts for my rooms** under New plan, or **Suggest whole layouts** in a blank plan. Four short questions ask for the outside size, the rooms, the side with the front door and your wishes. North is the top of the plan.
+Choose **Suggested layouts** on the first screen, **Suggest layouts for my rooms** under **New plan** in the menu beside the plan's name, or **Suggest whole layouts** in a blank plan. Four short questions ask for the outside size, the rooms, the side with the front door and your wishes. North is the top of the plan.
 
 The answer shows up to three furnished plans with their floor areas, what sets each one apart and which wishes it misses. **Open this layout** adds it as a plan of its own, which you can edit like any other. The other suggestions stay under New plan until you close or reload the page. **More layouts** adds further ones for the same answers, until the search finds no more.
 
@@ -121,8 +122,9 @@ The sheet and the drawing are concepts. Verify dimensions and consult a qualifie
 
 ## Projects and files
 
-**New plan** adds a plan beside the current one, and the list at the top changes between them. The menu beside the plan's name has three more commands:
+The list at the top changes between your plans. The menu beside the plan's name looks after them:
 
+- **New plan** adds a plan beside the current one.
 - **Rename** gives the plan another name.
 - **Make a copy** adds a second version to try something out.
 - **Delete** removes the plan with its undo steps. **Bring it back** returns it, until you close or reload the page. If you close that notice, **Deleted plans** in the same menu shows it again. The only plan cannot be deleted.
@@ -130,6 +132,12 @@ The sheet and the drawing are concepts. Verify dimensions and consult a qualifie
 The browser saves each plan with its undo history, for this address only. A different port counts as a different address.
 
 The **Files** menu looks after your work. **Download project** saves a JSON backup. **Open Studio backup** adds the plans of a downloaded project as copies. **Recover saved copies** lists stored projects that the studio could not open and set aside. If another tab saves first, download your work before you reload. If saving fails, a notice above Properties says what happened and what you can do. A backup that would be too large to import leaves out the oldest undo steps and tells you.
+
+## Compare two plans
+
+**Compare** at the top shows two plans of the project next to each other, in Plan or in 3D, with one scale and one point of view for both. Choose the two plans above the drawings. Beside them are the floor areas of both, and a numbered list of what is different. The same numbers are in the drawings. Choose a line to see where it is.
+
+For two homes that have little in common there is no list, only the areas. **Work on this one** opens a plan to edit it. Compare itself changes nothing.
 
 ## Keyboard
 

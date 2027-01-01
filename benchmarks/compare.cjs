@@ -1,6 +1,6 @@
 // Two plans next to each other: what the list and the marks say, one camera for both, and a way back to exactly what was open.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{filesMenu,planMenu}=require('./visitor.cjs'),{difference}=require('./pictures.cjs');
+const {open,alike}=require('./scene.cjs'),{filesMenu}=require('./visitor.cjs'),{difference}=require('./pictures.cjs');
 const {project,changed}=require('./versions.ts'),{willowPlan}=require('../fixtures/willow.ts');
 const {compare}=require('../packages/compare/index.ts'),{areaRows,lineOf}=require('../studio/compare/words.ts');
 
@@ -13,7 +13,7 @@ async function studio(browser,url,names,options,errors){
     await at('dialog').waitFor({state:'hidden'});await p.getByText('Saved locally',{exact:true}).waitFor();
   };
   if(names.length)await fill(...names);
-  const begin=async()=>{await planMenu(p,'compare-with');await own.waitFor();},names2=()=>own.locator('select').evaluateAll(all=>all.map(one=>one.selectedOptions[0].text));
+  const begin=async()=>{await at('compare-with').click();await own.waitFor();},names2=()=>own.locator('select').evaluateAll(all=>all.map(one=>one.selectedOptions[0].text));
   const choose=async(a,b)=>{
     // A plan that is in the other pane cannot be chosen, so the order matters.
     const now=await names2();
@@ -103,7 +103,7 @@ async function inPlan(browser,url,width,height){
     assert.ok(await pick(0).locator('option',{hasText:'Bedroom wing'}).evaluate(one=>one.disabled)&&await pick(1).locator('option',{hasText:'changed'}).evaluate(one=>one.disabled),'no plan can be beside itself');
     // Back in the editor nothing has moved, and nothing was saved.
     await p.keyboard.press('Escape');await own.waitFor({state:'detached'});
-    await untouched(p,before);assert.deepEqual(await exact(),kept);assert.equal(await p.evaluate(()=>document.activeElement.id),'plan-options','the focus is back');
+    await untouched(p,before);assert.deepEqual(await exact(),kept);assert.equal(await p.evaluate(()=>document.activeElement.id),'compare-with','the focus is back');
     await begin();await own.getByRole('button',{name:'Close compare'}).click();await untouched(p,before);
 
     // Going on with the other plan opens it as the list in the header does.
