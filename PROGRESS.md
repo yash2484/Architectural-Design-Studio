@@ -1,8 +1,8 @@
 # Project progress
 
-**Now:** Compare, which shows two plans of a project side by side, is built on the branch `t3/build-two-versions-side-by-side`. Its author's checks pass. It is not reviewed, pushed or live.
+**Now:** Compare, which shows two plans of a project side by side, is built on the branch `feat/split-screen`. All checks and journeys pass, run by its author and again by the orchestrator. It is not reviewed, pushed or live. A trial of the view outside (street, garden, ground) was shown to Yash and is not in the app.
 **Next:** An independent review of Compare, then its pull request. Then walls from a floor plan picture, and what the first testers find. A shopping list with rough cost is proposed. [Directions](design/DIRECTIONS.md) has the research.
-**Waiting on you:** Where the entry to Compare belongs for good. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Waiting on you:** Where the entry to Compare belongs for good. Which outside you want, and whether two free skills may be installed for it. Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
 ## 2027-01-01 — Two plans side by side
 
@@ -21,6 +21,8 @@ Yash approved the laptop mockup, scene 1 of `design/mockups/two-versions-and-wor
 - All 24 journey parts passed on the final code, one after another. They ran with `node benchmarks/workspace.cjs` against a server on port 5600, because port 5400, which `npm run journeys` uses, was reserved for Yash. `npm run journeys` itself was not run.
 - The new parts are `compare` and `compare3d`. With a camera that moves only one pane, both fail. At first `compare3d` passed with that fault, because the walls in the way go down in both homes. It now also turns two equal plans and compares their pictures.
 - One unit test, for furniture faces in the scene, took 15 minutes in one full run while the laptop was slow, and 17 seconds alone. The code before this branch also took 17 seconds.
+
+**Run again by the orchestrator** on `be55fe9`: `npm run check` passed with 813 unit tests and the 6 speed limits, and `npm run journeys` passed for `in-plan`, `in-3d` and `in-walk` on port 5400 and up. This is not the independent review.
 
 **3D against the normal view,** at 1440 × 900 on Intel Iris Xe, Willow beside a changed Willow:
 
