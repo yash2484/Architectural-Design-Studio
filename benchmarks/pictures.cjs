@@ -18,15 +18,15 @@ function pixels(png){
   return {width,height,channels,data};
 }
 
-/** How many pixels differ, and by how much at most in any channel. Pictures of different sizes differ everywhere. */
-function difference(one,other){
+/** How many pixels differ by more than `beyond`, and by how much at most in any channel. Pictures of different sizes differ everywhere. */
+function difference(one,other,beyond=0){
   if(one.equals(other))return {count:0,most:0};
   const a=pixels(one),b=pixels(other);
   if(a.width!==b.width||a.height!==b.height||a.channels!==b.channels)return {count:Infinity,most:Infinity};
   let count=0,most=0;
   for(let i=0;i<a.data.length;i+=a.channels){
     let step=0;for(let k=0;k<a.channels;k++)step=Math.max(step,Math.abs(a.data[i+k]-b.data[i+k]));
-    if(step)count++;most=Math.max(most,step);
+    if(step>beyond)count++;most=Math.max(most,step);
   }
   return {count,most};
 }

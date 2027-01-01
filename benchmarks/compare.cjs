@@ -1,6 +1,6 @@
 // Two plans next to each other: what the list and the marks say, one camera for both, and a way back to exactly what was open.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{filesMenu,planMenu}=require('./visitor.cjs');
+const {open,alike}=require('./scene.cjs'),{filesMenu,planMenu}=require('./visitor.cjs'),{difference}=require('./pictures.cjs');
 const {project,changed}=require('./versions.ts'),{willowPlan}=require('../fixtures/willow.ts');
 const {compare}=require('../packages/compare/index.ts'),{areaRows,lineOf}=require('../studio/compare/words.ts');
 
@@ -169,8 +169,10 @@ function held(){
   }
   window.held=()=>JSON.stringify([...contexts].filter(([gl])=>!gl.isContextLost()).map(([,all])=>all));
 }
+/** The same home at another place of the canvas is rounded a little differently: one pixel in 340,000 by more than 24 steps of 255. With a camera that stands elsewhere it is 91,000 of them. */
+const alikeEnough=(one,other,message)=>{const {count}=difference(one,other,24);assert.ok(count<100,`${message}: ${count} pixels differ`);};
 exports.deep=async(browser,url)=>{
-  const errors=[],it=await studio(browser,url,['Banyan','Willow','Willow, changed'],{viewport:{width:1280,height:800}},errors),{p,at,own,rows,begin,choose,push,exact,context}=it;
+  const errors=[],it=await studio(browser,url,['Willow again','Banyan','Willow','Willow, changed'],{viewport:{width:1280,height:800}},errors),{p,at,own,rows,begin,choose,push,exact,context}=it;
   const canvas=own.locator('canvas'),wait=()=>p.evaluate(()=>window.rest(200)),live=()=>p.evaluate(()=>window.held());
   const mode=name=>own.getByRole('button',{name,exact:true}).evaluate(button=>button.click()),pane=i=>own.locator('.view').nth(i).screenshot();
   const differs=(one,other,message)=>assert.throws(()=>alike(one,other,`expected to differ ${message}`),message);
@@ -185,8 +187,8 @@ exports.deep=async(browser,url)=>{
     await own.locator('.linked').evaluate(one=>{one.style.opacity='0';});
     const first=[await pane(0),await pane(1)];differs(first[0],first[1],'the two homes');
     // Dragging in one pane turns both, and Fit brings both back.
-    const box=await own.locator('.view').nth(1).boundingBox();
-    await p.mouse.move(box.x+200,box.y+200);await p.mouse.down();await p.mouse.move(box.x+320,box.y+210,{steps:3});await p.mouse.up();await wait();
+    const turn=async()=>{const box=await own.locator('.view').nth(1).boundingBox();await p.mouse.move(box.x+200,box.y+200);await p.mouse.down();await p.mouse.move(box.x+320,box.y+210,{steps:3});await p.mouse.up();await wait();};
+    await turn();
     for(const i of [0,1])differs(first[i],await pane(i),`pane ${i} turned`);
     await own.getByRole('button',{name:'Fit',exact:true}).evaluate(button=>button.click());await wait();for(const i of [0,1])alike(first[i],await pane(i),`Fit in pane ${i}`);
     // A row is outlined in both.
@@ -195,6 +197,13 @@ exports.deep=async(browser,url)=>{
     const rest=await p.evaluate(()=>window.draws);await p.waitForTimeout(500);assert.equal(await p.evaluate(()=>window.draws),rest,'nothing draws at rest');
     // Another pair in the same picture, and back.
     await choose('Willow','Banyan');await wait();await choose('Willow','Willow, changed');await wait();for(const i of [0,1])alike(first[i],await pane(i),`pane ${i} after another home`);
+    // The walls that are in the way go down in both, so a picture that changed does not prove one camera. Two equal plans do: they look the same from wherever it stands. The line between the panes is left out.
+    await choose('Willow','Willow again');await wait();
+    const inner=async i=>{const {x,y,width,height}=await own.locator('.view').nth(i).boundingBox();return p.screenshot({clip:{x:x+4,y:y+4,width:width-8,height:height-8}});},still=await inner(0);
+    alikeEnough(still,await inner(1),'equal plans from the first place');
+    await turn();await p.mouse.wheel(0,-300);await canvas.press('ArrowLeft');await wait();
+    const moved=await inner(0);differs(still,moved,'equal plans after turning, zooming and moving');alikeEnough(moved,await inner(1),'equal plans after turning, zooming and moving');
+    await own.getByRole('button',{name:'Fit',exact:true}).evaluate(button=>button.click());await choose('Willow','Willow, changed');await wait();
 
     // Leaving gives everything back, however often, and the editor has its picture still.
     await p.keyboard.press('Escape');await own.waitFor({state:'detached'});await untouched(p,before);
