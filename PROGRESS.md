@@ -1,8 +1,12 @@
 # Project progress
 
-**Now:** Switches and sockets are built on `feat/sockets`: the tool in Plan, plates in 3D, working switches in a walk, and pages for the electrician. The independent reviewer failed it twice and passed `69d7941` on the third look. PR 19 is ready to merge.
-**Next:** Merge PR 19. Fix what the first testers find. Then two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
-**Waiting on you:** Your yes to merge PR 19. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Now:** Switches and sockets are live. PR 19 was merged as `4c9de91`. Yash asks his questions about the state of the project, the next steps, and how to present it on his resume, LinkedIn and portfolio.
+**Next:** Fix what the first testers find. Then two versions side by side, and walls from a floor plan picture. A shopping list with rough cost is proposed. [Directions](design/DIRECTIONS.md) has the research.
+**Waiting on you:** Your questions, who the studio is for first, a limit for the AI trials, and what the friends reported.
+
+## 2027-01-01 — PR 19 is live
+
+PR 19 was merged as `4c9de91` after Yash's yes. All 8 checks had passed on its last commit. The live site serves the same 14 files as a local build of `main`. The sockets and saving journeys and the walk's chapter for switches passed against the live site in Chromium 145. GitHub's own run on `main` had not finished when this was written. Safari, Firefox, real phones and a screen reader were not tested.
 
 ## 2026-12-31 — Switches and sockets
 
