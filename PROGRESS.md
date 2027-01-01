@@ -1,8 +1,40 @@
 # Project progress
 
-**Now:** Switches and sockets are live. PR 19 was merged as `4c9de91`. Yash asks his questions about the state of the project, the next steps, and how to present it on his resume, LinkedIn and portfolio.
-**Next:** Fix what the first testers find. Then two versions side by side, and walls from a floor plan picture. A shopping list with rough cost is proposed. [Directions](design/DIRECTIONS.md) has the research.
-**Waiting on you:** Your questions, who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Now:** Compare, which shows two plans of a project side by side, is built on the branch `t3/build-two-versions-side-by-side`. Its author's checks pass. It is not reviewed, pushed or live.
+**Next:** An independent review of Compare, then its pull request. Then walls from a floor plan picture, and what the first testers find. A shopping list with rough cost is proposed. [Directions](design/DIRECTIONS.md) has the research.
+**Waiting on you:** Where the entry to Compare belongs for good. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+
+## 2027-01-01 — Two plans side by side
+
+Yash approved the laptop mockup, scene 1 of `design/mockups/two-versions-and-words.html`. The entry **Compare with another plan…** in the menu beside the plan's name is temporary.
+
+**Built:**
+
+- Two plans of one project in two panes, in Plan and in 3D, with one scale and one camera for both. **Work on this one** opens a plan in the editor.
+- Floor area per room with the difference, and a numbered list of what is different. Dashed graphite marks where something was and cobalt where it is. In 3D a chosen line is outlined in both homes instead.
+- `packages/compare` works out the differences and knows nothing of the browser. It also decides whether two plans are one home that was changed. For two different homes there is no list, and rooms are only matched by a name or purpose that exists once in both.
+- 3D uses one graphics context for both homes, and they share their surfaces. Leaving 3D or Compare gives everything back.
+
+**Checks by the author,** on this laptop in Chromium 145:
+
+- `npm run check` passed: 813 unit tests, the 6 speed limits, lint, types and build.
+- All 24 journey parts passed on the final code, one after another. They ran with `node benchmarks/workspace.cjs` against a server on port 5600, because `npm run journeys` needs port 5400, which was in use.
+- The new parts are `compare` and `compare3d`. With a camera that moves only one pane, both fail. At first `compare3d` passed with that fault, because the walls in the way go down in both homes. It now also turns two equal plans and compares their pictures.
+- One unit test, for furniture faces in the scene, took 15 minutes in one full run while the laptop was slow, and 17 seconds alone. The code before this branch also took 17 seconds.
+
+**3D against the normal view,** at 1440 × 900 on Intel Iris Xe, Willow beside a changed Willow:
+
+| | One home | Two homes |
+| --- | --- | --- |
+| Time between frames, p50 and p95 | 16.7 and 16.8 ms | 16.7 and 16.7 ms |
+| Frame when the script waits for the graphics card, p50 and p95 | 10.2 and 15.6 ms | 16.1 and 23.3 ms |
+| Textures and buffers | 31.5 and 2.3 MB | 36.4 and 4.5 MB |
+
+On the same laptop under load, the pair took up to 33.3 ms between frames at p95. If 3D was open in the editor, its memory stays in use beside that of the pair. Opening and closing Compare 40 times left nothing behind on the graphics card.
+
+**Known limits:** A number can lie over the name or area of a room when a change is in the middle of it. In 3D there are no numbers in the picture. A long list starts without marks. Some furniture of a heavily edited home can be listed as removed and new instead of moved.
+
+**Not checked:** Safari, Firefox, a real phone, a screen reader, and a review by someone who did not write it.
 
 ## 2027-01-01 — PR 19 is live
 

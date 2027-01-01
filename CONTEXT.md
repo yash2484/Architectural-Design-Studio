@@ -19,3 +19,7 @@
 - **Mark** is the sign for a plate on the plan. It keeps its size on the screen and stands beside the wall, so the plate itself is smaller.
 - **Wall view** shows one wall of a room straight on, as someone standing in the room sees it.
 - **Front door** is the first door that leads out of the home in the plan, or the first passage if there is no such door.
+- **Compare** shows two plans of one project next to each other. It only looks: the plans, the open view and the undo steps stay as they are.
+- **Same home** says that two plans are versions of one home, so a list of single changes makes sense. At least half of the wall length has to stand in the same line, and enough of the inner walls, or of the doors and furniture, has to be the same. The IDs alone do not prove it, because suggested layouts share them. The exact rule is in `packages/compare/home.ts`.
+- **Partner** is the room, wall, opening or object of the other plan that is taken for the same one. Rooms of another home are partners only by a name or a purpose that exists once in both. Whatever has no certain partner is listed alone.
+- **Change** is one numbered line of the list in Compare. It can stand for several elements, such as a wall with its doors, or the chairs that came with a table.
