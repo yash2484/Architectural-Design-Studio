@@ -1,0 +1,6 @@
+{
+  "name": "@studio/compare",
+  "private": true,
+  "type": "module",
+  "description": "What differs between two plans of one project."
+}
