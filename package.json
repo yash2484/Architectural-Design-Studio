@@ -11,6 +11,7 @@
     "build": "vite build studio",
     "lint": "biome lint packages studio server fixtures tests benchmarks",
     "bench:plan": "node benchmarks/plan.ts",
+    "bench:street": "node benchmarks/street.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test && npm run test:timing",
     "eval:layouts": "node eval/plans/run.ts",

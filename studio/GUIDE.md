@@ -108,6 +108,12 @@ Choose **Walk** at the top, in Plan or in 3D, to stand in the home with your eye
 
 Walls, windows, open doors and furniture stop you, and you go around the end of a table on your own. You can step onto rugs, and you can go a few metres outside through the front door. A walk never changes your plan, but Undo and Redo work. Furniture that overlaps something has its real colour here, and the warning colour in Plan and in 3D. If your system asks for reduced motion, a click takes you there without gliding.
 
+### A house or an apartment
+
+Under **Properties**, **Drawing** has the choice **This home is**. Banyan is an apartment, and every other home starts as a house on plain ground.
+
+An apartment stands on the third floor of a building with the outline and the windows of your plan, and the building follows when you change a wall. In 3D you see the floors below it. In a walk there are two more floors above, houses across the street and, at the front door, a landing with a railing that stops you. Other doors to the outside get a balcony. Press **Evening** and the lamps on the landing and in the street are on. The street is the same for every home. Its pictures load when you start a walk, so on a slow connection you see a plain sky first. The choice is part of the plan and can be undone.
+
 ## Print and export
 
 Choose **Export** at the top, or **Print or export** in the menu beside the plan's name. The sheet shows the saved plan.

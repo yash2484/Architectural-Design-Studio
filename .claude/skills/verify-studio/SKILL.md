@@ -19,6 +19,7 @@ description: Drives the built Architectural Design Studio in a real browser and 
 | Two plans next to each other | `in-plan`, which includes the part `compare`, and `in-3d` for the part `compare3d` |
 | 3D scene, editing in 3D, models | `in-3d` |
 | Walk, small plan, touch | `in-walk` |
+| A house or an apartment, its building and the street | `in-walk`, which includes the part `apartment`, and `in-3d`. `npm run bench:street` measures the speed on a real graphics card, on a quiet computer |
 | Suggested layouts | `in-plan`, and `npm run eval:layouts` if the script exists |
 | `packages/plan` or `packages/document` | all three |
 
