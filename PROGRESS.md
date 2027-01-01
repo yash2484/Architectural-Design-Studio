@@ -18,7 +18,7 @@ Yash approved the laptop mockup, scene 1 of `design/mockups/two-versions-and-wor
 **Checks by the author,** on this laptop in Chromium 145:
 
 - `npm run check` passed: 813 unit tests, the 6 speed limits, lint, types and build.
-- All 24 journey parts passed on the final code, one after another. They ran with `node benchmarks/workspace.cjs` against a server on port 5600, because `npm run journeys` needs port 5400, which was in use.
+- All 24 journey parts passed on the final code, one after another. They ran with `node benchmarks/workspace.cjs` against a server on port 5600, because port 5400, which `npm run journeys` uses, was reserved for Yash. `npm run journeys` itself was not run.
 - The new parts are `compare` and `compare3d`. With a camera that moves only one pane, both fail. At first `compare3d` passed with that fault, because the walls in the way go down in both homes. It now also turns two equal plans and compares their pictures.
 - One unit test, for furniture faces in the scene, took 15 minutes in one full run while the laptop was slow, and 17 seconds alone. The code before this branch also took 17 seconds.
 
