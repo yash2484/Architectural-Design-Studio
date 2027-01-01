@@ -1,5 +1,5 @@
 // Run with Playwright on NODE_PATH and the studio dev server running.
-// An optional second argument runs one part: view, header, starts, plans, begin, saving, suggest, sockets, units, phone, recovery, messages, 1280, 1440, finishes, willow3d, banyan3d, switches3d, walk or walkedit.
+// An optional second argument runs one part: view, header, starts, plans, begin, saving, suggest, sockets, units, phone, recovery, messages, compare, 1280, 1440, finishes, willow3d, banyan3d, switches3d, compare3d, walk or walkedit.
 // It can also name a group of parts, as GitHub does: in-plan, in-3d or in-walk. Without it, every part runs.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -372,14 +372,15 @@ const parts={
   units:browser=>require('./units.cjs')(browser,url),
   starts:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await starts(browser,w,h);},
   1280:sized(1280,800),1440:sized(1440,900),
+  compare:browser=>require('./compare.cjs').plan(browser,url),compare3d:browser=>require('./compare.cjs').deep(browser,url),
   finishes:async browser=>{for(const [w,h] of [[1280,800],[1440,900]])await require('./finishes.cjs')(browser,url,w,h);},
   willow3d:edited('willow'),banyan3d:edited('banyan'),switches3d:browser=>require('./scene.cjs')(browser,url,1280,800,'willow',['resources']),
   walk:browser=>require('./walk.cjs')(browser,url,['moving','map','touch']),walkedit:browser=>require('./walk.cjs')(browser,url,['steady','evening','switches','real','mirror']),
 };
 /** GitHub gives each group a machine of its own. */
 const groups={
-  'in-plan':['view','header','recovery','starts','plans','begin','saving','trace','controls','suggest','sockets','units','phone','messages','1280','1440','finishes'],
-  'in-3d':['willow3d','banyan3d','switches3d'],
+  'in-plan':['view','header','recovery','starts','plans','begin','saving','trace','controls','suggest','sockets','units','phone','messages','compare','1280','1440','finishes'],
+  'in-3d':['willow3d','banyan3d','switches3d','compare3d'],
   'in-walk':['walk','walkedit'],
 };
 assert.deepEqual(Object.values(groups).flat().sort(),Object.keys(parts).sort(),'every part is in one group');

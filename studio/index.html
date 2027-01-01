@@ -4,7 +4,7 @@
   <title>Architectural Design Studio</title>
   <meta name="description" content="Draw a home in your browser, furnish it, edit it in 3D and walk through it at eye level. No account needed.">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css"><link rel="stylesheet" href="/trace.css"><link rel="stylesheet" href="/sockets.css">
+  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css"><link rel="stylesheet" href="/trace.css"><link rel="stylesheet" href="/sockets.css"><link rel="stylesheet" href="/compare.css">
   <script type="module" src="/workspace.ts"></script>
 </head><body>
 <a class="skip" href="#drawing">Skip to the picture</a>
@@ -22,7 +22,7 @@
   <div class="actions"><small id="saved">Opening…</small><div class="transfers"><button type="button" id="files" popovertarget="files-menu">Files<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4"/></svg></button><button type="button" id="take-out">Export</button></div><button type="button" id="help">Help</button></div>
 </header>
 <div id="files-menu" popover><button type="button" id="import-plan">Import floor plan…</button><button type="button" id="backup">Open Studio backup…</button><hr><button type="button" id="download">Download project</button><button type="button" id="recover">Recover saved copies…</button></div>
-<div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="menu-export">Print or export</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
+<div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="compare-with">Compare with another plan…</button><button type="button" id="menu-export">Print or export</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
 <main>
   <nav aria-label="Drawing tools">
     <fieldset aria-label="Navigate" id="navigate"></fieldset>

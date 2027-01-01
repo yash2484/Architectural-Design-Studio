@@ -1,0 +1,86 @@
+/* Two plans next to each other, over the whole window. The editor under it stays as it is. */
+#compare{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#fff;overflow:hidden}
+#compare[open]{display:grid;grid-template-rows:58px minmax(0,1fr)}
+#compare h1{font-size:15px;font-weight:650;margin:0}
+#compare header button[data-close]{border:1px solid #c7ccd3}#compare header .actions{grid-column:3}
+#compare .modes{grid-template-columns:repeat(2,84px)}#compare [data-mode=plan]{grid-area:1/1}
+#compare .modes:has([data-mode='3d'][aria-pressed=true])::before{transform:translateX(100%)}
+#compare .both{display:grid;grid-template-columns:minmax(0,1fr) 316px;min-height:0}
+#compare .stage{position:relative;display:grid;grid-template-columns:1fr 1fr;min-height:0;min-width:0;outline:none}
+#compare .stage:is(:focus-visible,:has(canvas:focus-visible))::after{content:'';position:absolute;inset:0;border:2px solid var(--blue);pointer-events:none}
+#compare .pane{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0}
+/* A border would make one pane smaller, and both plans have one scale. */
+#compare .pane+.pane::before{content:'';position:absolute;z-index:1;inset:0 auto 0 0;width:1px;background:#b9c0ca;pointer-events:none}
+#compare .bar{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;height:50px;padding:0 14px;border-bottom:1px solid var(--line);background:#fff;min-width:0}
+#compare .bar select{background:#f0f2f5;font-weight:600;max-width:210px;flex:0 1 auto}
+#compare .bar button{flex:none;border:1px solid #c7ccd3;font-size:13px;height:32px;white-space:nowrap}
+#compare .view{position:relative;overflow:hidden;min-height:0;touch-action:none;user-select:none;cursor:grab;background-color:#f8f8f6;background-image:radial-gradient(#d7d9d7 .72px,transparent .9px);background-size:18px 18px}
+#compare .view:active{cursor:grabbing}
+/* One canvas lies behind both panes and hears the mouse for both. */
+#compare canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#compare.deep .view{background:none;pointer-events:none}
+#compare.deep .pane{pointer-events:none}#compare.deep .bar{pointer-events:auto}
+#compare [aria-busy] .view::after{content:'Opening 3D…';position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}
+
+/* The drawing looks as it does in the editor. A journey checks that these rules stay the same as those of #drawing. */
+.twin{position:absolute;inset:0;width:100%;height:100%;display:block}
+.twin *{pointer-events:none}
+.twin text{font:600 196px 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;text-anchor:middle;fill:#23282b;paint-order:stroke;stroke:#fffef8;stroke-width:55;stroke-linejoin:round}
+.twin text.size{font-size:181px;font-weight:500}
+.twin .label{--size:max(1,min(var(--grow,1),var(--fits,1)));transform:scale(var(--size));opacity:clamp(0,(var(--size)/var(--grow,1) - .8)*1000,1)}
+.twin.far .labels .size,.twin .dimensions{display:none}
+/* Dashed graphite is where something was and blue is where it is. */
+.twin .marks path{vector-effect:non-scaling-stroke;stroke-width:1.4;stroke-linejoin:round}
+.twin .marks .is{fill:#2056d914;stroke:#2056d9}
+.twin .marks path.was{fill:none;stroke:#3a3b3c;stroke-dasharray:6 4}
+/* A tint over a whole room would hide its floor. */
+.twin .marks path.room{fill:none}
+.twin .marks path.on{stroke-width:3}
+.twin .marks path.is.on:not(.room){fill:#2056d92e}
+.twin .dot circle{fill:#2056d9;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}
+.twin .dot.was circle{fill:#3a3b3c}
+.twin .dot text{font-size:11px;font-weight:700;fill:#fff;stroke:none}
+
+#compare .linked{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px #18243a1f;padding:3px}
+#compare .linked span{min-width:46px;text-align:center;font-size:13px}
+#compare.deep .linked :not([data-fit]){display:none}
+
+#compare .told{min-width:0;overflow:auto;border-left:1px solid var(--line);background:#fff}
+#compare .told section{padding:18px 18px 16px;border-bottom:1px solid var(--line)}
+#compare .told h2{font-size:15px;font-weight:650;margin:0 0 8px}
+#compare .told p{margin:0;line-height:1.5}
+#compare .told .problem{padding:14px 18px;color:#983f1c;border-bottom:1px solid var(--line)}
+#compare table{width:100%;border-collapse:collapse;font-size:13px}
+#compare :is(th,td){padding:6px 0 6px 8px;text-align:right;font-weight:500;vertical-align:top;white-space:nowrap}
+#compare :is(th,td):first-child{text-align:left;font-weight:400;padding-left:0;white-space:normal;overflow-wrap:anywhere}
+#compare thead th{color:var(--muted);font-weight:400}
+#compare tbody tr{border-top:1px solid #eceef1}
+#compare tbody tr:last-child{border-top-color:#b9c0ca}#compare tbody tr:last-child>*{font-weight:650}
+#compare table small{display:block;font-size:12px;font-weight:500}
+#compare small.up{color:#116545}#compare small.down{color:#983f1c}
+#compare ol{list-style:none;margin:0 -8px;padding:0}
+#compare .list button{display:flex;gap:10px;align-items:flex-start;justify-content:flex-start;width:100%;height:auto;padding:7px 8px;text-align:left;font-weight:400;line-height:1.4}
+#compare .list button[aria-pressed=true]{color:#23282f}
+#compare .list button>span:last-child{min-width:0;overflow-wrap:anywhere}
+#compare ol small{display:block;font-size:12.5px}
+#compare .num{flex:none;min-width:20px;height:20px;padding:0 3px;border-radius:10px;background:var(--blue);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+#compare .tick{display:flex;gap:8px;align-items:center;margin:10px 0 0;font-size:13px}#compare .tick[hidden]{display:none}
+#compare .lonely{place-self:center;max-width:420px;padding:24px;text-align:center}
+#compare .lonely h2{font-size:20px;font-weight:650;margin:0 0 10px}#compare .lonely p{margin:0 0 18px;font-size:14px;line-height:1.5}
+#compare .lonely button{background:var(--blue);color:#fff;height:38px;padding:0 18px}#compare .lonely button:hover{background:#163eaa}
+
+@media(max-width:740px){
+  #compare[open]{display:block;overflow:auto}
+  #compare header{display:flex;flex-wrap:wrap;height:auto;padding:8px 12px;gap:8px}#compare header .mark{display:none}#compare header .own{flex:1}
+  #compare .modes{grid-template-columns:repeat(2,auto)}#compare .modes button{padding:0 12px}#compare .actions{display:flex}
+  #compare .both{display:block}
+  #compare .stage{grid-template-columns:1fr;grid-template-rows:1fr 1fr;height:640px}
+  #compare .pane+.pane::before{inset:0 0 auto 0;width:auto;height:1px}
+  #compare .bar{padding:0 12px}#compare .bar select{max-width:none;flex:1}
+  #compare .told{border-left:0;border-top:1px solid var(--line);overflow:visible}
+  #compare :is(header,.bar,.linked,.list,.lonely) button,#compare .bar select{min-height:44px}#compare .linked button{min-width:44px}
+  #compare .tick{min-height:44px}
+  /* The plans show everything and the page scrolls past them. In 3D a finger turns the homes. */
+  #compare .view{touch-action:auto;cursor:default}
+  #compare:not(.deep) .linked{display:none}
+}

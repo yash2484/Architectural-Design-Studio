@@ -1,6 +1,5 @@
 import {
   Box3,
-  DirectionalLight,
   Group,
   type Material,
   MOUSE,
@@ -30,6 +29,7 @@ import { Ground, groundReach } from "./ground.ts";
 import { mountHands, type SceneApp } from "./hands.ts";
 import { Inside } from "./inside.ts";
 import { ghostShape, type Marked, Marks } from "./marks.ts";
+import { aimSun, sunlight } from "./sun.ts";
 import { Walk, type WalkApp } from "./walk.ts";
 
 export { HEIGHTS_MM } from "./building.ts";
@@ -93,7 +93,7 @@ const NO_WEBGL2 =
   "The 3D view needs WebGL 2, which this browser or device is not providing. Turn on hardware " +
   "acceleration in the browser settings or update the graphics driver, then reload. The plan " +
   "view still works.";
-const NO_RENDERER =
+export const NO_RENDERER =
   "The 3D view could not start its renderer on this device. Close other 3D tabs or reload. The " +
   "plan view still works.";
 
@@ -107,15 +107,11 @@ export const LOOKS = {
 export type Look = keyof typeof LOOKS;
 /** The look the app opens with. The other one stays available to `mountScene`. */
 const DEFAULT_LOOK: Look = "open";
-/** High sun over the viewer's left shoulder. Steep enough to reach the floor of most rooms, and slanted enough for the home to throw a shadow on the ground. */
-const SUN = new Vector3(-0.56, 1.5, 0.6).normalize();
 const NOBODY: SceneApp = { over: () => ({ cursor: "" }), click() {}, grab: () => false, move() {}, drop() {}, cancel() {} };
-/** Room for the soft edge of the shadow around the home. */
-const SOFT_M = 0.4;
-const FOV = 35;
-const MAX_PIXEL_RATIO = 2;
+export const FOV = 35;
+export const MAX_PIXEL_RATIO = 2;
 
-function webgl2(canvas: HTMLCanvasElement): WebGL2RenderingContext {
+export function webgl2(canvas: HTMLCanvasElement): WebGL2RenderingContext {
   let gl: WebGL2RenderingContext | null = null;
   try {
     gl = canvas.getContext("webgl2", {
@@ -185,15 +181,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   const outside = new Group();
   scene.add(model.root, outside, marks.group);
 
-  const sun = new DirectionalLight(0xfffaf3, 1.35);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 4;
-  sun.shadow.blurSamples = 8;
-  // Rooms are deep relative to their width. Lighter shadows keep interiors legible.
-  sun.shadow.intensity = 0.7;
+  const sun = sunlight();
   outside.add(...model.furnishings.meshes, model.shell.group, ground.mesh, skyLight(0.92), sun, sun.target);
 
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 500);
@@ -375,26 +363,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     ground.place(sphere, bounds && !bounds.isEmpty() ? bounds.min.y : 0);
     controls.cursor.copy(sphere.center);
     controls.maxTargetRadius = radius;
-    sun.position.copy(sphere.center).addScaledVector(SUN, radius * 3);
-    sun.target.position.copy(sphere.center);
-    sun.target.updateMatrixWorld();
-    const shadow = sun.shadow.camera;
-    // The map covers no more than the home as the sun sees it, so its shadows are as sharp as they can be. Its axes follow the walls.
-    shadow.up.set(0, 0, -1);
-    shadow.position.copy(sun.position);
-    shadow.lookAt(sphere.center);
-    shadow.updateMatrixWorld();
-    const seen = new Box3().copy(bounds && !bounds.isEmpty() ? bounds : new Box3().setFromCenterAndSize(sphere.center, new Vector3(1, 1, 1))).applyMatrix4(shadow.matrixWorldInverse);
-    const wide = (seen.max.x - seen.min.x) / 2 + SOFT_M, high = (seen.max.y - seen.min.y) / 2 + SOFT_M, x = (seen.max.x + seen.min.x) / 2, y = (seen.max.y + seen.min.y) / 2;
-    // A long narrow home keeps shadows that are about as soft along it as across.
-    const across = Math.max(wide, high / 1.6), up = Math.max(high, wide / 1.6);
-    shadow.left = x - across;
-    shadow.right = x + across;
-    shadow.bottom = y - up;
-    shadow.top = y + up;
-    shadow.near = radius * 0.5;
-    shadow.far = radius * 5;
-    shadow.updateProjectionMatrix();
+    aimSun(sun, sphere, bounds);
     renderer.shadowMap.needsUpdate = true;
   };
 

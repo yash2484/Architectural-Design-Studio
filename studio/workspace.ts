@@ -144,7 +144,7 @@ function describe(){
   note(what);
 }
 /** Unlike an error, a notice stays until its own topic is settled, whatever is selected or shown meanwhile. */
-function notify(topic:'storage'|'model'|'backup'|'deleted',text='',actions:[label:string,run:()=>unknown][]=[]){
+function notify(topic:'storage'|'model'|'compare'|'backup'|'deleted',text='',actions:[label:string,run:()=>unknown][]=[]){
   const old=el('notices').querySelector(`[data-topic=${topic}]`),focused=old?.contains(document.activeElement);
   const press=(b:HTMLButtonElement,run:()=>unknown)=>{
     // A disabled button would drop the keyboard focus, so a repeated press is ignored instead.
@@ -932,6 +932,23 @@ el('plan-menu').addEventListener('beforetoggle',()=>{
   const only=doc.branches.length<2;
   button('remove').disabled=only;el('only').hidden=!only;button('deleted').hidden=!deleted.length;
 });
+/** Two plans next to each other, in a window over this page. Everything here stays as it is until someone goes on with one of them. */
+async function showCompare(){
+  const open=await import('./compare/index.ts').then(({open})=>open,()=>undefined);
+  if(!open){
+    notify('compare','Compare could not be loaded. You can keep working, or reload the page to try again. Saved work is kept when you reload.',[['Reload to try again',reload],['Close',()=>notify('compare')]]);
+    return;
+  }
+  notify('compare');settle();
+  open({versions:doc.branches.map(({name,steps,cursor})=>({name,plan:steps[cursor] as Plan})),active:doc.active,mode:model?'3d':'plan',
+    work(index,mode){
+      if(index!==doc.active)openPlan(activate(doc,index));
+      if(mode==='plan')showPlan();else if(walking)endWalk();else void openModel();
+      focusDrawing();
+    },
+    copy:()=>button('copy').click()});
+}
+button('compare-with').onclick=()=>void showCompare();
 button('remove').onclick=()=>{
   const at=doc.active,gone=doc.branches[at];
   if(!gone)return;
