@@ -41,6 +41,8 @@ Two more faults turned up while fixing these. A plate on the other side of a thi
 
 **Third look at `69d7941`: PASS,** by the same reviewer, for the change since `003e2dd`. The label and the message agreed after every press of L. Stripping all bedside plates and suggesting again left 28 plates in Willow and 66 in Banyan. In about 3,480 random cases no machine or fixed lamp went without what an empty plan would have given it. One remark is open: a switch for a bedside lamp that somebody places near the bed by hand counts as the whole bedside plate, so that side gets no socket.
 
+**CI:** all checks passed on `69d7941`. On the next commit, which changed only these notes, GitHub stopped the walk group at its 20 minutes. It had taken 11 minutes on `main` and 12 to 18 on this branch, because the chapter for switches runs beside the other walks. The two halves now have a machine each. No limit was raised.
+
 **Not checked:** the usual heights by an electrician, Safari, Firefox, a real phone, a printer, a screen reader and AutoCAD.
 
 ## 2026-12-30 — PR 18 is live
