@@ -156,8 +156,13 @@ export function apartmentParts({ edges, decks, core, front, stairs }: Surround, 
   const door = (holes.find(([from, to]) => from <= 0 && to >= 0)?.[1] ?? 0.5) + 0.8, step = stairs ? place(stairs.at) : undefined, far = (step === undefined ? -reach[0] > reach[1] : step > 0) ? reach[0] / 2 : reach[1] / 2;
   const lamps = [near(door), step === undefined ? undefined : near(step + (step > 0 ? -1.5 : 1.5)), near(far)].filter(s => s !== undefined).filter((s, i, all) => all.findIndex(one => Math.abs(one - s) < 2.5) === i);
   const deep = (out.x === 0 ? d : w) / 1000;
-  /** Pillars stand along the railing. Without one there is another wall, which can have windows. */
-  const open = (s: number) => landing.rails.some(rail => rail.out.x === out.x && rail.out.y === out.y && place(rail.from) <= s && place(rail.to) >= s + 0.2);
+  /** Whether something 20 cm wide at this place along the landing stands right in front of a window or a door in any wall. */
+  const hides = (s: number) => edges.some(one => {
+    const run = along(one), [px, , py] = face.at(s + 0.1, 0, deep - 0.2), dx = px - one.from.x / 1000, dy = py - one.from.y / 1000, by = dx * run.x + dy * run.y, off = dx * one.out.x + dy * one.out.y;
+    return !behind(one) && off > 0 && off < 1.5 && one.holes.some(hole => by > hole.from / 1000 - 0.15 && by < hole.to / 1000 + 0.15);
+  });
+  /** Pillars stand along the railing. Without one there is another wall. */
+  const open = (s: number) => !hides(s) && landing.rails.some(rail => rail.out.x === out.x && rail.out.y === out.y && place(rail.from) <= s && place(rail.to) >= s + 0.2);
   for (let floor = 1 - UNDER; floor <= top; floor++) {
     const y = floor * STOREY - 0.02;
     for (const s of lamps) { face.bar("lamp", s - 0.07, s + 0.07, y + 2.25, y + 2.5, OUT + 0.02, OUT + 0.14); face.bar("iron", s - 0.09, s + 0.09, y + 2.5, y + 2.53, OUT, OUT + 0.16); }

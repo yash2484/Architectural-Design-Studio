@@ -16,7 +16,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { surroundOf } from "../../packages/plan/apartment.ts";
+import { isApartment, surroundOf } from "../../packages/plan/apartment.ts";
 import { analyze } from "../../packages/plan/engine.ts";
 import type { Plan, Point } from "../../packages/plan/model.ts";
 import { walkable } from "../../packages/plan/walk.ts";
@@ -495,9 +495,10 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   return {
     update(next: Plan, view?: View) {
       if (disposed) return;
-      const changed = model.update(next, view);
+      // The same walls can become an apartment, with other things around them.
+      const moved = isApartment(next) !== isApartment(shown.plan), changed = model.update(next, view);
       shown = { plan: next, view };
-      if (!changed) return;
+      if (!changed && !moved) return;
       if (walk.on) walk.change(floor(), next.level.elevation);
       marks.refresh(model.building);
       stage();
