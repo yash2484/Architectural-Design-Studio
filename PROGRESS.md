@@ -1,6 +1,6 @@
 # Project progress
 
-**Now:** Compare has its place: in the header, where New plan was. New plan went into the menu beside the plan's name, as Yash chose. All checks and journeys pass. An independent review comes next, and it is not live.
+**Now:** Compare is in the header and New plan in the menu beside the plan's name, as Yash chose. The first independent review of PR 20 failed it for one fault, which is fixed. A second review comes next, and it is not live.
 **Next:** The apartment street in the real app, with a check that measures its speed and without the three speed fixes. Yash wants to see the numbers first. Then walls from a floor plan picture.
 **Waiting on you:** Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
@@ -43,6 +43,14 @@ Yash approved the laptop mockup, scene 1 of `design/mockups/two-versions-and-wor
 | Textures and buffers | 31.5 and 2.3 MB | 36.4 and 4.5 MB |
 
 On the same laptop under load, the pair took up to 33.3 ms between frames at p95. If 3D was open in the editor, its memory stays in use beside that of the pair. Opening and closing Compare 40 times left nothing behind on the graphics card.
+
+**Independent review of `0fadb61`: FAIL.** A non-author Opus 5.6 reviewer ran all checks and journeys, 1,943 single edits and about 18,200 combined ones, and drove the build from 360 to 1920 px. Six of seven criteria passed. Its findings, and what was done:
+
+1. *Blocking.* A second click on **Compare** while its code was loading opened two windows on top of each other, and Compare opened over a **New plan** window. Now it opens once, and never over another window.
+2. After **Work on this one** in 3D, for somebody who came from Plan, the keyboard focus was on nothing. Now it is on the 3D view.
+3. An unused type is gone, and the rule for an earlier Willow is in one place.
+
+The `compare` journey covers the first and `compare3d` the second. On the reviewed build, `compare` fails.
 
 **Known limits:** A number can lie over the name or area of a room when a change is in the middle of it. In 3D there are no numbers in the picture. A long list starts without marks. Some furniture of a heavily edited home can be listed as removed and new instead of moved.
 

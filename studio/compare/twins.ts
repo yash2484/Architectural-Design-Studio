@@ -1,6 +1,6 @@
 import type {Point} from '../../packages/plan/model.ts';
 import type {Side} from '../../packages/compare/index.ts';
-import {willowCompanions} from '../furnishings.ts';
+import {isEarlierWillow,willowCompanions} from '../furnishings.ts';
 import {draw,extent} from '../plan/drawing.ts';
 import type {Places} from './places.ts';
 
@@ -16,12 +16,6 @@ const AROUND=1300,UNDER=2300;
 /** Numbers keep this size on the screen, in pixels, and do not lie on each other. */
 const DOT=9,APART=21;
 const path=(outline:readonly Point[])=>`M${outline.map(({x,y})=>`${x} ${y}`).join('L')}Z`;
-
-/** The home that was saved before the full catalog has fixed pictures of its furniture, which are no items. */
-export function isEarlierWillow({plan}:Pick<Side,'plan'>){
-  const walls=new Set(plan.walls.map(({id})=>id));
-  return !plan.furnished&&['north','east','south','west','hall-top','hall-bottom','partition','bath-wall'].every(id=>walls.has(id));
-}
 
 /** Two drawings at one scale that move together. `still` says whether the page is narrow, where they only show everything. */
 export function mountTwins(panes:readonly [HTMLElement,HTMLElement],{still,zoomed}:{readonly still:()=>boolean;readonly zoomed:(percent:number)=>void}){
@@ -109,7 +103,7 @@ export function mountTwins(panes:readonly [HTMLElement,HTMLElement],{still,zoome
       views.forEach((view,i)=>{
         const side=sides[i] as Side,{left,top,width,height}=extents[i] as ReturnType<typeof extent>,{floors,lines}=draw(side.plan,side.view,side.view,'');
         view.middle={x:left+width/2,y:top+height/2};
-        view.drawn.innerHTML=floors.join('')+(isEarlierWillow(side)?willowCompanions():'')+lines.join('');
+        view.drawn.innerHTML=floors.join('')+(isEarlierWillow(side.plan)?willowCompanions():'')+lines.join('');
         view.svg.setAttribute('aria-label',`${names[i]}, plan`);
       });
       fit();
@@ -142,4 +136,3 @@ export function mountTwins(panes:readonly [HTMLElement,HTMLElement],{still,zoome
     dispose(){observer.disconnect();},
   };
 }
-export type Twins=ReturnType<typeof mountTwins>;

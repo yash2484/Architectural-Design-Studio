@@ -1,4 +1,5 @@
 import { type Box, furniture } from "../fixtures/willow.ts";
+import type { Plan } from "../packages/plan/model.ts";
 import {
   armchair, at, bathtub, bed, book, bookshelf, bowl, C, CLAY, chair, circle, coffeeTable, d, defs, desk, diningTable, fine, finish, GRAIN, glass,
   ink, islandSymbol, lamp, nightstand, OAT, PAPER, part, path, plant, rect, rnd, roundRug, rug, SAGE, sideTable, sofa, stool, taskChair, toilet, vanity, wardrobe,
@@ -114,6 +115,9 @@ export function catalog(office: boolean): string {
 
 /** The bare top of an earlier counter. Its sink or hob is one of the fixed illustrations above it. */
 export const earlierCounterSymbol = (w: number, h: number) => part(rect(0, 0, w, h), "url(#art-stone)", 14);
+
+/** Willow as it was saved before the full catalog. Its pieces beside the ten items are pictures and not objects. */
+export const isEarlierWillow=({walls,furnished}:Pick<Plan,'walls'|'furnished'>)=>!furnished&&['north','east','south','west','hall-top','hall-bottom','partition','bath-wall'].every(id=>walls.some(wall=>wall.id===id));
 
 export function willowCompanions(){
   return willowFit(false,new Set(furniture.keys()));

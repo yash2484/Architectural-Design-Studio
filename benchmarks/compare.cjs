@@ -1,6 +1,6 @@
 // Two plans next to each other: what the list and the marks say, one camera for both, and a way back to exactly what was open.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{filesMenu}=require('./visitor.cjs'),{difference}=require('./pictures.cjs');
+const {open,alike}=require('./scene.cjs'),{filesMenu,planMenu}=require('./visitor.cjs'),{difference}=require('./pictures.cjs');
 const {project,changed}=require('./versions.ts'),{willowPlan}=require('../fixtures/willow.ts');
 const {compare}=require('../packages/compare/index.ts'),{areaRows,lineOf}=require('../studio/compare/words.ts');
 
@@ -116,6 +116,12 @@ async function inPlan(browser,url,width,height){
 async function around(browser,url){
   const errors=[],it=await studio(browser,url,[],{viewport:{width:1280,height:800}},errors),{p,at,own,list,rows,begin,fill,choose,exact,context}=it;
   try{
+    // Somebody who opens another window while the code is still on its way keeps that one, and a second click opens nothing more.
+    await p.route('**/*.js',async route=>{await new Promise(done=>setTimeout(done,500));await route.continue();});
+    const arrived=p.waitForResponse(answer=>answer.url().endsWith('.js'));await at('compare-with').click();await planMenu(p,'new');await arrived;await p.waitForTimeout(700);
+    assert.equal(await own.count(),0,'Compare stays away from a window that was opened since');await p.keyboard.press('Escape');await p.unroute('**/*.js');
+    await at('compare-with').evaluate(button=>{button.click();button.click();});await own.first().waitFor();await p.waitForTimeout(300);
+    assert.equal(await own.count(),1,'two clicks open Compare once');await p.keyboard.press('Escape');await own.waitFor({state:'detached'});
     // One plan only.
     await begin();await own.getByText('There is only one plan in this project').waitFor();await own.getByRole('button',{name:'Make a copy'}).click();
     await own.waitFor({state:'detached'});assert.ok(await at('name').isVisible());await p.keyboard.press('Enter');await p.getByText('Saved locally',{exact:true}).waitFor();
@@ -225,6 +231,9 @@ exports.deep=async(browser,url)=>{
     // Going on from here opens the other plan in 3D.
     await own.getByRole('button',{name:'Work on this one'}).first().evaluate(button=>button.click());await own.waitFor({state:'detached'});await wait();
     assert.ok(await at('scene').isVisible());assert.equal(await at('project').evaluate(list=>list.selectedOptions[0].text),'Willow');assert.deepEqual((await exact()).walls,willowPlan.walls);
+    // Who came from Plan and goes on in 3D can use the keys there at once.
+    await push('plan');await begin();await mode('3D');await canvas.waitFor();await own.getByRole('button',{name:'Work on this one'}).first().evaluate(button=>button.click());
+    await p.waitForFunction(()=>document.activeElement===document.querySelector('#scene canvas'));
     assert.deepEqual(errors,[]);console.log('compare in 3D passed',browser.version());
   }finally{await context.close();}
 };
