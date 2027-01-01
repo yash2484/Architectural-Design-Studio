@@ -1,8 +1,8 @@
 # Project progress
 
-**Now:** Compare, which shows two plans of a project side by side, is built on the branch `feat/split-screen`. All checks and journeys pass, run by its author and again by the orchestrator. It is not reviewed, pushed or live. A second trial of the outside is ready: the flat now belongs to a building, with a street by day and at blue hour. It is not in the app.
-**Next:** An independent review of Compare, then its pull request. Then walls from a floor plan picture, and what the first testers find. A shopping list with rough cost is proposed. [Directions](design/DIRECTIONS.md) has the research.
-**Waiting on you:** Whether Compare stays in the menu or changes places with New plan. Which kind of house the garden home should become, from ten references. Whether the apartment street goes into the app. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Now:** Compare has its place: in the header, where New plan was. New plan went into the menu beside the plan's name, as Yash chose. All checks and journeys pass. An independent review comes next, and it is not live.
+**Next:** The apartment street in the real app, with a check that measures its speed and without the three speed fixes. Yash wants to see the numbers first. Then walls from a floor plan picture.
+**Waiting on you:** Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
 ## 2027-01-02 — Outside, second trial
 
@@ -16,7 +16,7 @@ Yash found that the flat floated, that the garden house looked bad, and asked fo
 
 ## 2027-01-01 — Two plans side by side
 
-Yash approved the laptop mockup, scene 1 of `design/mockups/two-versions-and-words.html`. The entry **Compare with another plan…** in the menu beside the plan's name is temporary.
+Yash approved the laptop mockup, scene 1 of `design/mockups/two-versions-and-words.html`. On 2027-01-02 he chose the place of its button: **Compare** in the header, and **New plan** in the menu beside the plan's name. After that change `npm run check` (813 unit tests, 6 speed limits) and `npm run journeys` for `in-plan`, `in-3d` and `in-walk` passed on this laptop.
 
 **Built:**
 
