@@ -1,8 +1,18 @@
 # Project progress
 
-**Now:** Compare, which shows two plans of a project side by side, is built on the branch `feat/split-screen`. All checks and journeys pass, run by its author and again by the orchestrator. It is not reviewed, pushed or live. A trial of the view outside (street, garden, ground) was shown to Yash and is not in the app.
+**Now:** Compare, which shows two plans of a project side by side, is built on the branch `feat/split-screen`. All checks and journeys pass, run by its author and again by the orchestrator. It is not reviewed, pushed or live. A second trial of the outside is ready: the flat now belongs to a building, with a street by day and at blue hour. It is not in the app.
 **Next:** An independent review of Compare, then its pull request. Then walls from a floor plan picture, and what the first testers find. A shopping list with rough cost is proposed. [Directions](design/DIRECTIONS.md) has the research.
-**Waiting on you:** Where the entry to Compare belongs for good. Which outside you want, and whether two free skills may be installed for it. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Waiting on you:** Whether Compare stays in the menu or changes places with New plan. Which kind of house the garden home should become, from ten references. Whether the apartment street goes into the app. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+
+## 2027-01-02 — Outside, second trial
+
+Yash found that the flat floated, that the garden house looked bad, and asked for a much better street. This is a trial outside the repository, in `C:\dev\outside-trial`. Nothing in the app changed.
+
+- **The flat's building:** three floors below and two above with the same windows, a landing with a railing and lamps at the front door, and the floors below in 3D. It is made for the Banyan plan only and does not follow edits.
+- **The street:** made in Blender 5.2 and shipped as twelve pictures, 2.7 MB for day and evening together. Trees, lamps, shrubs and skies are from Poly Haven (CC0). Haze and glow are added to the finished pictures; it is not true volumetric light.
+- **Frame time in a walk,** three runs each at 1440 × 900 on this laptop, evening, living room: half of the frames took at most 6 to 11 ms as now and 6 to 13 ms with the street. The slowest 5% began at 8 to 13 ms as now and at 16 ms with the street.
+- **Not checked:** phones, Safari, Firefox, and the memory that the pictures take.
+- **Houses:** ten references with their authors and licences were shown. No exterior is built until Yash chooses.
 
 ## 2027-01-01 — Two plans side by side
 
