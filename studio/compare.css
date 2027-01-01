@@ -41,7 +41,7 @@
 .twin .dot.was circle{fill:#3a3b3c}
 .twin .dot text{font-size:11px;font-weight:700;fill:#fff;stroke:none}
 
-#compare .linked{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px #18243a1f;padding:3px}
+#compare .linked{z-index:2;position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px #18243a1f;padding:3px}
 #compare .linked span{min-width:46px;text-align:center;font-size:13px}
 #compare.deep .linked :not([data-fit]){display:none}
 

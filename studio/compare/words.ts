@@ -88,14 +88,18 @@ function aboutOpening({a,b}:Comparison,{act,openings,shift,wider,turned,swapped}
 
 /** What the finishes of furniture are called on their own. */
 const USES={fabric:'fabric',wood:'wood',worktop:'worktop',floor:'floor',walls:'walls'} as const;
+/** As the properties show it: from side to side and from top to bottom in the plan. A piece that was turned too is measured the way it faces. */
+const sizes=(one:ItemSeen,two:ItemSeen,turned:boolean)=>{const of=({box,width,depth}:ItemSeen)=>turned?lengths(width,depth):lengths(box[2],box[3]);return `now ${of(two)} instead of ${of(one)}`;};
 function aboutItems(all:Comparison,{act,items,shift,turned,resized,swapped,finishes,from,to}:ItemChange):Line{
   const names=itemNames(items),here=roomCalled(all,to),there=roomCalled(all,from);
   if(act==='added')return {text:here?`New in ${here}: ${counted(names)}`:`New outside the rooms: ${counted(names)}`};
   if(act==='removed')return {text:there?`Removed from ${there}: ${counted(names)}`:`Removed outside the rooms: ${counted(names)}`};
   if(act==='rearranged')return {text:`Furniture ${there?`in ${there}`:'outside the rooms'} moved around`,note:capital(counted(names))};
-  const one=items[0]?.a,two=items[0]?.b,place=from===to?here?` in ${here}`:'':`, from ${there||'outside'} to ${here||'outside'}`;
+  const one=items[0]?.a,two=items[0]?.b,
+    // What leans into a wall is in no room for the moment, so the room it has in the other plan tells where it is.
+    place=here&&there&&from!==to?`, from ${there} to ${here}`:here||there?` in ${here||there}`:'';
   if(swapped)return {text:`${capital(counted(names))} in place of ${counted(items.flatMap(({a})=>a?[furnitureName(a.kind)??'furniture']:[]))}${place}`};
-  const parts=[moved(shift),turned?'turned':'',resized&&one&&two?`now ${lengths(two.width,two.depth)} instead of ${lengths(one.width,one.depth)}`:'',
+  const parts=[moved(shift),turned?'turned':'',resized&&one&&two?sizes(one,two,turned):'',
     ...finishes.map(({use,from:was,to:is})=>`${USES[use]} now ${finishLabel(use,is).toLowerCase()} instead of ${finishLabel(use,was).toLowerCase()}`)].filter(Boolean);
   return {text:`${capital(counted(names))}${place}, ${parts.join(', ')}`};
 }

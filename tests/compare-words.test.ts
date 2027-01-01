@@ -38,6 +38,21 @@ test("furniture is counted, with the right words for more than one", () => {
   assert.deepEqual(said(shelves), ["New in Living: 2 bookshelves and bench"]);
 });
 
+test("what leans into a wall keeps the room it was in, and a turned piece has the sizes that the properties show", () => {
+  const bed = willowPlan.items.find(({ kind }) => kind === "bed"), wall = willowPlan.walls.find(({ id }) => id === "hall-top");
+  assert.ok(bed && wall);
+  const [x, , w, h] = bed.footprint, leaning = said(edit(willowPlan, { type: "moveItem", id: bed.id, x, y: wall.start.y - h / 2 }));
+  assert.equal(leaning.length, 1);
+  assert.match(leaning[0] ?? "", /^Bed in Bedroom 1, /);
+  const turned = edit(willowPlan, { type: "rotateItem", id: bed.id }), one = turned.items.find(({ id }) => id === bed.id);
+  assert.ok(one);
+  const was = compare(turned, turned).a.items.find(({ id }) => id === bed.id)?.box ?? [0, 0, 0, 0];
+  assert.deepEqual([was[2], was[3]], [h, w]);
+  const next = edit(turned, { type: "resizeItem", id: bed.id, width: one.footprint[2] + 100, height: one.footprint[3] }), is = compare(next, next).a.items.find(({ id }) => id === bed.id)?.box ?? [0, 0, 0, 0];
+  const [line] = said(next, turned);
+  assert.ok(line?.endsWith(`now ${is[2]} × ${is[3]} mm instead of ${h} × ${w} mm`), line);
+});
+
 test("lengths follow the units that are chosen", () => {
   useUnits("feet");
   assert.deepEqual(said(edit(willowPlan, { type: "moveWall", id: "partition", delta: -254 })), [`Wall between Bedroom 1 and Bedroom 2, 10" to the left`]);
