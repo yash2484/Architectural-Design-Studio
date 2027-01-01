@@ -1,7 +1,9 @@
 import { doorGeometry, intersectsSwing } from "./door.ts";
 import type { analyze } from "./engine.ts";
 import { furnitureBounds, furnitureHeights, furnitureKind, hangs, hangsFromCeiling, liesFlat, overlap } from "./furniture.ts";
+import { beyond } from "./apartment.ts";
 import { axis, contains } from "./geometry.ts";
+import { sidesOf, waysOut } from "./ways-out.ts";
 import type { Box, FurnitureKind, Plan, Point } from "./model.ts";
 
 type View = ReturnType<typeof analyze>;
@@ -40,19 +42,6 @@ export interface Walkable {
   drop(p: Point): Stand | undefined;
   /** Where a walk starts: in the selected room or beside the selected furniture or opening. Else inside the front door, or in the living room if that is not to be seen from there. */
   start(selected: string): Stand | undefined;
-}
-
-/** The doors to the outside, then the passages. The first one counts as the front door. `into` leads into the home, to the room `face`. */
-export function waysOut({ walls, openings }: Plan, { cuts, faces }: View) {
-  const level = new Map(walls.map(wall => [wall.id, axis(wall).horizontal])), at = (p: Point) => faces.findIndex(({ outline }) => contains(outline, p));
-  return (["door", "passage"] as const).flatMap(kind => openings.flatMap(opening => {
-    const cut = cuts.get(opening.id);
-    if (opening.kind !== kind || !cut) return [];
-    const [north, south, west, east] = sidesOf(cut).map(at) as [number, number, number, number], along = level.get(opening.host) === true, [before, behind] = along ? [north, south] : [west, east];
-    if (before < 0 === behind < 0) return [];
-    const by = behind < 0 ? -1 : 1;
-    return [{ cut, into: along ? { x: 0, y: by } : { x: by, y: 0 }, thick: along ? cut[3] : cut[2], face: Math.max(before, behind) }];
-  }));
 }
 
 /** The name of an enclosure. Without a room it is only valid for this revision, as in the 3D view. */
@@ -118,8 +107,6 @@ const VIEW = {
 type Bounds = readonly [left: number, top: number, right: number, bottom: number];
 const grown = ([x, y, w, h]: Box, by: number): Bounds => [x - by, y - by, x + w + by, y + h + by];
 const middle = ([x, y, w, h]: Box): Point => ({ x: x + w / 2, y: y + h / 2 });
-/** The points just beside the four sides of a box. For an opening, two of them lie in its wall. */
-const sidesOf = ([x, y, w, h]: Box): Point[] => [{ x: x + w / 2, y: y - 10 }, { x: x + w / 2, y: y + h + 10 }, { x: x - 10, y: y + h / 2 }, { x: x + w + 10, y: y + h / 2 }];
 /** Where the front of something on a wall faces, by its turn. */
 const FRONT: Readonly<Record<number, Point>> = { 0: { x: 0, y: 1 }, 90: { x: -1, y: 0 }, 180: { x: 0, y: -1 }, 270: { x: 1, y: 0 } };
 /** What people come to see in a room counts for more, and what only stores things for less. Everything else has 1. */
@@ -187,11 +174,13 @@ export function walkable(plan: Plan, view: View): Walkable {
   const standing = plan.items.filter(item => !liesFlat(item) && furnitureHeights(item)[0] < BODY_MM.head);
   /** What ends the view of a room for someone standing in it. The next room behind a door is no part of that. */
   const tall = [...walls, ...view.cuts.values(), ...leaves, ...standing.filter(item => furnitureHeights(item)[1] > BODY_MM.eye).map(furnitureBounds)];
-  const solid = [...walls, ...leaves, ...standing.map(furnitureBounds)], blocks = solid.map(box => grown(box, REACH));
-
-  // The edges of all obstacles cut the level into cells, and each cell is free or blocked as a whole.
   const ends = walls.map(box => grown(box, OUTSIDE));
   const limit: Bounds = ends.length ? [Math.min(...ends.map(e => e[0])), Math.min(...ends.map(e => e[1])), Math.max(...ends.map(e => e[2])), Math.max(...ends.map(e => e[3]))] : [-5000, -5000, 5000, 5000];
+  // Outside an apartment there is only the landing and the balconies.
+  const air = beyond(plan, view, [limit[0], limit[1], limit[2] - limit[0], limit[3] - limit[1]]);
+  const solid = [...walls, ...leaves, ...standing.map(furnitureBounds), ...air], blocks = solid.map(box => grown(box, REACH));
+
+  // The edges of all obstacles cut the level into cells, and each cell is free or blocked as a whole.
   const lines = (low: 0 | 1) => {
     const all = blocks.flatMap(b => [b[low], b[low + 2] as number]).filter(value => value > limit[low] && value < (limit[low + 2] as number));
     return Float64Array.from(new Set([limit[low], ...all, limit[low + 2] as number])).sort();

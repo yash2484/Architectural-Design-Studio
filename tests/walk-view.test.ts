@@ -9,7 +9,8 @@ import { intersectsSwing } from "../packages/plan/door.ts";
 import { analyze } from "../packages/plan/engine.ts";
 import { furnitureBounds, furnitureHeights, liesFlat } from "../packages/plan/furniture.ts";
 import type { Box, Opening, Plan, Point } from "../packages/plan/model.ts";
-import { BODY_MM, roomId, type Stand, type Walkable, walkable, waysOut } from "../packages/plan/walk.ts";
+import { BODY_MM, roomId, type Stand, type Walkable, walkable } from "../packages/plan/walk.ts";
+import { waysOut } from "../packages/plan/ways-out.ts";
 import { wall } from "./grids.ts";
 import { doorsOf, far, fault, wayOf } from "./looks.ts";
 

@@ -1,6 +1,6 @@
 import { wallBands } from "./bands.ts";
 import { axis, boundaryKey, bounds, indexFaceBounds, indexFaces, OpeningError, onRun, overlapArea } from "./geometry.ts";
-import type { Item, Opening, Plan, Plate, Point, Room, Wall } from "./model.ts";
+import type { HomeKind, Item, Opening, Plan, Plate, Point, Room, Wall } from "./model.ts";
 import { checkPlates, keepPlates } from "./plates.ts";
 import {furnitureBounds,isFurnitureKind,resizeFurniture,rotateFurniture} from './furniture.ts';
 import { checkItemFinishes, checkRoomFinishes, type FinishUse, ITEM_USES, type ItemUse } from "./finishes.ts";
@@ -29,6 +29,7 @@ export type Edit =
   | { type: "createPlate"; plate: Plate }
   | { type: "updatePlate"; plate: Plate }
   | { type: "deletePlate"; id: string }
+  | { type: "setHome"; home: HomeKind }
   | { type: "lock"; id: string; locked: boolean };
 
 export function analyze(plan: Plan) {
@@ -39,6 +40,7 @@ function analyzePlan(plan: Plan, separators?: TopologySegment[]) {
   if (!Number.isSafeInteger(plan.revision) || plan.revision < 0 || !Number.isSafeInteger(plan.level.elevation)) {
     throw new Error("Invalid revision or level");
   }
+  if (plan.home !== undefined && plan.home !== "house" && plan.home !== "apartment") throw new Error("A home is a house or an apartment");
   if (plan.furnished !== undefined && plan.furnished !== true) throw new Error("Invalid furnished mark");
   if (plan.plates !== undefined && (!Array.isArray(plan.plates) || !plan.plates.every(plate => plate && typeof plate === "object"))) throw new Error("Invalid list of switches and sockets");
   const ids = new Set<string>();
@@ -248,6 +250,7 @@ function editPlan(plan:Plan, edit:Edit):Plan {
       return {...plan,plates:plan.plates?.map(plate=>plate===target?edit.plate:plate)??[]};
     }
     case "deletePlate": return {...plan,plates:remove(plan.plates??[],edit.id)};
+    case "setHome": return {...plan,home:edit.home};
     case "unassignRoom": return {...plan,rooms:remove(plan.rooms,edit.id)};
     case "lock": {
       const change = <T extends {id:string}>(i:T) => i.id === edit.id ? {...i,locked:edit.locked} : i;

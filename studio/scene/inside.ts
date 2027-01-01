@@ -13,6 +13,7 @@ import { glowing, GLOWS, LAMP_ROW, LAMPS_AT, lampsSeen, lightsOf, writeLamps } f
 import { Mirrors } from "./mirrors.ts";
 import { type Enclosure, type Gap, type Lit, type RoomLight, RoomLights, LEVELS, PANES } from "./roomlight.ts";
 import { ceilings, enclosures, type RoomMap, roomMap } from "./roommap.ts";
+import type { Street } from "./street.ts";
 import { backdropShader, glassShader, leafShader, surfaceShader } from "./inside-shaders.ts";
 
 /** Lower than over the model from outside, so it reaches a good way into the rooms. */
@@ -205,7 +206,11 @@ export class Inside {
     return this.#shader(name, surfaceShader, own, defines);
   }
   #ceilingLook() { return this.#kept("ceiling", () => this.#surface("ceiling", { CEILING: "", MATTE: "" }, { uColor: { value: new Color(0xfffbf3) }, uRough: { value: 1 } })); }
+  /** What lies around the home instead of level ground. */
+  street: Street | undefined;
   #backdropLook() {
+    const street = this.street?.view(this.evening);
+    if (street) return street;
     return this.#kept("backdrop", () => { const look = this.#shader("backdrop", backdropShader); look.side = DoubleSide; look.depthWrite = false; return look; });
   }
 
@@ -288,6 +293,9 @@ export class Inside {
     this.evening = now;
     this.#dress(model);
   }
+
+  /** Looks outside again, because the street has arrived. */
+  lookOut() { this.#backdrop.material = this.#backdropLook(); }
 
   /** Follows the building after any change. `dressed` runs once every mesh has its material, before the light is worked out. */
   show(model: BuildingModel, dressed?: () => void) {
