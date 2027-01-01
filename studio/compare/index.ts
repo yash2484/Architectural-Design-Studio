@@ -3,10 +3,10 @@ import {sameHome} from '../../packages/compare/home.ts';
 import type {Plan} from '../../packages/plan/model.ts';
 import {escapeText} from '../plan/drawing.ts';
 import type {PairHandle} from '../scene/pair.ts';
-import {area,signed} from '../units.ts';
+import {area} from '../units.ts';
 import {idsOf,isQuiet,placesOf} from './places.ts';
 import {mountTwins} from './twins.ts';
-import {areaRows,insteadOfList,lineOf} from './words.ts';
+import {areaDifference,areaRows,insteadOfList,lineOf} from './words.ts';
 
 export type Mode='plan'|'3d';
 export interface Version {readonly name:string;readonly plan:Plan}
@@ -89,10 +89,8 @@ export function open({versions,active,mode:opened,work,copy}:CompareHost):void{
   /** The panel beside the plans. It says everything that the marks say, in words. */
   const tell=()=>{
     const row=(name:string,a:number|undefined,b:number|undefined)=>{
-      const size=(mm2:number|undefined)=>mm2===undefined?'None':area(mm2),by=a===undefined||b===undefined?0:b-a;
-      // A difference that is too small for the last digit would read as no difference with a sign.
-      const seen=area(Math.abs(by))!==area(0);
-      return `<tr><th scope="row">${name}</th><td>${size(a)}</td><td>${size(b)}${seen?`<small class="${by>0?'up':'down'}">${signed(by)}${area(Math.abs(by))}</small>`:''}</td></tr>`;
+      const size=(mm2:number|undefined)=>mm2===undefined?'None':area(mm2),by=a===undefined||b===undefined?'':areaDifference(a,b);
+      return `<tr><th scope="row">${name}</th><td>${size(a)}</td><td>${size(b)}${by?`<small class="${by.startsWith('+')?'up':'down'}">${by}</small>`:''}</td></tr>`;
     };
     const rows=areaRows(told);
     one('.areas').innerHTML=rows.length?`<table><thead><tr><th scope="col">Floor area</th><th scope="col">First</th><th scope="col">Second</th></tr></thead><tbody>${rows.map(({name,other,a,b})=>row(escapeText(name)+(other?`<small>Second: ${escapeText(other)}</small>`:''),a,b)).join('')}${row('All rooms',told.a.view.netAreaMm2,told.b.view.netAreaMm2)}</tbody></table>`:'<p>There are no rooms yet.</p>';

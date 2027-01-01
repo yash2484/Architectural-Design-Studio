@@ -2,7 +2,7 @@ import type {Change,Comparison,Face,ItemChange,ItemSeen,Link,OpeningChange,Openi
 import {finishLabel} from '../../packages/plan/finishes.ts';
 import {furnitureName} from '../furnishings.ts';
 import {listed,objectName,openingPlace,roomNames} from '../plan/names.ts';
-import {length,lengths} from '../units.ts';
+import {area,length,lengths,signed} from '../units.ts';
 
 /** One line of the list, and what came along with it in smaller letters. */
 export interface Line {readonly text:string;readonly note?:string}
@@ -123,6 +123,11 @@ export function insteadOfList({a,b,same,changes}:Comparison):string{
   return changes.length?'':'Nothing is different. Both plans are the same.';
 }
 
+/** What the second area has more or less than the first, from the numbers as they are shown, so that the reader's own sum agrees. Empty if both look the same. */
+export function areaDifference(a:number,b:number):string{
+  const [one,two]=[area(a),area(b)],[,digits='',unit='']=/\.(\d+)(.*)$/.exec(one)??[],by=Number.parseFloat(two)-Number.parseFloat(one);
+  return one===two?'':`${signed(by)}${Math.abs(by).toFixed(digits.length)}${unit}`;
+}
 /** One row of the table of areas, in square millimetres. A room that is only in one plan has no area in the other. */
 export interface AreaRow {readonly name:string;/** What the room is called in the second plan, if that is something else. */readonly other?:string;readonly a:number|undefined;readonly b:number|undefined}
 export const areaRows=({a,b,rooms}:Comparison):readonly AreaRow[]=>rooms.map(({a:i,b:j})=>{

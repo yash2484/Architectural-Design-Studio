@@ -5,7 +5,7 @@ import { compare } from "../packages/compare/index.ts";
 import { applyEdit, type Edit } from "../packages/plan/engine.ts";
 import type { Plan } from "../packages/plan/model.ts";
 import { isQuiet, placesOf } from "../studio/compare/places.ts";
-import { areaRows, insteadOfList, lineOf } from "../studio/compare/words.ts";
+import { areaDifference, areaRows, insteadOfList, lineOf } from "../studio/compare/words.ts";
 import { useUnits } from "../studio/units.ts";
 
 const edit = (plan: Plan, ...edits: Edit[]) => edits.reduce((now, one) => applyEdit(now, one, now.revision), plan);
@@ -56,6 +56,15 @@ test("what leans into a wall keeps the room it was in, and a turned piece has th
 test("lengths follow the units that are chosen", () => {
   useUnits("feet");
   assert.deepEqual(said(edit(willowPlan, { type: "moveWall", id: "partition", delta: -254 })), [`Wall between Bedroom 1 and Bedroom 2, 10" to the left`]);
+});
+
+test("the difference of two areas is the one between the numbers that are shown", () => {
+  // 13.936 and 12.154 show as 13.94 and 12.15, and the exact difference would show as 1.78.
+  assert.equal(areaDifference(13_936_000, 12_154_000), "−1.79 m²");
+  assert.equal(areaDifference(12_154_000, 13_936_000), "+1.79 m²");
+  assert.equal(areaDifference(12_154_000, 12_151_000), "");
+  useUnits("feet");
+  assert.equal(areaDifference(13_936_000, 12_154_000), "−19.2 sq ft");
 });
 
 test("one sentence stands in the place of the list", () => {

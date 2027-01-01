@@ -22,6 +22,7 @@ The first view shows a furnished plan at a scale that leaves room for measuremen
 - The menu beside the plan's name holds what concerns the plan as a whole. Deleting needs no question, because a notice brings the plan back with its undo steps until the page closes.
 - The first screen fills the window and comes once, for someone without a saved plan. It has a plain ground, because the pictures of the homes are what to look at. The furnished homes come before the blank plan. The title takes the focus, so that no home looks chosen.
 - In a window up to 740 px wide the header has two rows: the plans, then the view, the saving state and the history. On touch screens each control there is at least 44 px in both directions.
+- Compare fills the window above the editor. Both plans have the same scale and one camera, and the line between them never crosses the buttons. Dashed graphite marks where something was and cobalt where it is, each with the number of its line in the list, so that colour is not the only sign. A list of more than 12 lines starts without marks, and only the chosen line is shown. In 3D a chosen line is outlined in both homes.
 
 ## Review boundary
 

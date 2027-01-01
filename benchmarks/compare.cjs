@@ -53,6 +53,8 @@ async function inPlan(browser,url,width,height){
     const cells=await own.locator('tbody tr').evaluateAll(all=>all.map(row=>[...row.children].map(cell=>cell.firstChild.textContent)));
     const square=mm2=>mm2===undefined?'None':`${(mm2/1e6).toFixed(2)} m²`;
     assert.deepEqual(cells,[...areaRows(truth).map(({name,a,b})=>[name,square(a),square(b)]),['All rooms',square(truth.a.view.netAreaMm2),square(truth.b.view.netAreaMm2)]]);
+    // Each difference is the one between the two numbers beside it.
+    for(const [one,two,by] of await own.locator('tbody tr').evaluateAll(all=>all.map(({children:[,a,b]})=>[a.firstChild.textContent,b.firstChild.textContent,b.children[0]?.textContent??'+0'].map(text=>Number.parseFloat(text.replace('−','-'))))))assert.equal(by.toFixed(2),(two-one).toFixed(2));
     // Every number is at its place in the plans, and only there.
     const numbers=()=>own.locator('svg.twin').evaluateAll(all=>all.map(svg=>[...new Set([...svg.querySelectorAll('.dot')].map(dot=>Number(dot.textContent)))].sort((a,b)=>a-b)));
     const whose=side=>truth.changes.flatMap((change,i)=>{const links=change.walls??change.openings??change.items??change.rooms;return (change.about==='room'?change.rooms:links).some(link=>link[side]!==undefined)?[i+1]:[];});
