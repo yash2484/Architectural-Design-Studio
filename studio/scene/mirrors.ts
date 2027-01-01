@@ -181,7 +181,7 @@ void main() {
   show(building: Building, furnishings: Furnishings, walls: readonly Box[]) {
     this.#forget();
     this.#furnishings = furnishings;
-    this.#boxes = building.items.map(({ item }) => furnitureBounds(item));
+    this.#boxes = [...building.items.map(({ item }) => furnitureBounds(item)), ...building.plates.map(({ box }) => box)];
     this.#all = glasses(building);
     this.#walls = walls;
   }

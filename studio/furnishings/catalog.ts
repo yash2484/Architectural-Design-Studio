@@ -1,8 +1,8 @@
 import { FITTED_COUNTER_MM, TWO_PILLOWS_MM } from "../../packages/plan/furniture.ts";
 import type { FurnitureKind } from "../../packages/plan/model.ts";
 import {
-  armchair, at, barPendants, bathtub, bed, bench, bookshelf, CLAY, ceilingLight, chair, chandelier, coffeeTable, console, desk, diningTable, drawers, fridge, hobCounter, islandSymbol, lamp,
-  mirror, mirrorLight, nightstand, OAT, pendant, plant, roundRug, rug, SAGE, shower, sideTable, sinkCounter, sofa, stool, tableLamp, tallCabinet, taskChair, toilet, tvUnit, vanity, wallCabinet, wallLight, wardrobe, washingMachine, worktop,
+  airConditioner, armchair, at, barPendants, bathtub, bed, bench, bookshelf, CLAY, ceilingFan, ceilingLight, chair, chandelier, coffeeTable, console, desk, diningTable, drawers, fridge, hobCounter, islandSymbol, lamp,
+  mirror, mirrorLight, nightstand, OAT, pendant, plant, roundRug, rug, SAGE, shower, sideTable, sinkCounter, sofa, stool, tableLamp, tallCabinet, taskChair, toilet, tv, tvUnit, vanity, wallCabinet, wallLight, wardrobe, washingMachine, waterHeater, worktop,
 } from "./art.ts";
 
 /** Art drawn at one size and scaled to another. */
@@ -49,6 +49,10 @@ const SYMBOLS: Readonly<Record<FurnitureKind, (w: number, h: number, variant: bo
   toilet: scaled(at(250, 0, toilet()), 500, 740),
   vanity: scaled(vanity([0, 0, 700, 1200]), 700, 1200),
   mirror: (w, h) => scaled(mirror(w * 40 / h, 40), w * 40 / h, 40)(w, h),
+  "air-conditioner": (w, h) => scaled(airConditioner(w * 220 / h, 220), w * 220 / h, 220)(w, h),
+  "ceiling-fan": scaled(ceilingFan(600), 1200, 1200),
+  tv: (w, h) => scaled(tv(w * 60 / h, 60), w * 60 / h, 60)(w, h),
+  "water-heater": scaled(waterHeater(400, 400), 400, 400),
   desk: scaled(desk([0, 0, 1400, 700], 0), 1400, 700),
   "office-chair": scaled(at(345, 298, taskChair(0, 0, 0, SAGE)), 690, 660),
   "floor-lamp": scaled(lamp(160, 160, 160), 320, 320),
@@ -95,6 +99,7 @@ const OFFERED: readonly (readonly [group: FurnitureGroup, id: string, kind: Furn
   ["Living", "armchair", "armchair", "Armchair", 820, 770, "lounge reading seat"],
   ["Living", "coffee-table", "coffee-table", "Coffee table", 900, 900, "low round"],
   ["Living", "side-table", "side-table", "Side table", 450, 450, "end round lamp"],
+  ["Living", "tv", "tv", "TV", 1230, 60, "television telly flat screen led wall mounted bedroom"],
   ["Living", "tv-unit", "tv-unit", "TV unit", 1800, 420, "television media stand screen"],
   ["Living", "bookshelf", "bookshelf", "Bookshelf", 1000, 330, "bookcase books shelves storage"],
   ["Living", "console", "console", "Console table", 1100, 330, "hall entry hallway sideboard"],
@@ -102,6 +107,8 @@ const OFFERED: readonly (readonly [group: FurnitureGroup, id: string, kind: Furn
   ["Living", "rug", "rug", "Rug", 2400, 1700, "carpet mat runner"],
   ["Living", "round-rug", "round-rug", "Round rug", 1600, 1600, "carpet mat circle"],
   ["Living", "plant", "plant", "Plant", 600, 600, "pot green leaves"],
+  ["Living", "ceiling-fan", "ceiling-fan", "Ceiling fan", 1200, 1200, "overhead blades air cooling breeze electric appliance bedroom"],
+  ["Living", "air-conditioner", "air-conditioner", "Air conditioner", 900, 220, "ac aircon airconditioner conditioning split indoor unit cooling cooler wall appliance bedroom"],
   ["Dining", "dining-table", "dining-table", "Dining table", 1340, 1800, "eat kitchen"],
   ["Dining", "dining-chair", "dining-chair", "Dining chair", 420, 500, "seat kitchen"],
   ["Dining", "bar-stool", "bar-stool", "Bar stool", 400, 400, "counter island seat breakfast"],
@@ -118,6 +125,7 @@ const OFFERED: readonly (readonly [group: FurnitureGroup, id: string, kind: Furn
   ["Bath", "vanity", "vanity", "Vanity", 550, 950, "washbasin sink bathroom basin tap"],
   ["Bath", "mirror", "mirror", "Mirror", 700, 40, "looking glass wall bathroom washbasin hall hallway dressing bedroom"],
   ["Bath", "washing-machine", "washing-machine", "Washing machine", 600, 600, "washer laundry utility appliance"],
+  ["Bath", "water-heater", "water-heater", "Water heater", 400, 400, "geyser boiler hot tank storage cylinder electric wall appliance bathroom"],
   ["Work", "desk", "desk", "Work desk", 1400, 700, "office study computer table"],
   ["Work", "office-chair", "office-chair", "Office chair", 690, 660, "swivel task desk study seat"],
   ["Lighting", "ceiling-light", "ceiling-light", "Ceiling light", 400, 400, "lamp bulb flush round overhead bathroom hall hallway bedroom kitchen"],

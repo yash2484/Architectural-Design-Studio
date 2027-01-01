@@ -42,6 +42,7 @@ export type FurnitureKind =
   | 'counter'|'sink-counter'|'hob-counter'|'island'|'fridge'|'wall-cabinet'|'tall-cabinet'
   | 'bathtub'|'shower'|'toilet'|'vanity'|'mirror'|'washing-machine'
   | 'desk'|'office-chair'
+  | 'air-conditioner'|'ceiling-fan'|'tv'|'water-heater'
   | 'floor-lamp'|'table-lamp'|'ceiling-light'|'pendant'|'bar-pendants'|'chandelier'|'wall-light'|'mirror-light';
 export interface Item {
   readonly id: string;
@@ -57,6 +58,32 @@ export interface Item {
   readonly worktop?: WorktopFinish;
 }
 
+/**
+ * One use of a switch plate. A `socket` and a `power` socket have a switch of their own, as in India. A `switch` turns on
+ * lamps or a water heater, and `fan` a ceiling fan with its speed.
+ */
+export type ModuleKind = "switch" | "fan" | "socket" | "power" | "usb" | "tv" | "network";
+export interface Module {
+  readonly kind: ModuleKind;
+  /** The items that a `switch` or `fan` turns on. Several plates may turn on the same lamp. Without any it is for something that comes later. */
+  readonly runs?: readonly string[];
+}
+/** Switches and sockets behind one cover on a wall. */
+export interface Plate {
+  readonly id: string;
+  /** The wall it is on. It goes where the wall goes. */
+  readonly host: string;
+  /** Which face of the wall: negative is its left or upper one in plan, as for the swing of a door. */
+  readonly side: "negative" | "positive";
+  /** Distance along the directed run from its start to the middle of the plate. */
+  readonly offset: number;
+  /** Its middle above the floor. */
+  readonly height: number;
+  readonly modules: readonly Module[];
+  /** The studio suggested it and nobody has changed it since, so another suggestion may replace it. */
+  readonly suggested?: true;
+}
+
 export interface Plan {
   readonly revision: number;
   readonly level: { readonly id: string; readonly elevation: number };
@@ -64,6 +91,8 @@ export interface Plan {
   readonly openings: readonly Opening[];
   readonly rooms: readonly Room[];
   readonly items: readonly Item[];
+  /** Plans without any switch or socket have no list. */
+  readonly plates?: readonly Plate[];
   /**
    * Every piece of furniture in this plan is an item. Plans saved before the full catalog lack the mark,
    * and the studio still draws fixed illustrations for the Willow pieces that were not items yet.

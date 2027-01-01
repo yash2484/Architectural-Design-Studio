@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { banyanPlan } from "../fixtures/banyan.ts";
 import { earlierWillow, willowPlan } from "../fixtures/willow.ts";
+import { suggestPlates, WISHES } from "../packages/layout/sockets.ts";
 import { planDxf } from "../packages/plan/cad.ts";
 import { doorGeometry } from "../packages/plan/door.ts";
-import { analyze } from "../packages/plan/engine.ts";
-import type { Box, Item, Opening, Plan, Wall } from "../packages/plan/model.ts";
+import { analyze, applyProposal } from "../packages/plan/engine.ts";
+import type { Box, Item, Opening, Plan, Plate, Wall } from "../packages/plan/model.ts";
+import { numberedPlates } from "../packages/plan/plate-order.ts";
 
 // A small reader of its own, so that the writer is not checked with its own helpers.
 interface Entity { readonly type: string; readonly layer: string; readonly dashed: boolean; readonly codes: ReadonlyMap<number, string>; readonly points: (readonly [number, number])[] }
@@ -188,6 +190,15 @@ describe("furniture", () => {
     assert.ok(circle && num(circle, 40) === 250 && num(circle, 10) === 1350 && num(circle, 20) === 3850 && !circle.dashed);
     assert.ok(on("FURNITURE", "POLYLINE").every(({ dashed }) => dashed));
   });
+  test("a fan is a dashed circle, and what hangs on a wall is a dashed box with its back at the wall", () => {
+    const fan = of(plan(box, [], { items: [{ id: "fan", kind: "ceiling-fan", footprint: [1000, 1000, 1200, 1200] }] })).on("FURNITURE", "CIRCLE");
+    assert.ok(fan.length === 1 && fan[0]?.dashed && num(fan[0], 40) === 600);
+    for (const [kind, w, h] of [["air-conditioner", 900, 220], ["tv", 1230, 60], ["water-heater", 400, 400]] as const) {
+      const { on } = of(plan(box, [], { items: [{ id: "a", kind, footprint: [1000, 100, w, h] }] }));
+      assert.equal(on("FURNITURE", "CIRCLE").length, 0, kind);
+      assert.ok(on("FURNITURE", "POLYLINE").length === 1 && on("FURNITURE", "POLYLINE")[0]?.dashed, kind);
+    }
+  });
   test("carries the name it is given, else its kind, and an item without a kind does not stop the export", () => {
     const items: Item[] = [sofa(0), { id: "unknown", footprint: [500, 500, 600, 600] }];
     assert.deepEqual(of(plan(box, [], { items })).texts("FURNITURE"), ["sofa"]);
@@ -257,5 +268,42 @@ describe("dimensions", () => {
     const { on } = of(plan(box, [{ id: "d", host: "n", kind: "door", offset: 2000, width: 900, swing: "negative" }]));
     const top = 5200 + 900;
     for (const { points, codes, type } of on("DIMENSIONS")) if (type === "TEXT" && Number(codes.get(21)) > 5200) assert.ok(Number(codes.get(21)) > top, codes.get(1)); else if (points.length && points.every(([, y]) => y > 5200)) assert.ok(points.every(([, y]) => y >= top));
+  });
+});
+
+describe("switches and sockets", () => {
+  const socket: Plate = { id: "a", host: "n", side: "positive", offset: 2000, height: 300, modules: [{ kind: "socket" }] };
+  const board: Plate = { id: "b", host: "e", side: "negative", offset: 1500, height: 1200, modules: [{ kind: "switch" }, { kind: "socket" }] };
+  test("have a layer of their own, which a drawing without them lacks", () => {
+    const names = (home: Plan) => of(home).layers.map(([name]) => name);
+    assert.deepEqual(names(plan(box, [], { plates: [socket] })).filter(name => !names(plan(box)).includes(name)), ["ELECTRICAL"]);
+    const { layers, texts } = of(plan(box, [], { plates: [socket] }));
+    assert.equal(new Set(layers.filter(([name]) => name !== "0").map(([, colour]) => colour)).size, layers.length - 1);
+    assert.match(texts("NOTES").join("\n"), /An electrician decides wires, loads and safety/);
+    assert.doesNotMatch(of(plan(box)).texts("NOTES").join("\n"), /electrician/);
+  });
+  test("stand on their wall and point into the room, half a circle for sockets and a circle for switches", () => {
+    for (const unit of ["mm", "in"] as const) {
+      const { on, texts } = of(plan(box, [], { plates: [socket, board] }), unit), scale = unit === "in" ? 25.4 : 1;
+      const arcs = on("ELECTRICAL", "ARC"), circles = on("ELECTRICAL", "CIRCLE");
+      assert.deepEqual([arcs.length, circles.length], [2, 1]);
+      // The lower left outer corner of the home is 0,0. The face of the upper wall is at 5000 and that of the right one at 8000.
+      for (const arc of arcs) { near(num(arc, 10) * scale, 2100); near(num(arc, 20) * scale, 5000); assert.ok([num(arc, 50), num(arc, 51)].every(angle => [180, 270, 0].includes(angle))); }
+      const [circle] = circles;
+      assert.ok(circle);
+      near((num(circle, 10) + num(circle, 40)) * scale, 8000); near(num(circle, 20) * scale, 5100 - 1500);
+      assert.deepEqual(texts("ELECTRICAL"), unit === "mm" ? ["1", "300", "2", "1200"] : ["1", `11 13/16"`, "2", `3' 11 1/4"`]);
+      for (const text of on("ELECTRICAL", "TEXT")) { const [x, y, u, v] = textBox(text); assert.ok(x * scale > 200 && u * scale < 8000 && y * scale > 200 && v * scale < 5000, `${text.codes.get(1)} is in the room`); }
+    }
+  });
+  test("of whole homes are all there once, inside the extents and with no text on another", () => {
+    for (const home of [willowPlan, banyanPlan]) for (const unit of ["mm", "in"] as const) {
+      let i = 0;
+      const wired = applyProposal(home, suggestPlates(home, WISHES, kind => `${kind}-new-${++i}`), home.revision), { entities, on, texts, header } = of(wired, unit);
+      assert.deepEqual(texts("ELECTRICAL").filter((_, at) => at % 2 === 0), numberedPlates(wired, analyze(wired)).map(({ number }) => String(number)));
+      assert.deepEqual(overlaps(entities), []);
+      const [x = 0, y = 0] = header("$EXTMIN").map(Number), [u = 0, v = 0] = header("$EXTMAX").map(Number);
+      for (const text of on("ELECTRICAL", "TEXT")) { const [a, b, c, d] = textBox(text); assert.ok(a >= x && b >= y && c <= u && d <= v); }
+    }
   });
 });

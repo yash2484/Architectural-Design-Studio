@@ -1,8 +1,53 @@
 # Project progress
 
-**Now:** PR 18 holds easier editing, the Walk fixes, floor plan tracing and the centred top bar. Its independent reviews passed.
-**Next:** Merge after Yash's yes, then check the live site. After that, tests on real phones, in other browsers and with five people.
-**Waiting on you:** Approval to merge PR 18 to the live site.
+**Now:** Switches and sockets are built on `feat/sockets`: the tool in Plan, plates in 3D, working switches in a walk, and pages for the electrician. The independent reviewer failed it twice and passed `69d7941` on the third look. PR 19 is ready to merge.
+**Next:** Merge PR 19. Fix what the first testers find. Then two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
+**Waiting on you:** Your yes to merge PR 19. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+
+## 2026-12-31 — Switches and sockets
+
+Yash chose the view of the wall below the plan (option A) and plates as in India. The other three decisions of the [design note](design/SOCKETS.md) are taken too.
+
+**Built:**
+
+- Four objects: air conditioner, ceiling fan, TV and water heater, in Plan and in 3D.
+- **Sockets** in Plan. It suggests plates for the furniture of a whole home, shows the wall of a plate straight on, and warns when furniture hides a socket or a machine has none.
+- Plates on the walls in 3D. In a walk, a click on a switch turns its lamps or fan off and on, and the key L does so for the lamps of the room. The plan does not store this.
+- Numbered pages for the electrician in Export, and a layer ELECTRICAL in the DXF.
+
+**Checks by the author,** on this laptop in Chromium 145:
+
+- `npm run check` passed: 770 unit tests, the 6 speed limits, lint, types and build. After that, two messages in the walk were corrected. The unit tests, the speed limits and the two walk journeys they touch passed again.
+- Every journey group passed. The new part `sockets` covers the tool at 1280 and 390 px, and the walk has a new chapter for switches. `sockets` fails on a build without the drag on the wall and on one without the warning mark.
+- 3,594 homes made from Willow with random changes got 89,680 suggested plates. None was hidden or off its wall. In 430 of those homes, 1,204 wall moves afterwards lost no plate.
+- A project saved by the live version opened, and Undo went back through a suggestion after a reload. A second tab was told about a conflict. Plain http and a backup with 66 plates worked.
+- Dragging walls in Banyan without plates took the same time as on `main`, measured in turns. The laptop ran at 1.5 of its 2.7 GHz, so wall `hall-east` was over 50 ms at the 95th percentile on both: 70 to 81 ms here and 69 to 70 ms on `main`. With 66 plates it took 73 ms. Dragging a plate took 51 ms on the plan and 67 ms on the wall.
+
+**Known limits:** On A4 in feet, the pages of Banyan are crowded. A lamp plugged into a socket has no switch, so it stays on. While building, one long scripted sweep of the mouse over a walk ended with "Target crashed". The time limit of a script gives the same message when it closes the browser, which is the likely cause but not proven for that run.
+
+**Independent review of `d3b8c16`: FAIL.** A non-author Opus 5.6 reviewer ran the tests, three journeys and 1,066 random homes, and drove the build at two sizes. Its findings, and what was done:
+
+1. *Blocking.* **Suggest again** brought a second plate for one that somebody had changed. With all 28 plates of Willow raised by 50 mm it made 45. Now the suggestion is first worked out as if the user had no plates. Each of theirs then stands for the one it is most like, and only the rest is placed. In random homes with some or all plates changed, 635 of 730 homes got too many before. Now 3 of 596 do, where the script had moved a plate through a wall into the next room, so the old room needs one again.
+2. *Blocking.* The key L left lamps off and said they were on, when two switches share a lamp. It now sets the lamps of the room together.
+3. The style of the tool changed the checkboxes in Export, and, found while fixing it, the button **More layouts**. All its styles now stay inside its panel. Every element in both dialogs has the same style as on `main` at 1280 and 390 px.
+4. A backup with a damaged list of plates was refused with a technical message. It now says what is wrong.
+5. In 9 of 770 random homes a switchboard was behind an open door. Now in none of 1,012.
+
+Two more faults turned up while fixing these. A plate on the other side of a thin wall counted for a bed or counter on this side. And where no socket could reach a cooktop, three useless ones were placed. Both have tests or are covered by the random homes.
+
+**Checks after the fixes:** `npm run check` passed with 778 unit tests and the 6 speed limits, and so did every journey group. Two recovery checks timed out while the plan and 3D groups ran at the same time. The plan group passed alone. `sockets` now changes a plate and suggests again, and the walk uses L on two switches that share a lamp. The reviewer saw these fixes in `003e2dd`, below.
+
+**Second look at `003e2dd`: FAIL,** by the same reviewer. The five points above are fixed: no plate was doubled for a changed one in its original steps, and 10,164 random homes had no switchboard behind an open door. One fault was new and blocking. After L, the label beside a resting pointer still said that the lamp was on. It follows now, and the walk journey checks it and fails without the fix. A plate beside a bed that had lost its socket and USB still got a second one beside it. That is fixed for the plates beside beds, over counters and at sofas, desks and basins, with a test. A switchboard that lost a switch still brings one for the lamps that have none. The author's own sweep then found that a changed socket over a counter took the fridge its own one, because its cable reached. Each machine now keeps its own socket. In a new run, 9 of 1,080 random homes gained a plate, and no lamp lost its switch. After that, `npm run check` with 782 unit tests and the 6 speed limits passed, and so did the walk and 3D journeys. The plan group failed twice and then passed: one to three recovery checks ran into their 15 seconds. Recovery alone passed three times, and under the same load it took 31 to 34 s here and 32 to 37 s on `main`. In the run that failed while it was measured, the processor ran at 53 to 60% of its speed, and at up to 78% in the one that passed. So the slow laptop is the likely cause. No limit was changed.
+
+**Third look at `69d7941`: PASS,** by the same reviewer, for the change since `003e2dd`. The label and the message agreed after every press of L. Stripping all bedside plates and suggesting again left 28 plates in Willow and 66 in Banyan. In about 3,480 random cases no machine or fixed lamp went without what an empty plan would have given it. One remark is open: a switch for a bedside lamp that somebody places near the bed by hand counts as the whole bedside plate, so that side gets no socket.
+
+**CI:** all checks passed on `69d7941`. On the next commit, which changed only these notes, GitHub stopped the walk group at its 20 minutes. It had taken 11 minutes on `main` and 12 to 18 on this branch, because the chapter for switches runs beside the other walks. The two halves now have a machine each. No limit was raised.
+
+**Not checked:** the usual heights by an electrician, Safari, Firefox, a real phone, a printer, a screen reader and AutoCAD.
+
+## 2026-12-30 — PR 18 is live
+
+PR 18 was merged as `b677a59` after Yash's yes. GitHub's checks passed on `main`. The live site serves the same files as a local build of that commit. The top bar, saving, tracing, 3D (Willow House) and Walk journeys passed against the live site in Chromium 145. The first 3D and Walk runs stopped because the laptop could not look up the site's address; both passed when run again. The live site was not tested in Safari, Firefox, on a real phone or with a screen reader.
 
 ## 2026-12-30 — The top bar
 

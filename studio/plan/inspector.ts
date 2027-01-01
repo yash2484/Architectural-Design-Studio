@@ -59,7 +59,8 @@ export const spaceFields=()=>`${field('roomName','Room name','')}<p>This space h
 export function caption(plan:Plan,id:string){
   const room=plan.rooms.find(r=>r.id===id),wall=plan.walls.find(w=>w.id===id);
   if(room)return `Room · ${room.name}`;
-  const name=objectName(plan,id),o=plan.openings.find(other=>other.id===id),item=plan.items.find(other=>other.id===id);
+  const name=objectName(plan,id),o=plan.openings.find(other=>other.id===id),item=plan.items.find(other=>other.id===id),plate=plan.plates?.find(other=>other.id===id);
+  if(plate)return `${name} · ${length(plate.height)} high`;
   if(wall){const r=axis(wall);return `${name} · ${length(r.max-r.min)}`;}
   if(o)return `${name} · ${length(o.width)}`;
   if(!item)return name;

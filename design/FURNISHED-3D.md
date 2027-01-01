@@ -37,7 +37,7 @@ Realistic still images stay in a later phase. The [order of the next features](.
 
 ## Lights as objects
 
-Yash approved seven new lights on 2026-12-27. With the floor lamp they are the group Lighting, so the catalog had 41 objects. The mirror made it 42.
+Yash approved seven new lights on 2026-12-27. With the floor lamp they are the group Lighting, so the catalog had 41 objects. The mirror made it 42. An air conditioner, a ceiling fan, a TV on the wall and a water heater made it 46.
 
 | Question | Decision |
 | --- | --- |

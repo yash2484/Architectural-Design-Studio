@@ -1,8 +1,9 @@
-import { type PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
+import { type PerspectiveCamera, Vector3 } from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Item, Point } from "../../packages/plan/model.ts";
 import { onPlane } from "./aim.ts";
 import type { BuildingModel, Piece } from "./building.ts";
+import { Pointing } from "./pointing.ts";
 
 /** What the pointer meets in the home: the plan element, and the spot in plan millimetres. */
 export interface Target extends Piece { readonly at: Point }
@@ -43,20 +44,12 @@ export interface Hands {
 export function mountHands(canvas: HTMLCanvasElement, camera: PerspectiveCamera, controls: OrbitControls, model: BuildingModel, app: SceneApp,
   mark: (id: string | undefined, ghost?: Item) => void, reach: () => number): Hands {
   const win = canvas.ownerDocument.defaultView as Window & typeof globalThis;
-  const ray = new Raycaster(), spot = new Vector2(), eye = new Vector3(), goal = new Vector3();
+  const pointing = new Pointing(canvas, camera, model), { ray } = pointing, eye = new Vector3(), goal = new Vector3();
   let press: Press | undefined, last: PointerEvent | undefined, frame = 0;
 
-  const aim = ({ clientX, clientY }: PointerEvent) => {
-    const { left, top, width, height } = canvas.getBoundingClientRect();
-    camera.updateMatrixWorld();
-    ray.setFromCamera(spot.set((clientX - left) / width * 2 - 1, 1 - (clientY - top) / height * 2), camera);
-    // What is closer than this is not drawn either.
-    ray.near = camera.near;
-  };
   const plan = ({ x, z }: { x: number; z: number }): Point => ({ x: x * 1000, y: z * 1000 });
   const meet = (event: PointerEvent): { target: Target; height: number } | undefined => {
-    aim(event);
-    const hit = ray.intersectObject(model.root, true)[0], piece = hit && model.pick(hit);
+    const met = pointing.meet(event.clientX, event.clientY, event.pointerType === "touch"), { hit, piece } = met?.plate ?? met ?? {};
     return hit && piece && { target: { ...piece, at: plan(hit.point) }, height: hit.point.y };
   };
 
@@ -127,7 +120,7 @@ export function mountHands(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
       mark(undefined);
     }
     if (!press.held) return;
-    aim(event);
+    pointing.aim(event.clientX, event.clientY);
     const at = onPlane(ray.ray.origin, ray.ray.direction, press.height, reach());
     if (at) app.move(plan(at), event.altKey);
   };

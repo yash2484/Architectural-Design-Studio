@@ -1,9 +1,10 @@
-import { Euler, type PerspectiveCamera, type Quaternion, Raycaster, Vector2, Vector3 } from "three";
+import { Euler, type PerspectiveCamera, type Quaternion, Vector3 } from "three";
 import type { Point } from "../../packages/plan/model.ts";
 import { BODY_MM, type Route, type Stand, type Walkable } from "../../packages/plan/walk.ts";
 import { onPlane } from "./aim.ts";
 import type { BuildingModel } from "./building.ts";
 import { detour, fieldOfView, Gait, inParts, Stroll, turnTo } from "./gait.ts";
+import { type Met, Pointing } from "./pointing.ts";
 
 /** What the app hears during a walk. */
 export interface WalkApp {
@@ -15,7 +16,13 @@ export interface WalkApp {
   stands(at: Point, yaw: number): void;
   /** The pointer is over the floor of this room, at this place in the window, or no longer over any. */
   aims(room: string | undefined, x: number, y: number): void;
+  /** The pointer is over this switch, at this place in the window, or no longer over any. `on` tells about what it runs, or about the switch itself if that is nothing to see. */
+  points?(at: SwitchAt | undefined, x: number, y: number): void;
+  /** Somebody pressed a switch, in the picture or through `SceneHandle.press`. */
+  switched?(plate: string, module: number, on: boolean): void;
 }
+/** One switch of a plate, by its place in the list of the plan. */
+export interface SwitchAt { readonly plate: string; readonly module: number; readonly on: boolean }
 
 /** What the walk needs of the picture. */
 export interface Picture {
@@ -29,6 +36,8 @@ export interface Picture {
   still(): boolean;
   /** Marks a spot of the floor, or none. */
   mark(at: Point | undefined): void;
+  /** Presses a switch. */
+  press?(plate: string, module: number): void;
 }
 
 /** Ways on the floor as [forward, right], by the place of the key, so that other keyboard layouts work too. */
@@ -52,7 +61,7 @@ const AHEAD = 800;
 const LONGEST_S = 0.5;
 /** What a click on the side of something means: the floor this far in front of it. */
 const IN_FRONT = 250;
-const LABEL = "The home at eye level. W A S D or the arrow keys walk, Q and E turn, Escape leaves. Drag to look around, click the floor to walk there. Choose a room from the list to stand in it at once.";
+const LABEL = "The home at eye level. W A S D or the arrow keys walk, Q and E turn, Escape leaves. Drag to look around, click the floor to walk there or a switch to press it. Choose a room from the list to stand in it at once.";
 
 interface Press { readonly pointer: number; readonly slop: number; readonly startX: number; readonly startY: number; x: number; y: number; moved: boolean; joined: boolean }
 
@@ -63,7 +72,7 @@ export class Walk {
   readonly #model: BuildingModel;
   readonly #picture: Picture;
   readonly #win: Window & typeof globalThis;
-  readonly #ray = new Raycaster();
+  readonly #pointing: Pointing;
   readonly #gait = new Gait();
   readonly #held = new Set<string>();
   #floor: Walkable | undefined;
@@ -90,12 +99,15 @@ export class Walk {
   /** Where the mouse was last seen, until the spot under it is marked. */
   #hover: PointerEvent | undefined;
   #aiming = 0;
+  /** Whether that is over a switch. */
+  #pointed = false;
 
   constructor(canvas: HTMLCanvasElement, camera: PerspectiveCamera, model: BuildingModel, picture: Picture) {
     this.#canvas = canvas;
     this.#camera = camera;
     this.#model = model;
     this.#picture = picture;
+    this.#pointing = new Pointing(canvas, camera, model);
     this.#win = canvas.ownerDocument.defaultView as Window & typeof globalThis;
   }
 
@@ -381,22 +393,54 @@ export class Walk {
       this.#aiming = 0;
       const floor = this.#floor, hover = this.#hover;
       if (!floor || !hover) return;
-      const target = this.#frame ? undefined : this.#target(hover.clientX, hover.clientY), at = target && floor.route(this.#at, target)?.path.at(-1), room = at && floor.room(at);
+      const met = this.#frame ? undefined : this.#pointing.meet(hover.clientX, hover.clientY, false), plate = met && this.#switchIn(met);
+      this.#point(plate, hover);
+      const target = this.#frame || plate || met?.piece?.kind === "plate" ? undefined : this.#target(met), at = target && floor.route(this.#at, target)?.path.at(-1), room = at && floor.room(at);
       this.#picture.mark(room ? at : undefined);
       this.#app?.aims(room || undefined, hover.clientX, hover.clientY);
     });
+  }
+  /** The switch that a click there would press. */
+  #switchIn({ plate }: Met): SwitchAt | undefined {
+    const { id = "", module = -1 } = plate?.piece ?? {}, on = plate && this.#model.isOn(id, module);
+    return on === undefined ? undefined : { plate: id, module, on };
+  }
+  #point(at: SwitchAt | undefined, { clientX, clientY }: { readonly clientX: number; readonly clientY: number }) {
+    if (!at && !this.#pointed) return;
+    this.#pointed = !!at;
+    this.#canvas.style.cursor = at ? "pointer" : "grab";
+    this.#app?.points?.(at, clientX, clientY);
   }
   readonly #unaim = () => {
     if (this.#aiming) this.#win.cancelAnimationFrame(this.#aiming);
     this.#aiming = 0;
     if (!this.#hover) return;
     this.#hover = undefined;
+    this.#point(undefined, { clientX: 0, clientY: 0 });
     this.#picture.mark(undefined);
     this.#app?.aims(undefined, 0, 0);
   };
 
-  #click({ clientX, clientY }: PointerEvent) {
-    const target = this.#target(clientX, clientY), route = target && this.#floor?.route(this.#at, target);
+  /** Tells the app about a switch that was pressed. */
+  switched(plate: string, module: number, on: boolean) {
+    this.#app?.switched?.(plate, module, on);
+    this.relabel();
+  }
+  /** Lamps changed, and the name beside a resting pointer follows. */
+  relabel() {
+    if (this.#hover) this.#aim(this.#hover);
+  }
+
+  #click(event: PointerEvent) {
+    const met = this.#pointing.meet(event.clientX, event.clientY, event.pointerType === "touch"), pressed = met && this.#switchIn(met);
+    if (pressed) {
+      if (event.pointerType === "mouse") this.#hover = event;
+      this.#picture.press?.(pressed.plate, pressed.module);
+      return;
+    }
+    // Nobody who clicks a socket wants to walk into the wall behind it.
+    if (met?.piece?.kind === "plate") return;
+    const target = this.#target(met), route = target && this.#floor?.route(this.#at, target);
     if (!route) return;
     this.#app?.way(route.end);
     if (!this.#picture.still()) {
@@ -408,13 +452,9 @@ export class Walk {
     this.#show();
   }
 
-  /** The spot of the plan that a point of the picture stands for. */
-  #target(clientX: number, clientY: number): Point | undefined {
-    const { left, top, width, height } = this.#canvas.getBoundingClientRect(), { origin, direction } = this.#ray.ray;
-    this.#camera.updateMatrixWorld();
-    this.#ray.setFromCamera(new Vector2((clientX - left) / width * 2 - 1, 1 - (clientY - top) / height * 2), this.#camera);
-    this.#ray.near = this.#camera.near;
-    const hit = this.#ray.intersectObject(this.#model.root, true)[0], piece = hit && this.#model.pick(hit);
+  /** The spot of the plan that a point of the picture stands for, with what was met there. */
+  #target(met: Met | undefined): Point | undefined {
+    const { origin, direction } = this.#pointing.ray.ray, { hit, piece } = met ?? {};
     if (!hit) {
       const ground = onPlane(origin, direction, this.#elevation / 1000, this.#picture.reach());
       return ground && { x: ground.x * 1000, y: ground.z * 1000 };

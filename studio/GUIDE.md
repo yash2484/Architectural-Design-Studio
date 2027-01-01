@@ -8,6 +8,7 @@ How to use the studio. The [README](../README.md) explains how to start it.
 - [Plan](#plan)
 - [Furniture](#furniture)
 - [Finishes](#finishes)
+- [Switches and sockets](#switches-and-sockets)
 - [3D](#3d)
 - [Walk](#walk)
 - [Print and export](#print-and-export)
@@ -58,7 +59,7 @@ Click a blue measurement on the plan to edit its value.
 
 ## Furniture
 
-Choose **Furnish** to open 42 objects in seven groups: Sleeping, Living, Dining, Kitchen, Bath, Work and Lighting. Search by name, group or a common word such as couch. Pick an object, check its outline and click a floor in Plan or in 3D.
+Choose **Furnish** to open 46 objects in seven groups: Sleeping, Living, Dining, Kitchen, Bath, Work and Lighting. Search by name, group or a common word such as couch. Pick an object, check its outline and click a floor in Plan or in 3D.
 
 Mirrors, wall lights and wall cabinets go onto a wall by themselves. Click a wall, or a spot near it, and they turn to face the room. A mirror or a light also finds the middle of what stands below it. Drag one to slide it along or to take it to another wall, and press R for the next wall. Hold Alt during a drag, or turn off **Snap to walls & 50 mm grid**, to put it anywhere.
 
@@ -69,6 +70,26 @@ Projects from before the furniture models keep their nightstands, chairs, stools
 ## Finishes
 
 Choose **Colours** and select a named room to change its floor and walls, or an object to change its fabric, wood or worktop. The swatches are also in Properties in both views.
+
+## Switches and sockets
+
+Choose **Sockets**. The furniture fades, and every switch and socket has a mark on its wall. Dark marks have switches, and white marks have only sockets and other points. The plates are the kind used in India, where each socket has its own small switch.
+
+**Suggest for the whole home** places them for the furniture in your plan. First tick what else you will have, such as air conditioners, ceiling fans, a water heater, a TV or a Wi-Fi router. The machines become objects in the plan if they are missing. **Suggest again** replaces only what was suggested and not touched since. What you placed, moved or changed stays, and nothing is suggested a second time for it. A fixed lamp that no switch in its room turns on gets one. **Undo** takes a suggestion back in one step.
+
+**Place one yourself** offers a switchboard, sockets and other points. Choose one and click a wall. A new switchboard gets a switch for each kind of lamp in its room.
+
+Click a mark, or a line in the list, to change it:
+
+- **Its place.** Drag the mark along the wall or to another wall. Below the plan you see the same wall straight on, with its furniture, doors and windows. Drag the plate there to change its height too. The arrow keys move it by 10 mm.
+- **Its height** is measured from the finished floor to the middle of the plate. **Usual height** brings back the starting value.
+- **What it has.** Add or take off switches, fan controls, sockets, USB chargers, TV and network points. Choose for each switch what it turns on. Lines on the plan lead to its lamps.
+
+**To check** names furniture that hides a socket, and a fridge, hob or washing machine without one. **Move it to a free place** and **Add one** put that right.
+
+In a walk, click a switch to turn its lamps or its ceiling fan on or off, or press L for all lamps of the room. All of them are on when you open the studio, because the plan does not store this. Plates are on the walls in 3D too, and a click on one opens it here. **Export** prints a page for your electrician.
+
+The suggestions are positions and wishes. The studio knows nothing about wires, loads or building rules. An electrician decides those.
 
 ## 3D
 
@@ -91,9 +112,10 @@ Walls, windows, open doors and furniture stop you, and you go around the end of 
 Choose **Export** at the top, or **Print or export** in the menu beside the plan's name. The sheet shows the saved plan.
 
 - **Paper** is A4, A3, Letter or Tabloid. The plan gets the largest standard scale that fits, and the sheet names it. Rooms that are too small for their name get a number, which the list of rooms explains.
+- **Pages** appears when the plan has switches or sockets. You can print the floor plan, the pages for your electrician, or both. Each switch and socket has a number on the plan, and the list tells what it is, what it has and its height. A letter marks each lamp, fan or water heater that a switch turns on. A long list goes on to another page. **Previous** and **Next** show each page.
 - **Print or save as PDF** opens your browser's print window. Print at 100 %. Then check the bar on the sheet with a ruler.
-- **Save as picture (PNG)** saves the same sheet at 300 dots per inch, or a little less for large paper.
-- **Save as DXF** saves a drawing at 1:1 for CAD programs, in millimetres or in inches, as you have set the units. Walls, doors, windows, furniture, rooms, measurements and notes each have a layer.
+- **Save as picture (PNG)** saves the page you see at 300 dots per inch, or a little less for large paper.
+- **Save as DXF** saves a drawing at 1:1 for CAD programs, in millimetres or in inches, as you have set the units. Walls, doors, windows, furniture, rooms, measurements and notes each have a layer. Switches and sockets are on the layer ELECTRICAL, with the numbers of the printed list.
 
 The sheet and the drawing are concepts. Verify dimensions and consult a qualified professional.
 
@@ -127,6 +149,7 @@ The **Files** menu looks after your work. **Download project** saves a JSON back
 | ? | Everywhere | Open the help |
 | W A S D or arrows | Walk | Walk |
 | Q, E | Walk | Turn left or right |
+| L | Walk | Turn the lamps of the room off or on, if it has switches |
 | Escape | Walk | Leave the walk |
 
 To place furniture without a mouse, type in the search field and press Enter, or press the down arrow and choose from the list. Use the arrows to choose a room and press Enter to place the object.

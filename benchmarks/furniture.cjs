@@ -33,8 +33,8 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
     await search.fill('  TABLE  coffee');assert.equal(await shown().count(),1);assert.match(await status.innerText(),/^1 object\b/);
     await search.fill('grand piano');assert.equal(await shown().count(),0);assert.match(await status.innerText(),/^0 objects/);
     assert.match(await at('furniture-empty').innerText(),/Nothing matches “grand piano”/);assert.equal(await focused(),'furniture-search');
-    await click('furniture-all');assert.equal(await shown().count(),42);assert.equal(await focused(),'furniture-search');
-    await search.fill('rug');await press('Escape');assert.equal(await search.inputValue(),'');assert.equal(await shown().count(),42);
+    await click('furniture-all');assert.equal(await shown().count(),46);assert.equal(await focused(),'furniture-search');
+    await search.fill('rug');await press('Escape');assert.equal(await search.inputValue(),'');assert.equal(await shown().count(),46);
 
     // With the mouse: entry, room. The list is ready for the next piece immediately.
     await p.locator('#catalog button[data-kind="office-chair"]').click();
@@ -116,7 +116,7 @@ module.exports=async function furniture({p,width,errors,url,browserVersion}){
   try{
     await p.goto(url);await ready(p);
     await opened();
-    assert.equal(await at('catalog').locator('button').count(),42);
+    assert.equal(await at('catalog').locator('button').count(),46);
     assert.equal(await at('element').locator('option').count(),78);
     assert.equal(await furniture().count(),53);
     assert.equal(await at('art').isVisible(),false,'a furnished plan has no reference to switch');

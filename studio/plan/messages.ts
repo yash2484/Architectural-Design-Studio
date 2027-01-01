@@ -7,7 +7,8 @@ import type {Item,Opening,Plan} from '../../packages/plan/model.ts';
 import {TopologyError} from '../../packages/plan/topology.ts';
 import {area,change,inFeet,length,lengths} from '../units.ts';
 import type {State} from './against.ts';
-import {itemName,kindWord,listed,objectName,openingPlace} from './names.ts';
+import {contents} from '../sockets/words.ts';
+import {itemName,kindWord,listed,objectName,openingPlace,plateCount} from './names.ts';
 
 const capital=(words:string)=>`${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
@@ -34,6 +35,13 @@ function deed({plan}:State,{plan:next}:State,id:string):string{
     if(!was)return `New name: ${room.name}`;
     return was.name!==room.name?`${was.name}, now called ${room.name}`:`${room.name}, with another finish`;
   }
+  const plate=find(next.plates??[]);
+  if(plate){
+    const was=find(plan.plates??[]);
+    if(!was)return `New ${kindWord(next,id)}`;
+    if(JSON.stringify(was.modules)!==JSON.stringify(plate.modules))return `${name}, now with ${contents(next,plate)}`;
+    return was.height!==plate.height?`${name}, now ${length(plate.height)} high`:`${name}, moved`;
+  }
   if(!item)return name;
   const was=find(plan.items);
   if(!was)return `New ${kindWord(next,id)}`;
@@ -57,8 +65,11 @@ export function summary(before:State,after:State,id:string):string{
 
 /** What the step from one saved plan to the next one did, for whoever takes it back or does it again. */
 export function changeBetween(before:State,after:State):string{
-  const all=({plan}:State)=>[...plan.rooms,...plan.walls,...plan.openings,...plan.items],old=new Map(all(before).map(one=>[one.id,one])),now=new Map(all(after).map(one=>[one.id,one]));
+  const all=({plan}:State)=>[...plan.rooms,...plan.walls,...plan.openings,...plan.items,...plan.plates??[]],old=new Map(all(before).map(one=>[one.id,one])),now=new Map(all(after).map(one=>[one.id,one]));
   const gone=[...old.keys()].filter(id=>!now.has(id)),fresh=[...now.keys()].filter(id=>!old.has(id));
+  const placed=(after.plan.plates??[]).filter(({id})=>fresh.includes(id)).length,taken=(before.plan.plates??[]).filter(({id})=>gone.includes(id)).length;
+  if(placed>1)return `${plateCount(placed)} placed`;
+  if(taken>1&&taken===gone.length)return `${plateCount(taken)} removed`;
   if(gone[0])return gone.length>1?`${gone.length} things deleted`:deleted(before.plan,gone[0]);
   const room=after.plan.rooms.find(({id})=>fresh.includes(id)),walls=after.plan.walls.filter(({id})=>fresh.includes(id)).length;
   if(room&&walls)return `New room: ${room.name}`;
@@ -69,7 +80,7 @@ export function changeBetween(before:State,after:State):string{
   const moved=after.plan.walls.find(wall=>{const was=before.plan.walls.find(({id})=>id===wall.id);return was&&(axis(was).at!==axis(wall).at||was.thickness!==wall.thickness);});
   const id=(moved??changed[0])?.id;
   if(id===undefined)return '';
-  const [was,is]=[old.get(id)?.locked===true,now.get(id)?.locked===true];
+  const locks=(one:object|undefined)=>!!one&&'locked' in one&&one.locked===true,[was,is]=[locks(old.get(id)),locks(now.get(id))];
   return was!==is?`${objectName(after.plan,id)} ${is?'locked':'unlocked'}`:summary(before,after,id);
 }
 

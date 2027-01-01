@@ -30,8 +30,8 @@ function eye(from: Vector3, to: Vector3) {
 describe("a mirror", () => {
   test("hangs over a washbasin or a console and under its light, and is in the way of what is as high", () => {
     const over = (kind: FurnitureKind) => furnitureClashes(plan(item("a", kind, [0, 0, 900, 500]), item("m", "mirror", [0, 0, 700, 40])), item("m", "mirror", [0, 0, 700, 40])).length;
-    for (const kind of ["vanity", "console", "mirror-light", "chest-of-drawers", "toilet", "rug", "chandelier"] as const) assert.equal(over(kind), 0, kind);
-    for (const kind of ["wardrobe", "wall-cabinet", "tv-unit", "wall-light", "shower", "mirror"] as const) assert.equal(over(kind), 1, kind);
+    for (const kind of ["vanity", "console", "mirror-light", "chest-of-drawers", "toilet", "rug", "chandelier", "air-conditioner", "water-heater"] as const) assert.equal(over(kind), 0, kind);
+    for (const kind of ["wardrobe", "wall-cabinet", "tv-unit", "wall-light", "shower", "mirror", "tv"] as const) assert.equal(over(kind), 1, kind);
   });
 
   test("has glass that faces into the room, whichever way it is turned", () => {

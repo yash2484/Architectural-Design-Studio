@@ -21,7 +21,7 @@ import { furnitureModel } from "../studio/scene/models/index.ts";
 type Turn = 0 | 90 | 180 | 270;
 const TURNS: readonly Turn[] = [0, 90, 180, 270];
 const NEW: readonly FurnitureKind[] = ["ceiling-light", "pendant", "bar-pendants", "chandelier", "wall-light", "mirror-light", "table-lamp"];
-const CEILING: readonly FurnitureKind[] = ["ceiling-light", "pendant", "bar-pendants", "chandelier"];
+const CEILING: readonly FurnitureKind[] = ["ceiling-light", "pendant", "bar-pendants", "chandelier", "ceiling-fan"];
 const item = (id: string, kind: FurnitureKind, footprint: Box, rotation: Turn = 0): Item => ({ id, kind, footprint, rotation });
 const plan = (...items: Item[]): Plan => ({ revision: 0, level: { id: "level", elevation: 0 }, walls: [], openings: [], rooms: [], items, furnished: true });
 const lamp = (x: number, y: number, id = "lamp", size = 260) => item(id, "table-lamp", [x - size / 2, y - size / 2, size, size]);
@@ -76,7 +76,7 @@ test("a longer rail has more pendants, from two to four, in the plan and in 3D",
 });
 
 describe("heights", () => {
-  test("lights at the ceiling hang over furniture and collide with each other", () => {
+  test("lights and fans at the ceiling hang over furniture and collide with each other", () => {
     for (const kind of CEILING) for (const other of FURNITURE_KINDS) {
       const clash = clashing(plan(item("light", kind, [0, 0, 900, 900]), item("other", other, [100, 100, 700, 700]))).length > 0;
       const [low] = furnitureHeights(item("", kind, [0, 0, 1, 1])), [, high] = furnitureHeights(item("", other, [0, 0, 1, 1]));
@@ -87,8 +87,8 @@ describe("heights", () => {
     assert.deepEqual(clashing(plan(item("a", "mirror-light", [0, 0, 600, 90]), item("b", "vanity", [0, 0, 550, 950]))), [], "above a washbasin");
   });
 
-  test("ceiling lights and chandeliers stop neither doors nor people, and only a pendant and a wall light are as low as a head", () => {
-    for (const kind of ["ceiling-light", "chandelier"] as const) assert.equal(blocksDoors(item("", kind, [0, 0, 1, 1])), false, kind);
+  test("ceiling lights, fans and chandeliers stop neither doors nor people, and only a pendant and a wall light are as low as a head", () => {
+    for (const kind of ["ceiling-light", "ceiling-fan", "chandelier"] as const) assert.equal(blocksDoors(item("", kind, [0, 0, 1, 1])), false, kind);
     const low = NEW.filter(kind => kind !== "table-lamp" && furnitureHeights(item("", kind, [0, 0, 1, 1]))[0] < BODY_MM.head);
     assert.deepEqual(low, ["pendant", "wall-light"]);
   });
@@ -285,9 +285,9 @@ describe("lights in the plan", () => {
     }
   });
 
-  test("wall and mirror lights are missed by a wall that moves away behind them", () => {
+  test("wall and mirror lights and appliances are missed by a wall that moves away behind them", () => {
     const wall = (y: number) => ({ id: "w", start: { x: 0, y }, end: { x: 4000, y }, thickness: 100 });
-    for (const kind of ["wall-light", "mirror-light"] as const) {
+    for (const kind of ["wall-light", "mirror-light", "air-conditioner", "tv", "water-heater"] as const) {
       const [before, after] = [0, -500].map(y => { const each = { ...plan(item("light", kind, [1000, 50, 400, 100])), walls: [wall(y)] }; return { plan: each, view: analyze(each) }; });
       assert.ok(before && after);
       assert.deepEqual(leftBehind(before, after).map(({ id }) => id), ["light"], kind);

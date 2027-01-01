@@ -16,10 +16,15 @@ export function searchFurniture(entries: readonly FurnitureCatalogEntry[], query
   });
 }
 
-/** The result a person most likely means: a whole word of the name, then any part of the name, then the first one. */
+/**
+ * The result a person most likely means: the start of a word of the name, then its end, then a whole other word, then any
+ * part of the name, then the first one. So "stand" is a nightstand, but "ac" is an air conditioner and not a washing machine.
+ */
 export function bestMatch(results: readonly FurnitureCatalogEntry[], query: string): FurnitureCatalogEntry | undefined {
   const wanted = wordsOf(query);
   return results.find(({ name }) => wanted.every((word) => wordsOf(name).some((part) => part.startsWith(word))))
+    ?? results.find(({ name }) => wanted.every((word) => wordsOf(name).some((part) => part.endsWith(word))))
+    ?? results.find(({ words }) => wanted.every((word) => words.includes(word)))
     ?? results.find(({ name }) => wanted.every((word) => found(name.toLowerCase(), word)))
     ?? results[0];
 }

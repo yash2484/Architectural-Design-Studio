@@ -1,7 +1,8 @@
-import { Box3, type BufferGeometry, Group, type Intersection, type Material, Mesh, type Texture } from "three";
+import { Box3, type BufferGeometry, Group, type Intersection, type Material, Mesh, type Texture, Vector3 } from "three";
 import { analyze } from "../../packages/plan/engine.ts";
 import { type FloorFinish, floorFinish, presentFinishes, wallFinish } from "../../packages/plan/finishes.ts";
-import type { Box, FurnitureKind, Item, Opening, Plan, Point } from "../../packages/plan/model.ts";
+import type { Box, FurnitureKind, Item, Opening, Plan, Plate, Point } from "../../packages/plan/model.ts";
+import { plateFace, plateSpot } from "../../packages/plan/plates.ts";
 import {CEILING_MM,DOOR_HEAD_MM,furnitureBounds,furnitureClashes,furnitureForm,furnitureHeights,furnitureHitsWall,furnitureObstacleBoxes,hangs,hangsFromCeiling,liesFlat,overlap,restingHeight,rests} from '../../packages/plan/furniture.ts';
 import { dressing } from "./dressing.ts";
 import { Edges, type Exposure } from "./edges.ts";
@@ -9,10 +10,12 @@ import { createFinishes, createSurfaces, type Finish, type Finishes, GROUND, isP
 import { ContactShade, type Drawing, type Foot, groundShade, type Halo } from "./floors.ts";
 import { Furnishings, type Shown } from "./furnishings.ts";
 import { furnitureModel, type Part } from "./models/index.ts";
+import { PLATE_DEPTH, plateKey, plateModel } from "./models/plates.ts";
 import { casing, furnishOpening, type OpeningPart, paneLine, SKIRTING } from "./openings.ts";
 import { CORNER_M } from "./textures.ts";
 import { Shell } from "./shell.ts";
 import { type Apart, type Clear, type Drawn, drawn, type Heights, type Side, slice, Solids, type Stretch, UPRIGHTS } from "./solids.ts";
+import { Switches } from "./switches.ts";
 
 /**
  * Fixed vertical profile in millimetres above finished floor. The plan records no heights yet,
@@ -50,12 +53,14 @@ export const FULL: Heights = [HEIGHTS_MM.wall, HEIGHTS_MM.wall, HEIGHTS_MM.wall,
 
 /** What a triangle of the building belongs to in the plan. */
 export interface Piece {
-  readonly kind: "wall" | "skirting" | "lintel" | "threshold" | "floor" | "furniture" | OpeningPart;
+  readonly kind: "wall" | "skirting" | "lintel" | "threshold" | "floor" | "furniture" | "plate" | OpeningPart;
   /** Wall, opening or room ID. An unnamed enclosure is `face:<index>` for this revision only. */
   readonly id: string;
+  /** Which use of a plate, by its place in the list of the plan. */
+  readonly module?: number;
 }
 
-/** Where an item stands, in plan millimetres seen from above and in metres upwards. */
+/** Where an item stands or a plate hangs, in plan millimetres seen from above and in metres upwards. */
 export interface Stand { readonly box: Box; readonly low: number; readonly high: number; readonly floor: number; readonly hidden: boolean }
 
 /** Clear vertical span of an opening above finished floor. */
@@ -178,11 +183,25 @@ interface Placed extends Shown {
   dressed: Item;
 }
 const sameItem = (a: Item, b: Item) => a === b || (a.id === b.id && a.kind === b.kind && (a.rotation ?? 0) === (b.rotation ?? 0) && a.footprint.every((value, i) => value === b.footprint[i]));
+/** Switches and sockets in the scene. */
+interface Mounted extends Shown {
+  plate: Plate;
+  readonly parts: readonly { readonly mesh: Mesh<BufferGeometry, Material>; readonly part: Finish }[];
+  /** The space it takes up in the plan. */
+  readonly box: Box;
+}
+/** Around the outline of a chosen plate, in millimetres. */
+const CLEAR_MM = 6;
+const NO_PLATES: readonly Plate[] = [];
+/** Whether two plates look the same. What their switches run does not show on them. */
+const samePlate = (a: Plate, b: Plate | undefined) => a === b || (!!b && a.id === b.id && a.host === b.host && a.side === b.side && a.offset === b.offset && a.height === b.height &&
+  a.modules.length === b.modules.length && a.modules.every(({ kind }, i) => kind === b.modules[i]?.kind));
+const samePlates = ({ plates: a = NO_PLATES }: Plan, { plates: b = NO_PLATES }: Plan) => a === b || (a.length === b.length && a.every((plate, i) => samePlate(plate, b[i])));
 const equal = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 /** Whether two plans differ in nothing but names and finishes, which change no shape. */
 const sameShape = (a: Plan, b: Plan) => equal(a.level, b.level) && equal(a.walls, b.walls) && equal(a.openings, b.openings) &&
   a.rooms.length === b.rooms.length && a.rooms.every((room, i) => { const other = b.rooms[i]; return room === other || (room.id === other?.id && equal(room.anchor, other.anchor)); }) &&
-  a.items.length === b.items.length && a.items.every((item, i) => sameItem(item, b.items[i] as Item));
+  a.items.length === b.items.length && a.items.every((item, i) => sameItem(item, b.items[i] as Item)) && samePlates(a, b);
 
 /** Meshes for one plan revision. Owns its geometry, not the materials it is given. */
 export class Building {
@@ -203,6 +222,9 @@ export class Building {
   #paint = "";
   #placed: ReadonlyMap<string, Placed> = new Map();
   #items: Plan["items"] = [];
+  #mounted: ReadonlyMap<string, Mounted> = new Map();
+  readonly #plateOf = new Map<Mesh, Mounted>();
+  readonly #switches: Switches;
   /** Items that stand in each other's way. */
   #clashing: ReadonlySet<string> = new Set();
   /** Everything of the walls that furniture can stand in. */
@@ -225,12 +247,13 @@ export class Building {
   readonly models=new Map<string,readonly Part[]>();
 
   /** `view` is what the engine made of the plan. It is the only validator, so an invalid plan never gets here. */
-  constructor(plan: Plan, view: View, surfaces: Surfaces, finishes: Finishes, heights: Heights = FULL, previous?: Building) {
+  constructor(plan: Plan, view: View, surfaces: Surfaces, finishes: Finishes, heights: Heights = FULL, previous?: Building, switches = new Switches()) {
     const { elevation } = plan.level;
     this.#elevation = elevation;
     this.#surfaces = surfaces;
     this.#finishes = finishes;
     this.#heights = heights;
+    this.#switches = switches;
     // Another level has everything at another height.
     const earlier = previous && previous.#elevation === elevation ? previous : undefined, edges = new Edges(plan, view, earlier ? earlier.#edges : undefined);
     this.#edges = edges;
@@ -432,12 +455,70 @@ export class Building {
       // Added again even when it stayed, so the group keeps the order of the plan.
       this.group.add(placed.object);
     }
+    this.#mount(plan, previous);
     if (this.#contact) this.#drop(this.#contact);
     const contact = shade.geometry();
     this.#contact = contact && this.#mesh("contact", contact, shade.owners);
   }
 
-  /** Moves furniture in a plan where nothing else changed. Returns whether that was all, and leaves everything as it was if not. */
+  #plateParts({ id, modules }: Plate, previous?: Building): readonly Part[] {
+    const on = modules.map((_, i) => this.#switches.position({ id }, i)), key = plateKey(modules, on), parts = this.models.get(key) ?? previous?.models.get(key) ?? plateModel(modules, on);
+    this.models.set(key, parts);
+    return parts;
+  }
+
+  /** Puts the switches and sockets on their walls. What hangs as in `previous`, which can be this building, moves over from there. */
+  #mount(plan: Plan, previous: Building | undefined) {
+    const earlier = previous ? previous.#mounted : undefined, next = new Map<string, Mounted>();
+    this.#plateOf.clear();
+    for (const plate of plan.plates ?? NO_PLATES) {
+      const { x, y, nx, ny } = plateSpot(plan, plate), { width, height } = plateFace(plate), parts = this.#plateParts(plate, previous), old = earlier?.get(plate.id);
+      const at = new Vector3(x / 1000, (this.#elevation + plate.height) / 1000, y / 1000), turn = Math.atan2(nx, ny);
+      let mounted = old?.object.position.equals(at) && old.object.rotation.y === turn && old.parts.length === parts.length && old.parts.every(({ mesh }, i) => mesh.geometry === parts[i]?.geometry) ? old : undefined;
+      if (!mounted) {
+        const object = new Group(), across = nx ? PLATE_DEPTH : width, deep = nx ? width : PLATE_DEPTH;
+        object.position.copy(at);
+        object.rotation.y = turn;
+        object.userData = { kind: "plate", id: plate.id };
+        // Rays ignore this. `Furnishings` draws all plates together.
+        object.visible = false;
+        mounted = {
+          plate, object, onWall: true, box: [x + nx * PLATE_DEPTH / 2 - across / 2, y + ny * PLATE_DEPTH / 2 - deep / 2, across, deep],
+          parts: parts.map(({ finish, geometry }) => {
+            const mesh: Mesh<BufferGeometry, Material> = new Mesh(geometry, this.#finishes[finish]);
+            mesh.userData = object.userData;
+            object.add(mesh);
+            return { mesh, part: finish };
+          }),
+        };
+      }
+      mounted.plate = plate;
+      next.set(plate.id, mounted);
+      for (const { mesh } of mounted.parts) { mesh.layers.set(0); this.#plateOf.set(mesh, mounted); }
+      // The wall behind it, which it goes with once that is lowered. A side is where the wall looks out, so the other way from the plate.
+      const [bx, by, bw, bd] = mounted.box, behind: Box = [bx - (nx > 0 ? ON_WALL_MM : 0), by - (ny > 0 ? ON_WALL_MM : 0), bw + (nx ? ON_WALL_MM : 0), bd + (ny ? ON_WALL_MM : 0)], out = ny > 0 ? 0 : nx < 0 ? 1 : ny < 0 ? 2 : 3;
+      const side = this.#backing.find(({ box, side }) => side === out && overlap(box, behind))?.side;
+      if (side !== undefined) this.#hung.push({ object: mounted.object, side, high: plate.height + height / 2 });
+    }
+    for (const mounted of this.#mounted.values()) if (next.get(mounted.plate.id) !== mounted) mounted.object.removeFromParent();
+    this.#mounted = next;
+    for (const { object } of next.values()) this.group.add(object);
+  }
+
+  /** Follows the switches: their rockers, and the look of the lamps they run. Returns whether anything changed. */
+  switched(): boolean {
+    let changed = false;
+    for (const { plate, parts } of this.#mounted.values()) this.#plateParts(plate).forEach(({ geometry }, i) => {
+      const mesh = parts[i]?.mesh;
+      if (!mesh || mesh.geometry === geometry) return;
+      mesh.geometry = geometry;
+      changed = true;
+    });
+    for (const placed of this.#placed.values()) if (this.#dress(placed, placed.dressed)) changed = true;
+    return changed;
+  }
+
+  /** Moves furniture, switches and sockets in a plan where nothing else changed. Returns whether that was all, and leaves everything as it was if not. */
   rearrange(previous: Plan, plan: Plan): boolean {
     if (!(equal(previous.level, plan.level) && equal(previous.walls, plan.walls) && equal(previous.openings, plan.openings) && equal(previous.rooms, plan.rooms) &&
       plan.items.length === previous.items.length && plan.items.every((item, i) => { const old = previous.items[i] as Item; return item.id === old.id && item.kind === old.kind && item.footprint[2] === old.footprint[2] && item.footprint[3] === old.footprint[3]; }))) return false;
@@ -499,12 +580,12 @@ export class Building {
 
   /** Gives each part of an item its material. Returns whether any changed. */
   #dress(placed: Placed, item: Item): boolean {
-    const { parts, overlaps } = placed, warns = overlaps && !this.#inside;
+    const { parts, overlaps } = placed, warns = overlaps && !this.#inside, off = this.#switches.off.has(item.id);
     placed.dressed = item;
     const dress = dressing(item);
     let changed = false;
     for (const { mesh, part } of parts) {
-      const material = this.#finishes[warns ? "warning" : dress(part)];
+      const material = this.#finishes[warns ? "warning" : off && part === "shade" ? "unlit" : dress(part)];
       changed ||= mesh.material !== material;
       mesh.material = material;
     }
@@ -516,6 +597,8 @@ export class Building {
     this.revision = plan.revision;
     this.group.name = `building@${plan.revision}`;
     this.group.userData.revision = plan.revision;
+    // A switch can run something else and look the same.
+    for (const plate of plan.plates ?? NO_PLATES) (this.#mounted.get(plate.id) as Mounted).plate = plate;
     const dressed = plan.items.map(item => this.#dress(this.#placed.get(item.id) as Placed, item)), coated = this.#coat(faces);
     if (coated) this.lower(this.#heights);
     return coated || dressed.includes(true);
@@ -560,9 +643,16 @@ export class Building {
   /** Every item, in the order of the plan. */
   get items(): readonly (Shown & { readonly item: Item })[] { return [...this.#placed.values()]; }
 
-  /** The space an item takes up, or nothing without such an item. `hidden` tells that it went with a lowered wall or with the ceiling. */
+  /** All switches and sockets, in the order of the plan. */
+  get plates(): readonly (Shown & { readonly plate: Plate; readonly box: Box })[] { return [...this.#mounted.values()]; }
+
+  /** The space an item or a plate takes up, or nothing without such an item. `hidden` tells that it went with a lowered wall or with the ceiling. */
   stand(id: string): Stand | undefined {
-    const placed = this.#placed.get(id);
+    const placed = this.#placed.get(id), mounted = this.#mounted.get(id);
+    if (mounted) {
+      const { box: [x, y, w, d], plate, parts } = mounted, half = plateFace(plate).height / 2 + CLEAR_MM, middle = this.#elevation + plate.height;
+      return { box: [x - CLEAR_MM, y - CLEAR_MM, w + 2 * CLEAR_MM, d + 2 * CLEAR_MM], low: (middle - half) / 1000, high: (middle + half) / 1000, floor: this.#elevation / 1000, hidden: !parts[0]?.mesh.layers.isEnabled(0) };
+    }
     return placed && { box: furnitureBounds(placed.item), low: placed.bounds.min.y, high: placed.bounds.max.y, floor: placed.height / 1000, hidden: !placed.parts[0]?.mesh.layers.isEnabled(0) };
   }
 
@@ -592,8 +682,16 @@ export class Building {
     return found;
   }
 
-  /** Maps a raycast hit on this building back to the plan entity it belongs to. */
-  pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
+  /** Maps a raycast hit on this building back to the plan entity it belongs to. On a plate the point tells which use it means. The frame counts for the nearest one. */
+  pick(hit: Pick<Intersection, "object" | "faceIndex"> & Partial<Pick<Intersection, "point">>): Piece | undefined {
+    const mounted = this.#plateOf.get(hit.object as Mesh);
+    if (mounted) {
+      const { plate, object } = mounted, piece = { kind: "plate", id: plate.id } as const;
+      if (!hit.point) return piece;
+      const at = object.worldToLocal(hit.point.clone()).multiplyScalar(1000), off = (from: number, size: number) => Math.max(0, Math.abs(from) - size / 2);
+      const [nearest] = plateFace(plate).cells.map(({ index, x, y, width, height }) => ({ index, far: Math.hypot(off(at.x - x, width), off(at.y - y, height)) })).sort((a, b) => a.far - b.far);
+      return nearest ? { ...piece, module: nearest.index } : piece;
+    }
     const object=hit.object as Mesh<BufferGeometry,Material>;
     const owners = this.#owners.get(object);
     const furnitureOwner=this.#furnitureOwners.get(object);
@@ -611,6 +709,8 @@ export class Building {
     this.#sliced.length = this.#coated.length = 0;
     this.#sections.clear();
     this.#placed = new Map();
+    this.#mounted = new Map();
+    this.#plateOf.clear();
     for(const [key,parts] of this.models)if(next?.models.get(key)!==parts)for(const {geometry} of parts)geometry.dispose();
     this.models.clear();
     this.group.removeFromParent();
@@ -633,6 +733,8 @@ export class BuildingModel {
   readonly #finishes = createFinishes({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
   /** Draws the furniture of the building. Add its meshes to the scene next to `root`, which only answers rays. */
   readonly furnishings = new Furnishings(this.#finishes, this.#surfaces, this.#surfaces.surfaces.contact);
+  /** Which switches were pressed. It outlasts every plan. */
+  readonly switches = new Switches();
   /** Draws everything else of the building in the same way. */
   readonly shell = new Shell();
   #plan: Plan | undefined;
@@ -666,7 +768,7 @@ export class BuildingModel {
 
   #show() {
     this.shell.show(this.#building?.shell ?? new Map());
-    this.furnishings.show(this.#building?.items ?? [], this.#plan?.level.elevation ?? 0);
+    this.furnishings.show(this.#building ? [...this.#building.items, ...this.#building.plates] : [], this.#plan?.level.elevation ?? 0);
   }
 
   /** Returns whether the meshes changed. Throws on an invalid plan. `view` is what the engine made of the plan, if that is known already. */
@@ -687,7 +789,7 @@ export class BuildingModel {
       this.#show();
       return true;
     }
-    const next = new Building(plan, view, this.#surfaces.surfaces, this.#finishes, this.#heights, previous);
+    const next = new Building(plan, view, this.#surfaces.surfaces, this.#finishes, this.#heights, previous, this.switches);
     next.reveal(this.#inside, this.#chosen);
     this.root.add(next.group);
     this.#building = next;
@@ -718,7 +820,22 @@ export class BuildingModel {
     return changed;
   }
 
-  pick(hit: Pick<Intersection, "object" | "faceIndex">): Piece | undefined {
+  /** Presses a switch. Returns whether what it runs is on now, or nothing where there is no switch. */
+  press(plate: string, module: number): boolean | undefined {
+    const on = this.#plan && this.switches.press(this.#plan, plate, module);
+    if (on !== undefined && this.#building?.switched()) this.#show();
+    return on;
+  }
+  /** Turns lamps on or off together. */
+  turn(lamps: readonly string[], on: boolean) {
+    if (!this.#plan) return;
+    this.switches.turn(this.#plan, lamps, on);
+    if (this.#building?.switched()) this.#show();
+  }
+  /** Whether what a switch runs is on. */
+  isOn(plate: string, module: number): boolean | undefined { return this.#plan && this.switches.isOn(this.#plan, plate, module); }
+
+  pick(hit: Pick<Intersection, "object" | "faceIndex"> & Partial<Pick<Intersection, "point">>): Piece | undefined {
     return this.#building?.pick(hit);
   }
 

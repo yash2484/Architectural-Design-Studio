@@ -1,9 +1,18 @@
 // Feet and inches, the printed sheet, the picture and the CAD drawing, in the built studio.
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
-const {opened,planMenu,sheet}=require('./visitor.cjs');
+const {filesMenu,opened,planMenu,sheet}=require('./visitor.cjs');
+
+/** A backup of Willow House with all the switches and sockets that the studio suggests. */
+async function wiredHome(){
+  const [{willowPlan},{suggestPlates,WISHES},{applyProposal},{begin}]=await Promise.all(['../fixtures/willow.ts','../packages/layout/sockets.ts','../packages/plan/engine.ts','../packages/document/history.ts'].map(path=>import(path)));
+  let id=0;
+  const plan=applyProposal(willowPlan,suggestPlates(willowPlan,WISHES,kind=>`${kind}-new-${++id}`),willowPlan.revision);
+  return {count:plan.plates.length,file:{name:'wired.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(begin('Wired House',plan)))}};
+}
 
 module.exports=async(browser,url)=>{
+  const wired=await wiredHome();
   for(const options of [{viewport:{width:1280,height:800}},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){
     const context=await browser.newContext(options),p=await context.newPage(),errors=[],touch=!!options.hasTouch,press=touch?'tap':'click';
     p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
@@ -40,6 +49,7 @@ module.exports=async(browser,url)=>{
 
       const open=async()=>{if(touch)await planMenu(p,'menu-export');else await at('take-out').click();const image=out.locator('.preview img');await image.evaluate(one=>one.decode());return image;};
       let image=await open();assert.match(await image.getAttribute('alt'),/^The sheet for Willow House, at scale 1:75$/);
+      assert.ok(await out.locator('[name=pages]').isHidden()&&await out.locator('.pager').isHidden(),'no choice of pages without switches and sockets');assert.doesNotMatch(await out.locator('.layers').textContent(),/sockets/);
       const box=await out.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=options.viewport.width&&await out.evaluate(one=>one.scrollWidth<=one.clientWidth),'the dialog fits');
       const take=async name=>{const waiting=p.waitForEvent('download');await out.locator(`.${name}`)[press]();const file=await waiting;return {name:file.suggestedFilename(),bytes:readFileSync(await file.path())};};
       const png=await take('png');assert.equal(png.name,'Willow House.png');assert.equal(png.bytes.toString('latin1',1,4),'PNG');
@@ -85,6 +95,31 @@ module.exports=async(browser,url)=>{
         await at('new').click();await at('confirm').click();await saved();await at('take-out').click();
         assert.match(await out.locator('.preview').textContent(),/nothing to print yet/);for(const name of ['print','png','dxf'])assert.ok(await out.locator(`.${name}`).isDisabled(),name);
       }
+      // A home with switches and sockets has more pages.
+      if(await out.isVisible())await out.locator('.close')[press]();
+      await filesMenu(p,'backup');await at('upload').setInputFiles(wired.file);await at('dialog').waitFor({state:'hidden'});await saved();
+      image=await open();await out.locator('[name=paper]').selectOption('a4');
+      const page=out.locator('.page'),alt=()=>out.locator('.preview img').getAttribute('alt');
+      assert.match(await page.textContent(),/^Page 1 of 3$/);assert.match(await alt(),/^The sheet for Wired House/);assert.match(await out.locator('.layers').textContent(),/switches and sockets/);
+      assert.ok(await out.evaluate(one=>one.scrollWidth<=one.clientWidth),'the dialog fits with the pages');
+      const next=out.locator('.next');
+      if(touch)await next.tap();else{await next.focus();await p.keyboard.press('Enter');}
+      assert.match(await page.textContent(),/^Page 2 of 3$/);assert.match(await alt(),/^Switches and sockets of Wired House, page 1 of 2, at scale 1(?::75|\/8" = 1' 0")$/);
+      const second=await take('png');assert.equal(second.name,'Wired House, switches and sockets.png');assert.deepEqual([second.bytes.readUInt32BE(16),second.bytes.readUInt32BE(20)],[3507,2480]);
+      await next[press]();assert.match(await page.textContent(),/^Page 3 of 3$/);assert.equal(await next.getAttribute('aria-disabled'),'true');await next.dispatchEvent('click');assert.match(await page.textContent(),/^Page 3 of 3$/);
+      if(!touch){
+        /** What the browser's own Print command gives: every page on a paper of its own, and every plate on the plan and in the list. */
+        const leaves=async(count,high,wide)=>{
+          const pdf=(await p.pdf({preferCSSPageSize:true})).toString('latin1'),sizes=[...pdf.matchAll(/\/MediaBox ?\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+          assert.equal(sizes.length,count);for(const [,w,h] of sizes)assert.ok(Math.abs(w/72*25.4-wide)<.3&&Math.abs(h/72*25.4-high)<.3,`${w} × ${h} points`);
+          return p.evaluate(()=>[document.querySelectorAll('#paper [data-mark]').length,document.querySelectorAll('#paper [data-entry]').length]);
+        };
+        assert.deepEqual(await leaves(3,210,297),[wired.count,wired.count]);
+        await out.locator('[name=pages]').selectOption('wiring');assert.ok(await out.locator('[name=measures]').isDisabled());assert.deepEqual(await leaves(2,210,297),[wired.count,wired.count]);
+        await out.locator('[name=pages]').selectOption('plan');assert.ok(await out.locator('.pager').isHidden());assert.deepEqual(await leaves(1,210,297),[0,0]);
+        assert.match((await take('dxf')).bytes.toString('latin1'),/ELECTRICAL/);
+      }
+      await out.locator('.close')[press]();
       assert.deepEqual(errors,[]);
     }catch(e){console.error('units',options.viewport.width,await at('error').textContent().catch(()=>''));throw e;}finally{await context.close();}
   }

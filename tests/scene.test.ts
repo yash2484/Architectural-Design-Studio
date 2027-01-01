@@ -169,8 +169,10 @@ describe("scene meshes from the Willow plan", () => {
         // The gap that keeps the planes apart is too small to see, and always inside the footprint.
         const box = new Box3(), [x, y, w, h] = footprint, [low] = furnitureHeights({ id: "seat", footprint, ...(kind ? { kind } : {}) });
         for (const mesh of seat) box.expandByObject(mesh);
+        // The blades of a fan sweep a circle and never touch all four sides of it at once.
+        const least = kind === "ceiling-fan" ? 1 : 0.002;
         [box.min.x - mm(x), box.min.y - mm(low), box.min.z - mm(y), mm(x + w) - box.max.x, mm(y + h) - box.max.z].forEach(gap => {
-          assert.ok(gap > 0 && gap < 0.002, `${name}: bounds ${gap}`);
+          assert.ok(gap > 0 && gap < least, `${name}: bounds ${gap}`);
         });
       } finally { moved.dispose(); }
     }

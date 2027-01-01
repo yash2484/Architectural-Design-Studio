@@ -41,6 +41,7 @@ const USES: Readonly<Record<FurnitureKind, ItemFinishes>> = {
   counter: fitted, "sink-counter": fitted, "hob-counter": fitted, island: fitted, fridge: {}, "wall-cabinet": cupboards, "tall-cabinet": cupboards,
   bathtub: {}, shower: {}, toilet: {}, vanity: { wood: "oak", worktop: "stone" }, mirror: { wood: "oak" }, "washing-machine": {},
   desk: { wood: "oak-white" }, "office-chair": { fabric: "sage" },
+  "air-conditioner": {}, "ceiling-fan": { wood: "oak" }, tv: {}, "water-heater": {},
   "floor-lamp": {}, "table-lamp": {}, "ceiling-light": {}, pendant: {}, "bar-pendants": {}, chandelier: {}, "wall-light": {}, "mirror-light": {},
 };
 

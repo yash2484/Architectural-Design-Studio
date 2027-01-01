@@ -6,7 +6,7 @@ import { analyze } from "../packages/plan/engine.ts";
 import { FURNITURE_KINDS, furnitureBounds, furnitureHitsWall, furnitureObstacleBoxes, resizeFurniture } from "../packages/plan/furniture.ts";
 import { contains } from "../packages/plan/geometry.ts";
 import type { FurnitureKind, Item, Plan } from "../packages/plan/model.ts";
-import { hang, hangAgain, hangOnNext, hangsOnWall, isHung } from "../studio/plan/hang.ts";
+import { centres, hang, hangAgain, hangOnNext, hangsOnWall, isHung } from "../studio/plan/hang.ts";
 
 const state = (plan: Plan) => ({ plan, view: analyze(plan) });
 const make = (kind: FurnitureKind, w: number, d: number, rotation: 0 | 90 | 180 | 270 = 0): Item => ({ id: "new", kind, footprint: [0, 0, w, d], rotation });
@@ -16,8 +16,8 @@ const bare = state({ ...willowPlan, items: willowPlan.items.filter(({ kind }) =>
 const vanity = furnitureBounds(bare.plan.items.find(({ kind }) => kind === "vanity") ?? assert.fail());
 const found = (item: Item | undefined) => item ?? assert.fail("no wall");
 
-test("mirrors, wall lights and wall cabinets hang on walls, and nothing else does", () => {
-  assert.deepEqual(FURNITURE_KINDS.filter(kind => hangsOnWall(make(kind, 500, 100))).sort(), ["mirror", "mirror-light", "wall-cabinet", "wall-light"]);
+test("mirrors, wall lights, wall cabinets, TVs, air conditioners and water heaters hang on walls, and nothing else does", () => {
+  assert.deepEqual(FURNITURE_KINDS.filter(kind => hangsOnWall(make(kind, 500, 100))).sort(), ["air-conditioner", "mirror", "mirror-light", "tv", "wall-cabinet", "wall-light", "water-heater"]);
 });
 
 describe("a new mirror", () => {
@@ -44,6 +44,14 @@ describe("a new mirror", () => {
   });
 });
 
+test("a TV and a water heater go to the middle of what is below them, and an air conditioner stays where it is put", () => {
+  const [, y, , h] = vanity, centre = y + h / 2, point = { x: vanity[0] + 200, y: centre + 60 };
+  for (const [item, along] of [[make("tv", 1000, 60), centre], [make("water-heater", 400, 400), centre], [make("air-conditioner", 900, 220), centre + 60]] as const) {
+    const [, top, , long] = furnitureBounds(found(hang(item, point, bare, { catches: centres(item) ? 150 : 0 })));
+    assert.equal(top + long / 2, along, item.kind);
+  }
+});
+
 test("from any spot of any room it hangs in that room, on solid wall and clear of windows", () => {
   for (const home of [willowPlan, banyanPlan]) {
     const all = state(home), walls = [...all.view.solids.values()].flat(), solid = furnitureObstacleBoxes(home, walls, all.view.cuts);
@@ -52,7 +60,7 @@ test("from any spot of any room it hangs in that room, on solid wall and clear o
       const xs = outline.map(({ x }) => x), ys = outline.map(({ y }) => y);
       for (let x = Math.min(...xs) + 130; x < Math.max(...xs); x += 410) for (let y = Math.min(...ys) + 130; y < Math.max(...ys); y += 410) {
         if (!contains(outline, { x, y })) continue;
-        for (const item of [mirror, cabinet, make("wall-light", 160, 141)]) {
+        for (const item of [mirror, cabinet, make("wall-light", 160, 141), make("air-conditioner", 900, 220), make("tv", 1230, 60), make("water-heater", 400, 400)]) {
           const hung = hang(item, { x, y }, all, { catches: 150 });
           if (!hung) continue;
           const [u, v, w, h] = furnitureBounds(hung), label = `${item.kind} from ${x}, ${y}`;
