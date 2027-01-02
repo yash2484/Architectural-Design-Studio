@@ -1,8 +1,39 @@
 # Project progress
 
-**Now:** Compare is in the header and New plan in the menu beside the plan's name, as Yash chose. The first independent review of PR 20 failed it for one fault, which is fixed. A second review comes next, and it is not live.
-**Next:** The apartment street in the real app, with a check that measures its speed and without the three speed fixes. Yash wants to see the numbers first. Then walls from a floor plan picture.
-**Waiting on you:** Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Now:** The building and the street around an apartment are in the app, with a check that measures their speed. They wait for their independent review. Compare is in PR 20, whose second review is running. Neither is live.
+**Next:** Yash decides about two freezes, with the numbers below. Then changes in words, and walls from a floor plan picture.
+**Waiting on you:** Whether to fix the freeze at the first evening, at the first walk, both or neither. Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+
+## 2027-01-02 — The apartment and its street in the app
+
+Yash approved the street of the second trial for the app, for any flat, and asked for a speed check first. The speed fixes that were discussed are not built.
+
+**Built:**
+
+- A plan says whether it is a house or an apartment. The choice is under Properties, it is saved and it can be undone. Banyan is an apartment, and so is an older plan with the wall `neighbour`.
+- The building follows the plan: its walls and windows, a landing with a railing at the front door, balconies at other outside doors, and stairs. `packages/plan/apartment.ts` works out where they go, and `walk.ts` stops people at the railing.
+- In 3D the floors below the home show. In a walk there are two floors above as well, and the street in six pictures for the day and six for the evening. They load when a walk needs them, and a plain sky shows until then or if they fail.
+- `design/street` has the scripts and the sources of the pictures.
+
+**Checks by the author,** on this laptop in Chromium 145: `npm run check` passed with 821 unit tests and the 6 speed limits, and so did the journey groups `in-walk`, `in-3d` and `in-plan`, one after another. The new part `apartment` runs at 1280 and 390 px. While it was written it found that the choice did nothing in an open 3D view, which is fixed. `tests/apartment.test.ts` checks the building around Banyan, Willow, two suggested layouts and the homes it generates, for instance that nothing stands in front of a window.
+
+**Speed,** with `npm run bench:street`: Banyan as a house and as an apartment in one build, 1504 × 900 at a pixel ratio of 1.5, Intel Iris Xe, plugged in, Chromium without a window. The processor was 17 to 18% busy before the start. Each range is over four runs, or two where the table says so.
+
+| | House | Apartment |
+| --- | --- | --- |
+| Between pictures while turning, half of them | 16.6 to 16.7 ms | 16.5 to 16.7 ms |
+| Between pictures while turning, 95% | 17.5 to 18.4 ms | 17.6 to 20.2 ms |
+| One picture when the script waits for the graphics card, half of them | 7.3 to 16.1 ms | 9.2 to 16.5 ms |
+| Longest freeze at the first evening | 62 to 144 ms | 651 to 875 ms |
+| Longest freeze at later evenings | 25 to 35 ms | 31 to 47 ms |
+| Longest freeze at the start of the first walk, two runs | 1493 to 2432 ms | 1826 to 2304 ms |
+| From Walk until the street shows | | 2.1 to 3.8 s |
+| The same at 10 Mbit/s, two runs | | 4.4 to 4.7 s |
+| Pictures of the street on the graphics card, calculated | 0 MB | 134 MB for the day, 268 MB with the evening |
+
+The freeze at the start of a walk does not come from the street, because a house has it too.
+
+**Not checked:** phones, Safari, Firefox, a weaker laptop, the laptop on battery, and whether the steps in `design/street` work for somebody else. Compare does not show the building in 3D.
 
 ## 2027-01-02 — Outside, second trial
 

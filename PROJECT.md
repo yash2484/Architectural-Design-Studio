@@ -24,7 +24,7 @@ Agreed with Yash on 2026-12-25. Steps 1 to 3 are done. On 2026-12-26 Yash asked 
 10. **First users and release (11).** Five people try it without help. Publishing needs its own approval.
 11. **Two versions side by side (10).**
 12. **Realistic pictures of the inside.** Still images from the same plan. The first Blender test of the living room was well received.
-13. **The outside, designed again.** Yash will send pictures to start from. See below.
+13. **The outside, designed again.** An apartment has its building and a street since 2027-01-02. The house is open, until Yash picks one of the references. See below.
 14. **Two levels with stairs,** then irregular sites, roofs and terrain.
 
 On 2026-12-29 Yash put steps 9 and 10 first. Everything else on the list comes after the first release. Changes in words may later become a paid part. That would need accounts and payments, which are not planned yet.
