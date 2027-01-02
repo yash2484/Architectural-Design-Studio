@@ -173,13 +173,13 @@ test("an outside door stands on a deck with its whole width, or on none", () => 
   }
 });
 
-test("the stairs keep away from the front of every window and door", () => {
-  let near = 0;
+test("the corners that are filled keep away from the front of every window and door", () => {
   for (const [name, plan, view, { core }] of cases) for (const { id, out, at, off, width } of outward(plan, view)) {
     const reach = 2500, x = at.x + out.x * off, y = at.y + out.y * off, zone: Box = out.x ? [out.x < 0 ? x - reach : x, y - width / 2, reach, width] : [x - width / 2, out.y < 0 ? y - reach : y, width, reach];
-    for (const [a, b, w, h] of core) { near++; assert.ok(a >= zone[0] + zone[2] || zone[0] >= a + w || b >= zone[1] + zone[3] || zone[1] >= b + h, `${name}: ${id} looks at the stairs`); }
+    for (const [a, b, w, h] of core) assert.ok(a >= zone[0] + zone[2] || zone[0] >= a + w || b >= zone[1] + zone[3] || zone[1] >= b + h, `${name}: ${id} looks at the bricks`);
   }
-  assert.ok(near > 500);
+  const filled = cases.filter(([, , , { core }]) => core.length).length;
+  assert.ok(filled > 20, `${filled} homes with a filled corner`);
 });
 
 test("two doors beside each other share a balcony, whatever lies between them", () => {
@@ -200,15 +200,16 @@ test("a window in a recess looks across it, not at the bricks of the stairs", ()
   assert.ok(surround.stairs && surround.decks.length === 1);
 });
 
-test("with the front door on any side, the landing runs along that whole side and the stairs stand at its end", () => {
+test("with the front door on any side, the landing runs along that whole side and both its ends are open with a railing", () => {
   const corners = [{ x: 100, y: 100 }, { x: 9100, y: 100 }, { x: 9100, y: 6100 }, { x: 100, y: 6100 }], walls = corners.map((start, i): Wall => ({ id: `w${i}`, start, end: corners[(i + 1) % 4] as Point, thickness: 200 }));
   for (const host of walls) {
     const openings: Opening[] = [{ id: "front", host: host.id, kind: "door", offset: 1500, width: 900 }, ...walls.filter(wall => wall !== host).map(({ id }): Opening => ({ id: `o-${id}`, host: id, kind: "window", offset: 400, width: 1200 }))];
-    const plan: Plan = { revision: 0, level: { id: "level", elevation: 0 }, home: "apartment", walls, openings, rooms: [], items: [] }, { decks, core, stairs } = surroundOf(plan, analyze(plan)) as Surround, [deck] = decks, flat = host.start.y === host.end.y;
+    const plan: Plan = { revision: 0, level: { id: "level", elevation: 0 }, home: "apartment", walls, openings, rooms: [], items: [] }, { edges, decks, core, stairs } = surroundOf(plan, analyze(plan)) as Surround, [deck] = decks, flat = host.start.y === host.end.y;
     assert.equal(decks.length, 1);
     assert.deepEqual(flat ? [deck?.box[2], deck?.box[3]] : [deck?.box[3], deck?.box[2]], [flat ? 9200 : 6200, 1900], host.id);
-    assert.equal(core.length, 1);
-    assert.ok(stairs && (flat ? stairs.out.x : stairs.out.y) !== 0, `${host.id}: the door to the stairs looks along the landing`);
+    // Nothing is built beside the home, so the building is exactly as large as the home.
+    assert.deepEqual([core, stairs, edges.length], [[], undefined, 4], host.id);
+    assert.deepEqual(deck?.rails.filter(({ out }) => (flat ? out.x : out.y) !== 0).map(long), [1900, 1900], `${host.id}: a railing at both ends`);
   }
 });
 

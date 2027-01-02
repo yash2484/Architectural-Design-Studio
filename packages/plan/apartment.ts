@@ -11,9 +11,9 @@ const LANDING = 1900, BALCONY = 1400;
 const NARROW = 700;
 /** What a balcony has beside its door, on both sides. With less than this up to the next one, both are one balcony. */
 const BESIDE = 600;
-/** The stairs stand in a corner that the home leaves free if it is at least this large. Else they get a tower of their own. */
-const STAIRS = { least: 2000, wide: 2600, out: 4200, door: 1000 } as const;
-/** The stairs stay this far away from the front of any window or outside door, and this far beside it, where the cladding goes. */
+/** A corner that the home leaves free behind the landing has a door to the stairs if it is at least this large. Without one the landing just ends. */
+const STAIRS = 2000;
+/** What fills such a corner stays this far away from the front of any window or outside door, and this far beside it, where the cladding goes. */
 const SIGHT = 2500, MARGIN = 150;
 /** A corner deeper than this belongs to somebody else's windows. */
 const DEEP = 8000;
@@ -42,7 +42,7 @@ export interface Deck {
 export interface Surround {
   readonly edges: readonly Edge[];
   readonly decks: readonly Deck[];
-  /** Parts of the building that are not the home: the stairs, and the corner they stand in. */
+  /** Parts of the building that are not the home: the free corners behind the landing, where stairs can be. */
   readonly core: readonly Box[];
   /** The middle of the front door and of the door to the stairs, on the face of the building, and where outside is. */
   readonly front?: { readonly at: Point; readonly out: Point };
@@ -190,7 +190,7 @@ function build(plan: Plan, view: View): Surround | undefined {
   const level = new Map(plan.walls.map(wall => [wall.id, axis(wall).horizontal]));
   const exits = waysOut(plan, view).map(({ cut, into }) => {
     const out = { x: -into.x, y: -into.y }, flat = into.x === 0, [left, top, right, bottom] = ends(cut);
-    return { out, flat, thick: flat ? cut[3] : cut[2], line: out.x < 0 ? left : out.x > 0 ? right : out.y < 0 ? top : bottom, span: (flat ? [left, right] : [top, bottom]) as readonly [number, number] };
+    return { out, flat, line: out.x < 0 ? left : out.x > 0 ? right : out.y < 0 ? top : bottom, span: (flat ? [left, right] : [top, bottom]) as readonly [number, number] };
   });
   /** What lies in front of the openings that lead outside. */
   const sights = plan.openings.flatMap(({ id, host }): Box[] => {
@@ -207,7 +207,7 @@ function build(plan: Plan, view: View): Surround | undefined {
   const point = (flat: boolean, along: number, across: number): Point => flat ? { x: along, y: across } : { x: across, y: along };
   const [main, ...others] = exits;
   if (main) {
-    const { out, flat, line, span, thick } = main, sign = out.x + out.y, far = flat ? [x0, x1] as const : [y0, y1] as const, deep = room(line, out, span, LANDING);
+    const { out, flat, line, span } = main, far = flat ? [x0, x1] as const : [y0, y1] as const, deep = room(line, out, span, LANDING);
     front = { at: point(flat, (span[0] + span[1]) / 2, line), out };
     if (deep >= NARROW) {
       // The landing runs along the whole side of the building, or up to what stands in its way.
@@ -230,18 +230,7 @@ function build(plan: Plan, view: View): Surround | undefined {
         }
       }
       decks.push({ box: placed(line, out, reach, [0, deep]), landing: true });
-      if (corner && corner.to - corner.from >= STAIRS.least && corner.deep >= STAIRS.least) stairs = { at: point(flat, (corner.from + corner.to) / 2, line), out };
-      else {
-        // At the end of the landing that is nearer to the front door, if it gets that far.
-        const sides = ([0, 1] as const).filter(side => reach[side] === far[side]).sort((a, b) => Math.abs(reach[a] - span[a]) - Math.abs(reach[b] - span[b]));
-        // A tower that would hide a window is only as deep as the landing, or stands at the other end.
-        const towers = sides.flatMap(side => [Math.max(STAIRS.out, deep), deep].map(far => {
-          const end = reach[side];
-          return { box: placed(line, out, side ? [end, end + STAIRS.wide] : [end - STAIRS.wide, end], [-thick, far]), at: point(flat, end, line + sign * deep / 2), out: point(flat, side ? -1 : 1, 0) };
-        }));
-        const tower = towers.find(({ box }) => clear(box, sights));
-        if (tower) { core.push(tower.box); stairs = { at: tower.at, out: tower.out }; }
-      }
+      if (corner && corner.to - corner.from >= STAIRS && corner.deep >= STAIRS) stairs = { at: point(flat, (corner.from + corner.to) / 2, line), out };
     }
   }
   const taken = [...own, ...core];

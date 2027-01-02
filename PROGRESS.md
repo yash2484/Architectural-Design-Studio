@@ -1,8 +1,8 @@
 # Project progress
 
-**Now:** The building and the street around an apartment are in the app, with a check that measures their speed. They are in PR 21, which passed its independent review and is not live. Compare is live since PR 20 was merged on 2027-01-02.
-**Next:** The stair tower of Willow as an apartment, which looks odd in 3D. Then changes in words, and walls from a floor plan picture.
-**Waiting on you:** A yes to merge PR 21, with the stair tower as it is or changed first. Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Now:** The building and the street around an apartment are in PR 21, which is not live. The stair tower is left out since 2027-01-02, and a third independent review looks at that change. Compare is live since PR 20 was merged on 2027-01-02.
+**Next:** Merge PR 21 after Yash's yes. Then changes in words, and walls from a floor plan picture.
+**Waiting on you:** A yes to merge PR 21 when its review has passed. Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
 ## 2027-01-02 — The apartment and its street in the app
 
@@ -44,7 +44,9 @@ The tests had missed this, because every room in them had one size and no openin
 
 **Second review, of `012ed5c`: PASS,** by the same reviewer, without blocking findings. In 594 homes it generated, no door was half covered, every open side of a deck had a railing and no stairs stood within 2.5 m in front of an opening. Banyan and Willow as apartments gave the same pictures as before the fixes. Its remarks are left as they are: joined balconies in tight recesses can have pieces of 5 to 40 cm (40 of 594 homes), and 10 of 594 homes lost the door to the stairs, because the stairs found no place that is far enough from the windows.
 
-**Yash tried it** on 2027-01-02. The building and the street are all right for now. In Willow the stair tower looks odd in 3D. The freezes at the first walk and the first evening stay for now, and will be looked at again when more has been added.
+**Yash tried it** on 2027-01-02. The building and the street are all right for now. In Willow the stair tower looked odd in 3D, and from three pictures Yash chose to leave it out. The landing ends in a railing now, and the building is as large as the home. Banyan keeps its stairs, because they fill a free corner. Stairs, lifts, a shared corridor and buildings with several homes come with item 14 of `PROJECT.md`. The freezes at the first walk and the first evening stay for now, and will be looked at again when more has been added.
+
+**Checks without the tower,** by the author on 2027-01-02: `npm run check` passed with 826 unit tests and the 6 speed limits, and so did the journey groups `in-walk`, `in-3d` and `in-plan`. The test for the end of the landing fails on the code with the tower. 33 of the 302 homes in the tests still have a filled corner, and the test for their windows fails when the rule behind it is switched off.
 
 **Left as they are:** The trim of the front door is dark in the evening, like a door frame. Cladding at an inner corner can cover up to 15 cm of a window that is that close to it. If parts of a home connect only over the ground outside, one cannot walk between them in an apartment, but the list of rooms still goes there.
 

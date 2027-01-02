@@ -25,7 +25,7 @@ Agreed with Yash on 2026-12-25. Steps 1 to 3 are done. On 2026-12-26 Yash asked 
 11. **Two versions side by side (10).**
 12. **Realistic pictures of the inside.** Still images from the same plan. The first Blender test of the living room was well received.
 13. **The outside, designed again.** An apartment has its building and a street since 2027-01-02. The house is open, until Yash picks one of the references. See below.
-14. **Two levels with stairs,** then irregular sites, roofs and terrain.
+14. **Two levels with stairs,** then irregular sites, roofs and terrain. Yash moved stairs, lifts, shared corridors and buildings with several homes to this step on 2027-01-02. The order proposed for it, with the requirements still to be worked out: (a) two levels with a fixed stair bay kept clear on both floors, a real opening in the upper floor and walking up in 3D; (b) movable stairs, straight, L and U; (c) an optional home lift that uses the same kind of bay, with the shaft size entered by the person because it depends on the maker; (d) whole buildings, with several homes on a floor and a shared corridor, stairs and lift, to be specified before they are built. A [plan](packages/plan/model.ts) holds exactly one level today, so step (a) touches drawing, saving, undo, areas, 3D and walking.
 
 On 2026-12-29 Yash put steps 9 and 10 first. Everything else on the list comes after the first release. Changes in words may later become a paid part. That would need accounts and payments, which are not planned yet.
 
