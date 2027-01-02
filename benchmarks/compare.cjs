@@ -117,8 +117,10 @@ async function around(browser,url){
   const errors=[],it=await studio(browser,url,[],{viewport:{width:1280,height:800}},errors),{p,at,own,list,rows,begin,fill,choose,exact,context}=it;
   try{
     // Somebody who opens another window while the code is still on its way keeps that one, and a second click opens nothing more.
-    await p.route('**/*.js',async route=>{await new Promise(done=>setTimeout(done,500));await route.continue();});
-    const arrived=p.waitForResponse(answer=>answer.url().endsWith('.js'));await at('compare-with').click();await planMenu(p,'new');await arrived;await p.waitForTimeout(700);
+    // The code waits for the other window, however long that takes, and not the other way round.
+    let release;const opened=new Promise(done=>{release=done;});await p.route('**/*.js',async route=>{await opened;await route.continue();});
+    const arrived=p.waitForResponse(answer=>answer.url().endsWith('.js'));await at('compare-with').click();await planMenu(p,'new');await p.locator('#dialog[open]').waitFor();
+    release();await arrived;await p.waitForLoadState('networkidle');await p.waitForTimeout(700);
     assert.equal(await own.count(),0,'Compare stays away from a window that was opened since');await p.keyboard.press('Escape');await p.unroute('**/*.js');
     await at('compare-with').evaluate(button=>{button.click();button.click();});await own.first().waitFor();await p.waitForTimeout(300);
     assert.equal(await own.count(),1,'two clicks open Compare once');await p.keyboard.press('Escape');await own.waitFor({state:'detached'});

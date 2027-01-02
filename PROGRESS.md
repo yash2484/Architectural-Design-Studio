@@ -52,6 +52,8 @@ On the same laptop under load, the pair took up to 33.3 ms between frames at p95
 
 The `compare` journey covers the first and `compare3d` the second. On the reviewed build, `compare` fails.
 
+**Second review, of `f4084d9`: no verdict.** It ended when the laptop went to sleep. Before that, the reviewer saw the new step in `compare` fail with the page slowed fourfold, and once without that. The step held the code back for half a second and expected another window to be open by then. The code now waits for that window. The step passes at normal speed and slowed fourfold, and it fails on a build without the fix for two windows. The app itself did not change.
+
 **Known limits:** A number can lie over the name or area of a room when a change is in the middle of it. In 3D there are no numbers in the picture. A long list starts without marks. Some furniture of a heavily edited home can be listed as removed and new instead of moved.
 
 **Not checked:** Safari, Firefox, a real phone, a screen reader, and a review by someone who did not write it.
