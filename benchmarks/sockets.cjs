@@ -70,7 +70,7 @@ module.exports=async(browser,url)=>{
       await panel('[data-less="0"]');await saved();assert.match(await p.locator('#sockets-body .uses').textContent(),/USB/);
       await panel('#sockets-back');await panel('[data-place=board]');await sheet(p,false);await tap(await screen(1500,300));await saved();
       await sheet(p);assert.equal(await title(),'Switchboard');const lamps=p.locator('#sockets-body [data-runs="0"]'),wires=p.locator('#sockets .wire');
-      const names=await lamps.locator('option').allTextContents();assert.ok(names.length>2,names.join());
+      await lamps.waitFor();const names=await lamps.locator('option').allTextContents();assert.ok(names.length>2,names.join());
       const other=await lamps.evaluate(list=>[...list.options].findIndex((one,i)=>i!==list.selectedIndex&&/^All|Ceiling|Lamp|light/i.test(one.textContent)));
       await lamps.selectOption({index:other});await saved();assert.equal(await lamps.evaluate(list=>list.selectedIndex),other);assert.ok(await wires.count()>0,'lines lead to its lamps');
 
