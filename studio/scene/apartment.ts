@@ -163,11 +163,13 @@ export function apartmentParts({ edges, decks, core, front, stairs }: Surround, 
   });
   /** Pillars stand along the railing. Without one there is another wall. */
   const open = (s: number) => !hides(s) && landing.rails.some(rail => rail.out.x === out.x && rail.out.y === out.y && place(rail.from) <= s && place(rail.to) >= s + 0.2);
+  // One at each end, and the others evenly between them.
+  const first = reach[0] + 0.15, run = reach[1] - 0.35 - first, gaps = Math.max(1, Math.round(run / PILLARS)), pillars = Array.from({ length: gaps + 1 }, (_, i) => first + run * i / gaps).filter(open);
   for (let floor = 1 - UNDER; floor <= top; floor++) {
     const y = floor * STOREY - 0.02;
     for (const s of lamps) { face.bar("lamp", s - 0.07, s + 0.07, y + 2.25, y + 2.5, OUT + 0.02, OUT + 0.14); face.bar("iron", s - 0.09, s + 0.09, y + 2.5, y + 2.53, OUT, OUT + 0.16); }
     face.bar("mat", -0.4, 0.4, y, y + 0.015, OUT + 0.15, OUT + 0.75);
-    for (let s = reach[0] + 0.15; s < reach[1] - 0.2; s += PILLARS) if (open(s)) face.bar("trim", s, s + 0.2, y, y + STOREY - 0.2, deep - 0.3, deep - 0.1);
+    for (const s of pillars) face.bar("trim", s, s + 0.2, y, y + STOREY - 0.2, deep - 0.3, deep - 0.1);
     if (stairs) {
       const wall = onto(stairs.at, stairs.out, { x: stairs.out.y, y: -stairs.out.x });
       wall.bar("door", -0.5, 0.5, y, y + 2.1, OUT, OUT + 0.03);

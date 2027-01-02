@@ -35,10 +35,10 @@ export interface Deck {
   readonly box: Box;
   /** Its open sides, which need a railing. Where it meets another deck one walks on. */
   readonly rails: readonly { readonly from: Point; readonly to: Point; readonly out: Point }[];
-  /** The landing at the front door leads to the stairs. Any other deck is a balcony. */
+  /** Whether it is the landing at the front door. Any other deck is a balcony. */
   readonly landing: boolean;
 }
-/** The building around one apartment. It repeats the outline of the home on every floor, with the stairs beside it. */
+/** The building around one apartment. It repeats the outline of the home on every floor, with the corners that are filled behind the landing. */
 export interface Surround {
   readonly edges: readonly Edge[];
   readonly decks: readonly Deck[];

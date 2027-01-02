@@ -48,6 +48,10 @@ The tests had missed this, because every room in them had one size and no openin
 
 **Checks without the tower,** by the author on 2027-01-02: `npm run check` passed with 826 unit tests and the 6 speed limits, and so did the journey groups `in-walk`, `in-3d` and `in-plan`. The test for the end of the landing fails on the code with the tower. 33 of the 302 homes in the tests still have a filled corner, and the test for their windows fails when the rule behind it is switched off.
 
+**Third review, of `2046e4b`: PASS,** by an Opus 5.6 reviewer that did not write the change, without blocking findings. In 1,492 homes only the tower and what touched it differed from before. Banyan's building is equal. In the app nobody got past either end of the landing of Willow, with the front door on each of its four sides. All 9 GitHub checks passed on the same revision.
+
+It remarked that Willow's landing had a pillar at one end only, which the tower had hidden. The pillars now stand at both ends and evenly between them, and a test checks it. Banyan keeps the same pieces in the same places. Two comments and a sentence in the README of the plan package were corrected as well.
+
 **Left as they are:** The trim of the front door is dark in the evening, like a door frame. Cladding at an inner corner can cover up to 15 cm of a window that is that close to it. If parts of a home connect only over the ground outside, one cannot walk between them in an apartment, but the list of rooms still goes there.
 
 **Not checked:** phones, Safari, Firefox, a weaker laptop, the laptop on battery, and whether the steps in `design/street` work for somebody else. Compare does not show the building in 3D.

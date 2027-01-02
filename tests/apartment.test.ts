@@ -204,12 +204,15 @@ test("with the front door on any side, the landing runs along that whole side an
   const corners = [{ x: 100, y: 100 }, { x: 9100, y: 100 }, { x: 9100, y: 6100 }, { x: 100, y: 6100 }], walls = corners.map((start, i): Wall => ({ id: `w${i}`, start, end: corners[(i + 1) % 4] as Point, thickness: 200 }));
   for (const host of walls) {
     const openings: Opening[] = [{ id: "front", host: host.id, kind: "door", offset: 1500, width: 900 }, ...walls.filter(wall => wall !== host).map(({ id }): Opening => ({ id: `o-${id}`, host: id, kind: "window", offset: 400, width: 1200 }))];
-    const plan: Plan = { revision: 0, level: { id: "level", elevation: 0 }, home: "apartment", walls, openings, rooms: [], items: [] }, { edges, decks, core, stairs } = surroundOf(plan, analyze(plan)) as Surround, [deck] = decks, flat = host.start.y === host.end.y;
+    const plan: Plan = { revision: 0, level: { id: "level", elevation: 0 }, home: "apartment", walls, openings, rooms: [], items: [] }, surround = surroundOf(plan, analyze(plan)) as Surround, { edges, decks, core, stairs, front } = surround, [deck] = decks, flat = host.start.y === host.end.y;
     assert.equal(decks.length, 1);
     assert.deepEqual(flat ? [deck?.box[2], deck?.box[3]] : [deck?.box[3], deck?.box[2]], [flat ? 9200 : 6200, 1900], host.id);
     // Nothing is built beside the home, so the building is exactly as large as the home.
     assert.deepEqual([core, stairs, edges.length], [[], undefined, 4], host.id);
     assert.deepEqual(deck?.rails.filter(({ out }) => (flat ? out.x : out.y) !== 0).map(long), [1900, 1900], `${host.id}: a railing at both ends`);
+    // 25 cm from each end somebody who looks out from the middle of the landing has a pillar in front of them.
+    const [x, y, w, h] = (deck ?? assert.fail()).box, { out } = front ?? assert.fail(), trim = apartmentParts(surround, true).parts.get("trim") as Faces;
+    for (const end of [250, (flat ? w : h) - 250]) assert.ok(looks([(flat ? x + end : x + w / 2) / 1000, 1.5, (flat ? y + h / 2 : y + end) / 1000], out, trim) < 1, `${host.id}: a pillar at both ends`);
   }
 });
 
