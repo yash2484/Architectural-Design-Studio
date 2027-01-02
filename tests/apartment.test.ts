@@ -106,6 +106,25 @@ test("nothing stands right in front of a window or an outside door", () => {
   }
 });
 
+test("no pillar of the landing stands in front of a door to it", () => {
+  let doors = 0;
+  for (const [name, plan, view, surround] of cases) {
+    const { front, decks } = surround, landing = decks.find(one => one.landing);
+    if (!front || !landing) continue;
+    const { out } = front, deep = (out.x ? landing.box[2] : landing.box[3]) / 1000, trim = apartmentParts(surround, true).parts.get("trim") as Faces;
+    for (const one of outward(plan, view)) {
+      const at = { x: one.at.x + out.x * one.off, y: one.at.y + out.y * one.off };
+      if (one.kind === "window" || one.out.x !== out.x || one.out.y !== out.y || !inside(landing.box, { x: at.x + out.x * 5, y: at.y + out.y * 5 })) continue;
+      doors++;
+      for (const part of [-0.48, -0.24, 0.003, 0.24, 0.48]) {
+        const far = looks([(at.x + Math.abs(out.y) * part * one.width) / 1000, 1.5, (at.y + Math.abs(out.x) * part * one.width) / 1000], out, trim);
+        assert.ok(far > deep - 0.05, `${name}: something is ${far.toFixed(2)} m in front of ${one.id}`);
+      }
+    }
+  }
+  assert.ok(doors > 100, `${doors} doors`);
+});
+
 test("the home, its stairs and its decks never share a place, and every open side has a railing", () => {
   for (const [name, , view, { decks, core, edges }] of cases) {
     const all = [...core, ...decks.map(({ box }) => box)];

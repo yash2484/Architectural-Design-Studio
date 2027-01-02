@@ -50,7 +50,9 @@ The tests had missed this, because every room in them had one size and no openin
 
 **Third review, of `2046e4b`: PASS,** by an Opus 5.6 reviewer that did not write the change, without blocking findings. In 1,492 homes only the tower and what touched it differed from before. Banyan's building is equal. In the app nobody got past either end of the landing of Willow, with the front door on each of its four sides. All 9 GitHub checks passed on the same revision.
 
-It remarked that Willow's landing had a pillar at one end only, which the tower had hidden. The pillars now stand at both ends and evenly between them, and a test checks it. Banyan keeps the same pieces in the same places. Two comments and a sentence in the README of the plan package were corrected as well.
+It remarked that Willow's landing had a pillar at one end only, which the tower had hidden. The pillars now stand at both ends and evenly between them, and a test checks it. Two comments and a sentence in the README of the plan package were corrected as well.
+
+**Review of that change, `8b41c30`: FAIL.** The even spacing put a pillar right in front of Willow's front door. The author had looked at the railing and not out of the door. Before, a pillar stood in front of the front door on 127 of the reviewer's 677 landings as well, and with the even spacing on 254. A pillar that would stand in front of a door to the landing now moves beside it, or is left out if there is no place. A new test looks out of every such door, and fails on Willow without the change. Banyan keeps the same pieces in the same places. `npm run check` passed with 827 unit tests and the 6 speed limits.
 
 **Left as they are:** The trim of the front door is dark in the evening, like a door frame. Cladding at an inner corner can cover up to 15 cm of a window that is that close to it. If parts of a home connect only over the ground outside, one cannot walk between them in an apartment, but the list of rooms still goes there.
 

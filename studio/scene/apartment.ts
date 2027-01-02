@@ -149,7 +149,7 @@ export function apartmentParts({ edges, decks, core, front, stairs }: Surround, 
   if (!landing || !front) return { parts, landing: undefined };
   const { at, out } = front, way = { x: out.y, y: -out.x }, face = onto(at, out, way), [x, z, w, d] = landing.box;
   const place = (p: Point) => ((p.x - at.x) * way.x + (p.y - at.y) * way.y) / 1000, reach = [place({ x, y: z }), place({ x: x + w, y: z + d })].sort((a, b) => a - b) as [number, number];
-  const edge = edges.find(one => behind(one) && place(one.from) <= 0 && place(one.to) >= 0), holes = edge?.holes.map(hole => [place(edge.from) + hole.from / 1000, place(edge.from) + hole.to / 1000] as const) ?? [];
+  const edge = edges.find(one => behind(one) && place(one.from) <= 0 && place(one.to) >= 0), holes = edge?.holes.map(hole => [place(edge.from) + hole.from / 1000, place(edge.from) + hole.to / 1000, hole.kind] as const) ?? [];
   const free = (s: number) => s > reach[0] + 0.3 && s < reach[1] - 0.3 && holes.every(([from, to]) => s < from - 0.3 || s > to + 0.3);
   /** The place on the wall nearest to a wish where nothing else is. */
   const near = (wish: number) => Array.from({ length: 24 }, (_, i) => wish + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.3).find(free);
@@ -163,8 +163,11 @@ export function apartmentParts({ edges, decks, core, front, stairs }: Surround, 
   });
   /** Pillars stand along the railing. Without one there is another wall. */
   const open = (s: number) => !hides(s) && landing.rails.some(rail => rail.out.x === out.x && rail.out.y === out.y && place(rail.from) <= s && place(rail.to) >= s + 0.2);
-  // One at each end, and the others evenly between them.
-  const first = reach[0] + 0.15, run = reach[1] - 0.35 - first, gaps = Math.max(1, Math.round(run / PILLARS)), pillars = Array.from({ length: gaps + 1 }, (_, i) => first + run * i / gaps).filter(open);
+  // One at each end and the others evenly between them. Whoever would stand in front of a door moves beside it, or stays away if there is no place.
+  const first = reach[0] + 0.15, run = reach[1] - 0.35 - first, gaps = Math.max(1, Math.round(run / PILLARS)), doors = holes.filter(([, , kind]) => kind !== "window");
+  const beside = (wish: number) => Array.from({ length: 50 }, (_, i) => wish + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.1)
+    .find(s => Math.abs(s - wish) <= Math.max(0, run / gaps / 2 - 0.2) && s >= first && s <= first + run && doors.every(([from, to]) => s + 0.3 < from || s - 0.1 > to));
+  const pillars = Array.from({ length: gaps + 1 }, (_, i) => beside(first + run * i / gaps)).filter(s => s !== undefined).filter(open);
   for (let floor = 1 - UNDER; floor <= top; floor++) {
     const y = floor * STOREY - 0.02;
     for (const s of lamps) { face.bar("lamp", s - 0.07, s + 0.07, y + 2.25, y + 2.5, OUT + 0.02, OUT + 0.14); face.bar("iron", s - 0.09, s + 0.09, y + 2.5, y + 2.53, OUT, OUT + 0.16); }
