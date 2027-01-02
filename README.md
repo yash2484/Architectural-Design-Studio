@@ -70,6 +70,7 @@ The studio is made for a desktop first. On a small screen you can still view, ed
 | Furniture | Place 46 kinds of object with a preview that finds the wall, search them by name, and see a warning when one overlaps a wall, a door swing or another object |
 | 3D view | Select, move, turn, copy and delete furniture, and edit walls and openings by number |
 | Walk | Start at the best view of a room, go outside through the front door, and explore at eye level with the keyboard, a mouse or touch, with walls and furniture in your way as in a real home, and a small plan to find your way, by day or in the evening with the lamps on |
+| Apartment | Say that a home is an apartment. It then stands on the third floor of a building that follows your plan, with a landing at the front door and a street outside the windows, by day and in the evening |
 | Finishes | Choose floors, walls, fabrics, woods and worktops for each room and object |
 | Switches and sockets | Get them suggested for your furniture or place them yourself, see each wall straight on, choose what every switch turns on, and get told when furniture hides a socket. Plates are the Indian kind |
 | Units | Read and type every length in millimetres, or in feet and inches |
@@ -83,7 +84,7 @@ The studio is made for a desktop first. On a small screen you can still view, ed
 
 You can draw, furnish, edit, walk through, print and save a home today. Next are tests on real phones, in other browsers and with five people who have not seen the studio before. They decide when it stops being an early version.
 
-[PROJECT.md](PROJECT.md#order-of-the-next-features) has the full order after that. It includes [changes asked for in words](design/WORDS.md), two versions side by side, a new outside view and homes with two levels.
+[PROJECT.md](PROJECT.md#order-of-the-next-features) has the full order after that. It includes [changes asked for in words](design/WORDS.md), houses with a real outside and homes with two levels.
 
 ## How it works
 
@@ -100,7 +101,7 @@ flowchart LR
 The [plan engine](packages/plan/README.md) stores walls, openings, rooms and furniture in millimetres. It finds the rooms from the connected walls and checks each edit before the studio saves it. Edits in 3D go through the same engine, so moving a sofa there saves the same plan as moving it in Plan.
 
 - **TypeScript and Vite** for the app, with no interface framework.
-- **SVG** for the plan and **Three.js** for the 3D view. Code generates the furniture models and textures, so there are no model files to download.
+- **SVG** for the plan and **Three.js** for the 3D view. Code generates the furniture models and their textures. The street around an apartment is [twelve rendered pictures](design/street/README.md), loaded when a walk needs them.
 - **IndexedDB** for projects and their history.
 
 ### Speed
@@ -159,7 +160,7 @@ Read [PROJECT.md](PROJECT.md) for scope, [PRODUCT.md](PRODUCT.md) for goals, [CO
 
 ## Limits
 
-- Homes have one level, without a roof or a designed outside.
+- Homes have one level. An apartment gets a building and a street, the same one for every home. A house stands on plain ground without a roof.
 - We test in Chromium on Windows and Linux, with touch simulated at phone size. Real phones and tablets, Firefox and Safari have had little testing.
 - The DXF drawing opens in LibreCAD. We have not tried AutoCAD. Its measurements are lines and text, so they do not follow when someone stretches the drawing.
 - Switches and sockets are positions and wishes. The studio knows no wires, loads or electrical rules, and an electrician has not checked its usual heights.

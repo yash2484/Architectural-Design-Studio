@@ -84,9 +84,13 @@ export interface Plate {
   readonly suggested?: true;
 }
 
+export type HomeKind = "house" | "apartment";
+
 export interface Plan {
   readonly revision: number;
   readonly level: { readonly id: string; readonly elevation: number };
+  /** What the home is. An apartment is one floor of a building, with air around it. Plans saved before the mark have none. */
+  readonly home?: HomeKind;
   readonly walls: readonly Wall[];
   readonly openings: readonly Opening[];
   readonly rooms: readonly Room[];

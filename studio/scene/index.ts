@@ -16,6 +16,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { isApartment, surroundOf } from "../../packages/plan/apartment.ts";
 import { analyze } from "../../packages/plan/engine.ts";
 import type { Plan, Point } from "../../packages/plan/model.ts";
 import { walkable } from "../../packages/plan/walk.ts";
@@ -29,6 +30,8 @@ import { Ground, groundReach } from "./ground.ts";
 import { mountHands, type SceneApp } from "./hands.ts";
 import { Inside } from "./inside.ts";
 import { ghostShape, type Marked, Marks } from "./marks.ts";
+import { STREET } from "./apartment.ts";
+import { Street } from "./street.ts";
 import { aimSun, sunlight } from "./sun.ts";
 import { Walk, type WalkApp } from "./walk.ts";
 
@@ -276,6 +279,23 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   let interior: Inside | undefined;
   let within = false;
   let evening = false;
+  /** What lies around an apartment. Nothing of it exists before one is shown. */
+  let street: Street | undefined;
+  const around = () => {
+    const { shown } = model, bounds = model.building?.bounds, surround = shown && bounds && !bounds.isEmpty() ? surroundOf(shown.plan, shown.view) : undefined;
+    if (shown && surround && bounds) {
+      street ??= new Street(() => { if (within) interior?.lookOut(); requestRender(); });
+      street.near.evening = evening;
+      street.show(within ? "near" : "below", surround, bounds, shown.plan.level.elevation / 1000);
+      if (within) { scene.add(street.near.group); void street.fetch(evening); }
+      else { street.near.group.removeFromParent(); outside.add(street.below.group); }
+    } else {
+      street?.near.group.removeFromParent();
+      street?.below.group.removeFromParent();
+    }
+    if (interior) interior.street = surround && street;
+    return surround !== undefined;
+  };
   /** Shows the inside with all of its shaders started together, so they are made while the light is worked out. */
   const furnish = (rooms: Inside) => rooms.show(model, () => renderer.compile(rooms.group, camera, scene));
   /** Makes the shaders that may be needed next while nothing else happens: those of a walk, then those of the evening. */
@@ -307,12 +327,14 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     if (on) {
       interior ??= new Inside();
       interior.evening = evening;
+      around();
       scene.add(interior.group);
       furnish(interior);
       ahead(!evening);
     } else if (interior) {
       interior.group.removeFromParent();
       interior.leave();
+      stage();
       renderer.shadowMap.needsUpdate = true;
     }
     requestRender();
@@ -360,10 +382,11 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     else sphere.set(new Vector3(), 5);
     sphere.radius = Math.max(sphere.radius, 1);
     const radius = sphere.radius;
-    ground.place(sphere, bounds && !bounds.isEmpty() ? bounds.min.y : 0);
+    const foot = around() ? shown.plan.level.elevation / 1000 + STREET : undefined;
+    ground.place(sphere, foot ?? (bounds && !bounds.isEmpty() ? bounds.min.y : 0));
     controls.cursor.copy(sphere.center);
     controls.maxTargetRadius = radius;
-    aimSun(sun, sphere, bounds);
+    aimSun(sun, sphere, bounds, foot);
     renderer.shadowMap.needsUpdate = true;
   };
 
@@ -444,6 +467,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
     sun.shadow.dispose();
     sun.shadow.map = sun.shadow.mapPass = null;
     interior?.lost();
+    street?.free();
     if (frame) win.cancelAnimationFrame(frame);
     win.cancelAnimationFrame(finishing);
     frame = finishing = 0;
@@ -471,9 +495,10 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
   return {
     update(next: Plan, view?: View) {
       if (disposed) return;
-      const changed = model.update(next, view);
+      // The same walls can become an apartment, with other things around them.
+      const moved = isApartment(next) !== isApartment(shown.plan), changed = model.update(next, view);
       shown = { plan: next, view };
-      if (!changed) return;
+      if (!changed && !moved) return;
       if (walk.on) walk.change(floor(), next.level.elevation);
       marks.refresh(model.building);
       stage();
@@ -538,6 +563,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       // Nothing may be drawn with half of each time of day. Without a graphics context the new one comes with the next.
       if (!within || !interior) return;
       interior.evening = on;
+      around();
       if (lost) return;
       furnish(interior);
       requestRender();
@@ -577,6 +603,7 @@ export function mountScene(container: HTMLElement, plan: Plan, app: SceneApp = N
       spot.material.dispose();
       ground.dispose();
       interior?.dispose();
+      street?.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

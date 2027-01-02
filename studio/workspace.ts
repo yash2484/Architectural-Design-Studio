@@ -8,8 +8,10 @@ import {wallLengthEdits} from '../packages/plan/dimensions.ts';
 import {hangs,rotateFurniture} from '../packages/plan/furniture.ts';
 import {type FinishUse,finishLabel} from '../packages/plan/finishes.ts';
 import {axis,contains,labelPoint} from '../packages/plan/geometry.ts';
-import {roomId,waysOut} from '../packages/plan/walk.ts';
-import type {Item,Opening,Plan,Plate,Point,Wall} from '../packages/plan/model.ts';
+import {roomId} from '../packages/plan/walk.ts';
+import {isApartment} from '../packages/plan/apartment.ts';
+import {waysOut} from '../packages/plan/ways-out.ts';
+import type {HomeKind,Item,Opening,Plan,Plate,Point,Wall} from '../packages/plan/model.ts';
 import {plateProblems,plateSpot,type PlateProblem} from '../packages/plan/plates.ts';
 import {type FurnitureCatalogEntry,furnitureArtDefinitions,isEarlierWillow,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
@@ -225,6 +227,7 @@ function paint(){
   el('interior').style.display=input('art').checked&&reference?'':'none';
   input('art').closest('label')?.toggleAttribute('hidden',!reference);
   svg.classList.toggle('draft',input('draft').checked);showBegin();keepField();
+  for(const one of homeKinds)one.checked=one.value===(isApartment(doc.plan)?'apartment':'house');
   // The heading follows a drag, so that a turned bed does not keep its old size there.
   const heading=element.selectedOptions[0];
   if(heading?.value&&heading.value===selected){const text=caption(plan,selected);if(heading.text!==text)heading.text=text;}
@@ -671,6 +674,15 @@ function chooseFinish(id:string,use:FinishUse,name:string):string{
   done(`${objectName(doc.plan,id)} · ${finishLabel(use,name)} ${{floor:'floor',walls:'walls',fabric:'fabric',wood:'wood',worktop:'worktop'}[use]} saved`);
   return '';
 }
+/** Whether the home is a house or an apartment. It decides what lies around it in 3D and in a walk. */
+const homeKinds=document.querySelectorAll<HTMLInputElement>('[name=home]');
+for(const one of homeKinds)one.onchange=()=>{
+  const home:HomeKind=one.value==='apartment'?'apartment':'house';
+  settle();
+  save(record(doc,applyEdit(doc.plan,{type:'setHome',home},doc.plan.revision)));
+  if(home==='apartment')done('This home is an apartment now','3D shows its building, and Walk the street');
+  else done('This home is a house now');
+};
 const options=mountToolOptions(el('tool-options'),why=>error(why),()=>{select(selected);focusDrawing();});
 const finishes=mountFinishes(el('finishes'),chooseFinish);
 function inspect(){

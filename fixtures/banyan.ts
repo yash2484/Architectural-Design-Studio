@@ -252,6 +252,7 @@ const items: readonly Placed[] = [
 export const banyanPlan: Plan = {
   revision: 0,
   level: { id: "ground", elevation: 0 },
+  home: "apartment",
   walls,
   openings,
   rooms,

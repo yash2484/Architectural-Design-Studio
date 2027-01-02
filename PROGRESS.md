@@ -1,8 +1,64 @@
 # Project progress
 
-**Now:** Compare is in the header and New plan in the menu beside the plan's name, as Yash chose. The first independent review of PR 20 failed it for one fault, which is fixed. A second review comes next, and it is not live.
-**Next:** The apartment street in the real app, with a check that measures its speed and without the three speed fixes. Yash wants to see the numbers first. Then walls from a floor plan picture.
-**Waiting on you:** Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Now:** The building and the street around an apartment are in PR 21, which is not live. The stair tower is left out since 2027-01-02, and a third independent review looks at that change. Compare is live since PR 20 was merged on 2027-01-02.
+**Next:** Merge PR 21 after Yash's yes. Then changes in words, and walls from a floor plan picture.
+**Waiting on you:** A yes to merge PR 21 when its review has passed. Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+
+## 2027-01-02 — The apartment and its street in the app
+
+Yash approved the street of the second trial for the app, for any flat, and asked for a speed check first. The speed fixes that were discussed are not built.
+
+**Built:**
+
+- A plan says whether it is a house or an apartment. The choice is under Properties, it is saved and it can be undone. Banyan is an apartment, and so is an older plan with the wall `neighbour`.
+- The building follows the plan: its walls and windows, a landing with a railing at the front door, balconies at other outside doors, and stairs. `packages/plan/apartment.ts` works out where they go, and `walk.ts` stops people at the railing.
+- In 3D the floors below the home show. In a walk there are two floors above as well, and the street in six pictures for the day and six for the evening. They load when a walk needs them, and a plain sky shows until then or if they fail.
+- `design/street` has the scripts and the sources of the pictures.
+
+**Checks by the author,** on this laptop in Chromium 145: `npm run check` passed with 821 unit tests and the 6 speed limits, and so did the journey groups `in-walk`, `in-3d` and `in-plan`, one after another. The new part `apartment` runs at 1280 and 390 px. While it was written it found that the choice did nothing in an open 3D view, which is fixed. `tests/apartment.test.ts` checks the building around Banyan, Willow, two suggested layouts and the homes it generates, for instance that nothing stands in front of a window.
+
+**Speed,** with `npm run bench:street`: Banyan as a house and as an apartment in one build, 1504 × 900 at a pixel ratio of 1.5, Intel Iris Xe, plugged in, Chromium without a window. The processor was 17 to 18% busy before the start. Each range is over four runs, or two where the table says so.
+
+| | House | Apartment |
+| --- | --- | --- |
+| Between pictures while turning, half of them | 16.6 to 16.7 ms | 16.5 to 16.7 ms |
+| Between pictures while turning, 95% | 17.5 to 18.4 ms | 17.6 to 20.2 ms |
+| One picture when the script waits for the graphics card, half of them | 7.3 to 16.1 ms | 9.2 to 16.5 ms |
+| Longest freeze at the first evening | 62 to 144 ms | 651 to 875 ms |
+| Longest freeze at later evenings | 25 to 35 ms | 31 to 47 ms |
+| Longest freeze at the start of the first walk, two runs | 1493 to 2432 ms | 1826 to 2304 ms |
+| From Walk until the street shows | | 2.1 to 3.8 s |
+| The same at 10 Mbit/s, two runs | | 4.4 to 4.7 s |
+| Pictures of the street on the graphics card, calculated | 0 MB | 134 MB for the day, 268 MB with the evening |
+
+The freeze at the start of a walk does not come from the street, because a house has it too.
+
+**Independent review of `5670a5b`: FAIL.** A non-author Opus 5.6 reviewer ran the checks and three journeys, 397 homes it generated and 15 odd ones in the app. The choice, houses as before and the looks passed. Its blocking findings, and what was done:
+
+- People walked through the railings of two balconies that touched. Decks that meet are one floor now, without a railing between them.
+- With two outside doors close together, the second one opened half onto nothing. Each door gets its whole balcony, and what two doors need is shared.
+- The stairs could fill a recess right up to a window, which then showed only bricks. They keep 2.5 m away, as the stair tower did already.
+- When a picture of the bricks did not arrive, the walls stayed black until a reload. They have a plain colour until it is there, and the next walk asks again.
+
+The tests had missed this, because every room in them had one size and no opening was near a corner. Both vary now, and seven of the 13 tests fail on the reviewed code. They also passed once on 3,000 homes instead of 300. The journey `apartment` covers the black walls and fails on the reviewed code.
+
+**Second review, of `012ed5c`: PASS,** by the same reviewer, without blocking findings. In 594 homes it generated, no door was half covered, every open side of a deck had a railing and no stairs stood within 2.5 m in front of an opening. Banyan and Willow as apartments gave the same pictures as before the fixes. Its remarks are left as they are: joined balconies in tight recesses can have pieces of 5 to 40 cm (40 of 594 homes), and 10 of 594 homes lost the door to the stairs, because the stairs found no place that is far enough from the windows.
+
+**Yash tried it** on 2027-01-02. The building and the street are all right for now. In Willow the stair tower looked odd in 3D, and from three pictures Yash chose to leave it out. The landing ends in a railing now, and the building is as large as the home. Banyan keeps its stairs, because they fill a free corner. Stairs, lifts, a shared corridor and buildings with several homes come with item 14 of `PROJECT.md`. The freezes at the first walk and the first evening stay for now, and will be looked at again when more has been added.
+
+**Checks without the tower,** by the author on 2027-01-02: `npm run check` passed with 826 unit tests and the 6 speed limits, and so did the journey groups `in-walk`, `in-3d` and `in-plan`. The test for the end of the landing fails on the code with the tower. 33 of the 302 homes in the tests still have a filled corner, and the test for their windows fails when the rule behind it is switched off.
+
+**Third review, of `2046e4b`: PASS,** by an Opus 5.6 reviewer that did not write the change, without blocking findings. In 1,492 homes only the tower and what touched it differed from before. Banyan's building is equal. In the app nobody got past either end of the landing of Willow, with the front door on each of its four sides. All 9 GitHub checks passed on the same revision.
+
+It remarked that Willow's landing had a pillar at one end only, which the tower had hidden. The pillars now stand at both ends and evenly between them, and a test checks it. Two comments and a sentence in the README of the plan package were corrected as well.
+
+**Review of that change, `8b41c30`: FAIL.** The even spacing put a pillar right in front of Willow's front door. The author had looked at the railing and not out of the door. Before, a pillar stood in front of the front door on 127 of the reviewer's 677 landings as well, and with the even spacing on 254. A pillar that would stand in front of a door to the landing now moves beside it, or is left out if there is no place. A new test looks out of every such door, and fails on Willow without the change. Banyan keeps the same pieces in the same places. `npm run check` passed with 827 unit tests and the 6 speed limits, and so did the journey groups `in-walk` and `in-3d`.
+
+GitHub then failed the part `sockets` once. The panel is called Switchboard already while one chooses a place for it, so the journey read the list of lamps before the board stood. With a tap that comes 1.5 seconds late the old step fails at the same line, and the corrected one, which waits for the list, passes. The app did not change for this.
+
+**Left as they are:** The trim of the front door is dark in the evening, like a door frame. Cladding at an inner corner can cover up to 15 cm of a window that is that close to it. If parts of a home connect only over the ground outside, one cannot walk between them in an apartment, but the list of rooms still goes there.
+
+**Not checked:** phones, Safari, Firefox, a weaker laptop, the laptop on battery, and whether the steps in `design/street` work for somebody else. Compare does not show the building in 3D.
 
 ## 2027-01-02 — Outside, second trial
 
@@ -51,6 +107,8 @@ On the same laptop under load, the pair took up to 33.3 ms between frames at p95
 3. An unused type is gone, and the rule for an earlier Willow is in one place.
 
 The `compare` journey covers the first and `compare3d` the second. On the reviewed build, `compare` fails.
+
+**Third run, on `d0af6f6`: PASS,** by the reviewer of the run below, without blocking findings. The new step passed 34 of 34 times, also slowed down to a twentieth, and failed 4 of 4 times on a build with the fault. One remark is left as it is: a menu that is opened while Compare still loads closes when Compare opens.
 
 **Second review, of `f4084d9`: no verdict.** It ended when the laptop went to sleep. Before that, the reviewer saw the new step in `compare` fail with the page slowed fourfold, and once without that. The step held the code back for half a second and expected another window to be open by then. The code now waits for that window. The step passes at normal speed and slowed fourfold, and it fails on a build without the fix for two windows. The app itself did not change.
 

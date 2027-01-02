@@ -1,4 +1,5 @@
 import type {Change,Comparison,Face,ItemChange,ItemSeen,Link,OpeningChange,OpeningSeen,RoomChange,Shift,Side,WallChange,WallSeen} from '../../packages/compare/index.ts';
+import {isApartment} from '../../packages/plan/apartment.ts';
 import {finishLabel} from '../../packages/plan/finishes.ts';
 import {furnitureName} from '../furnishings.ts';
 import {listed,objectName,openingPlace,roomNames} from '../plan/names.ts';
@@ -120,7 +121,8 @@ export function insteadOfList({a,b,same,changes}:Comparison):string{
   if(!a.plan.walls.length&&!b.plan.walls.length&&!changes.length)return 'Both plans are still empty, so there is nothing to compare yet.';
   if(!a.plan.walls.length!==!b.plan.walls.length)return `The ${a.plan.walls.length?'second':'first'} plan has no walls yet, so there is no list of single changes.`;
   if(!same)return 'These two are laid out differently, so there is no list of single changes. Compare the rooms above.';
-  return changes.length?'':'Nothing is different. Both plans are the same.';
+  if(changes.length)return '';
+  return isApartment(a.plan)===isApartment(b.plan)?'Nothing is different. Both plans are the same.':'One is a house and the other an apartment. Nothing else is different.';
 }
 
 /** What the second area has more or less than the first, from the numbers as they are shown, so that the reader's own sum agrees. Empty if both look the same. */

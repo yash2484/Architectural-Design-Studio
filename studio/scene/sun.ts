@@ -18,8 +18,8 @@ export function sunlight(): DirectionalLight {
   return sun;
 }
 
-/** Puts the sun over a home. It is fixed to the building, so its shadows only change with the geometry. */
-export function aimSun(sun: DirectionalLight, sphere: Sphere, bounds: Box3 | undefined) {
+/** Puts the sun over a home. It is fixed to the building, so its shadows only change with the geometry. What casts a shadow can reach down to `foot` metres, and the home itself ends at its bounds. */
+export function aimSun(sun: DirectionalLight, sphere: Sphere, bounds: Box3 | undefined, foot?: number) {
   const radius = sphere.radius;
   sun.position.copy(sphere.center).addScaledVector(SUN, radius * 3);
   sun.target.position.copy(sphere.center);
@@ -30,7 +30,9 @@ export function aimSun(sun: DirectionalLight, sphere: Sphere, bounds: Box3 | und
   shadow.position.copy(sun.position);
   shadow.lookAt(sphere.center);
   shadow.updateMatrixWorld();
-  const seen = new Box3().copy(bounds && !bounds.isEmpty() ? bounds : new Box3().setFromCenterAndSize(sphere.center, new Vector3(1, 1, 1))).applyMatrix4(shadow.matrixWorldInverse);
+  const seen = new Box3().copy(bounds && !bounds.isEmpty() ? bounds : new Box3().setFromCenterAndSize(sphere.center, new Vector3(1, 1, 1)));
+  if (foot !== undefined) seen.min.y = Math.min(seen.min.y, foot);
+  seen.applyMatrix4(shadow.matrixWorldInverse);
   const wide = (seen.max.x - seen.min.x) / 2 + SOFT_M, high = (seen.max.y - seen.min.y) / 2 + SOFT_M, x = (seen.max.x + seen.min.x) / 2, y = (seen.max.y + seen.min.y) / 2;
   // A long narrow home keeps shadows that are about as soft along it as across.
   const across = Math.max(wide, high / 1.6), up = Math.max(high, wide / 1.6);
