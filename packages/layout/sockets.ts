@@ -21,7 +21,7 @@ export const USUAL_MM = {
 // What a room is for -------------------------------------------------------------------------------
 
 export type Use = "bedroom" | "bath" | "kitchen" | "living" | "hall";
-const NAMED: Readonly<Record<Use, RegExp>> = {
+export const NAMED: Readonly<Record<Use, RegExp>> = {
   bedroom: /bed|guest room|kids|children|nursery/i, bath: /bath|toilet|\bwc\b|wash ?room|shower|powder/i, kitchen: /kitchen|pantry/i, living: /living|lounge|sitting|drawing|family|\btv\b/i, hall: /\bhall\b|hallway|entry|entrance|foyer|corridor|passage|lobby/i,
 };
 const SHOWN: Readonly<Record<Exclude<Use, "hall">, readonly FurnitureKind[]>> = { bedroom: ["bed"], bath: ["toilet", "shower", "bathtub"], kitchen: ["hob-counter", "sink-counter"], living: ["sofa"] };

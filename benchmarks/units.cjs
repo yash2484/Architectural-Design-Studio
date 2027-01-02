@@ -92,7 +92,7 @@ module.exports=async(browser,url)=>{
           return {found,count:texts.length};
         });
         await p.emulateMedia({media:null});assert.ok(amiss.count>30);assert.deepEqual(amiss.found,[]);await p.keyboard.press('Escape');
-        await at('new').click();await at('confirm').click();await saved();await at('take-out').click();
+        await planMenu(p,'new');await at('confirm').click();await saved();await at('take-out').click();
         assert.match(await out.locator('.preview').textContent(),/nothing to print yet/);for(const name of ['print','png','dxf'])assert.ok(await out.locator(`.${name}`).isDisabled(),name);
       }
       // A home with switches and sockets has more pages.

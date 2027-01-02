@@ -11,7 +11,7 @@ import {axis,contains,labelPoint} from '../packages/plan/geometry.ts';
 import {roomId,waysOut} from '../packages/plan/walk.ts';
 import type {Item,Opening,Plan,Plate,Point,Wall} from '../packages/plan/model.ts';
 import {plateProblems,plateSpot,type PlateProblem} from '../packages/plan/plates.ts';
-import {type FurnitureCatalogEntry,furnitureArtDefinitions,willowCompanions} from './furnishings.ts';
+import {type FurnitureCatalogEntry,furnitureArtDefinitions,isEarlierWillow,willowCompanions} from './furnishings.ts';
 import {mountFurniturePanel} from './furnishings/panel.ts';
 import {randomId} from './id.ts';
 import {leftBehind} from './plan/against.ts';
@@ -144,7 +144,7 @@ function describe(){
   note(what);
 }
 /** Unlike an error, a notice stays until its own topic is settled, whatever is selected or shown meanwhile. */
-function notify(topic:'storage'|'model'|'backup'|'deleted',text='',actions:[label:string,run:()=>unknown][]=[]){
+function notify(topic:'storage'|'model'|'compare'|'backup'|'deleted',text='',actions:[label:string,run:()=>unknown][]=[]){
   const old=el('notices').querySelector(`[data-topic=${topic}]`),focused=old?.contains(document.activeElement);
   const press=(b:HTMLButtonElement,run:()=>unknown)=>{
     // A disabled button would drop the keyboard focus, so a repeated press is ignored instead.
@@ -221,8 +221,7 @@ function paint(){
   if(preview)left=noLongerTouches(plan,leftBehind(saved(),preview));
   warn(warnings);
   // Only an earlier Willow has pieces that are drawn but are not objects.
-  const reference=!doc.plan.furnished&&['north','east','south','west','hall-top','hall-bottom','partition','bath-wall']
-    .every(id=>doc.plan.walls.some(wall=>wall.id===id));
+  const reference=isEarlierWillow(doc.plan);
   el('interior').style.display=input('art').checked&&reference?'':'none';
   input('art').closest('label')?.toggleAttribute('hidden',!reference);
   svg.classList.toggle('draft',input('draft').checked);showBegin();keepField();
@@ -932,6 +931,26 @@ el('plan-menu').addEventListener('beforetoggle',()=>{
   const only=doc.branches.length<2;
   button('remove').disabled=only;el('only').hidden=!only;button('deleted').hidden=!deleted.length;
 });
+/** Two plans next to each other, in a window over this page. Everything here stays as it is until someone goes on with one of them. */
+async function showCompare(){
+  const open=await import('./compare/index.ts').then(({open})=>open,()=>undefined);
+  if(!open){
+    notify('compare','Compare could not be loaded. You can keep working, or reload the page to try again. Saved work is kept when you reload.',[['Reload to try again',reload],['Close',()=>notify('compare')]]);
+    return;
+  }
+  notify('compare');
+  // A second click came while the code was loading, or something else was opened since. What is open stays on top.
+  if(document.querySelector('dialog[open]'))return;
+  settle();
+  open({versions:doc.branches.map(({name,steps,cursor})=>({name,plan:steps[cursor] as Plan})),active:doc.active,mode:model?'3d':'plan',
+    work(index,mode){
+      if(index!==doc.active)openPlan(activate(doc,index));
+      if(mode==='plan')showPlan();else if(walking)endWalk();else{void openModel().then(shown=>{if(shown)focusDrawing();});return;}
+      focusDrawing();
+    },
+    copy:()=>button('copy').click()});
+}
+button('compare-with').onclick=()=>void showCompare();
 button('remove').onclick=()=>{
   const at=doc.active,gone=doc.branches[at];
   if(!gone)return;

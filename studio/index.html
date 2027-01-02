@@ -4,7 +4,7 @@
   <title>Architectural Design Studio</title>
   <meta name="description" content="Draw a home in your browser, furnish it, edit it in 3D and walk through it at eye level. No account needed.">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css"><link rel="stylesheet" href="/trace.css"><link rel="stylesheet" href="/sockets.css">
+  <link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/suggest.css"><link rel="stylesheet" href="/export.css"><link rel="stylesheet" href="/trace.css"><link rel="stylesheet" href="/sockets.css"><link rel="stylesheet" href="/compare.css">
   <script type="module" src="/workspace.ts"></script>
 </head><body>
 <a class="skip" href="#drawing">Skip to the picture</a>
@@ -14,15 +14,15 @@
   <div class="own">
   <button type="button" id="home" aria-label="Start screen" title="Start screen"><svg aria-hidden="true" class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21V8L12 2l10 6v13H2Zm7 0V10h13M15 10v6h7"/></svg></button>
   <select id="project" aria-label="Plan"></select>
-  <button type="button" id="plan-options" popovertarget="plan-menu" aria-label="Rename, copy or delete this plan" title="Rename, copy or delete this plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+  <button type="button" id="plan-options" popovertarget="plan-menu" aria-label="Start a new plan, or rename, copy or delete this one" title="Start a new plan, or rename, copy or delete this one"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
   <div class="history"><button type="button" id="undo" aria-label="Undo" aria-keyshortcuts="Control+Z"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5L3 11l6 6M3 11h11q6 0 6 8"/></svg><span class="tip" aria-hidden="true">Undo <kbd>Ctrl + Z</kbd></span></button><button type="button" id="redo" aria-label="Redo" aria-keyshortcuts="Control+Y"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l6 6-6 6M21 11H10q-6 0-6 8"/></svg><span class="tip" aria-hidden="true">Redo <kbd>Ctrl + Y</kbd></span></button></div>
-  <button type="button" id="new" aria-label="New plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New plan</span></button>
+  <button type="button" id="compare-with" aria-label="Compare with another plan" title="Compare with another plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 4v16"/></svg><span>Compare</span></button>
   </div>
   <div class="modes"><button type="button" id="plan" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 11h8V4M12 20v-5"/></svg>Plan</button><button type="button" id="model" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button><button type="button" id="walk" aria-pressed="false" title="Walk through the home at eye level"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 5.6a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M8 21.5l2.8-5.7-.6-5.6 1.7-2.4 2.3 3 3 1M10.8 8.2L7.6 10l-.8 3.2M10.9 14.4l3.4 2.6 1.2 4.5"/></svg>Walk</button></div>
   <div class="actions"><small id="saved">Opening…</small><div class="transfers"><button type="button" id="files" popovertarget="files-menu">Files<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4"/></svg></button><button type="button" id="take-out">Export</button></div><button type="button" id="help">Help</button></div>
 </header>
 <div id="files-menu" popover><button type="button" id="import-plan">Import floor plan…</button><button type="button" id="backup">Open Studio backup…</button><hr><button type="button" id="download">Download project</button><button type="button" id="recover">Recover saved copies…</button></div>
-<div id="plan-menu" popover><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="menu-export">Print or export</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
+<div id="plan-menu" popover><button type="button" id="new">New plan</button><button type="button" id="rename">Rename</button><button type="button" id="copy">Make a copy</button><button type="button" id="menu-export">Print or export</button><button type="button" id="remove">Delete</button><p id="only" hidden>The only plan cannot be deleted.</p><button type="button" id="deleted" hidden>Deleted plans</button><hr><button type="button" id="again">Start screen</button><button type="button" id="menu-help">Help and keys</button></div>
 <main>
   <nav aria-label="Drawing tools">
     <fieldset aria-label="Navigate" id="navigate"></fieldset>

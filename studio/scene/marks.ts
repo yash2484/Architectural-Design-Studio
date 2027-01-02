@@ -5,7 +5,7 @@ import type { Building, Piece } from "./building.ts";
 import { lineGeometry, lineMaterial } from "./lines.ts";
 
 /** The blue of a selection in the plan. */
-const BLUE = 0x2056d9;
+export const BLUE = 0x2056d9;
 /** What lies flatter than this gets an outline instead of a box. */
 const FLAT_M = 0.05;
 
@@ -77,10 +77,10 @@ class Mark {
   readonly #tint: number;
   #key: string | undefined;
 
-  constructor({ width, casing, behind, front, fill }: Style, order: number, size: Vector2) {
-    const materials = [...(behind ? [lineMaterial({ color: BLUE, width, opacity: behind, through: true }, size)] : []),
-      ...(casing ? [lineMaterial({ color: 0xffffff, width: casing, opacity: 0.85 }, size)] : []), lineMaterial({ color: BLUE, width, opacity: front }, size)];
-    const tint = new MeshBasicMaterial({ color: BLUE, opacity: fill, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 });
+  constructor({ width, casing, behind, front, fill }: Style, order: number, size: Vector2, color: number) {
+    const materials = [...(behind ? [lineMaterial({ color, width, opacity: behind, through: true }, size)] : []),
+      ...(casing ? [lineMaterial({ color: 0xffffff, width: casing, opacity: 0.85 }, size)] : []), lineMaterial({ color, width, opacity: front }, size)];
+    const tint = new MeshBasicMaterial({ color, opacity: fill, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 });
     this.materials = [...materials, tint];
     this.#tint = fill;
     this.#fill = new Mesh(new BufferGeometry(), tint);
@@ -132,12 +132,17 @@ export class Marks {
   readonly group = new Group();
   /** The picture in the pixels that line widths are given in. */
   readonly size = new Vector2(1, 1);
-  readonly #selected = new Mark(SELECTED, 20, this.size);
-  readonly #hovered = new Mark(HOVERED, 10, this.size);
-  readonly #ghost = new Mark(COMING, 30, this.size);
+  readonly #selected: Mark;
+  readonly #hovered: Mark;
+  readonly #ghost: Mark;
   #ids: Marked = {};
 
-  constructor() { this.group.add(this.#hovered.group, this.#selected.group, this.#ghost.group); }
+  constructor(color = BLUE) {
+    this.#selected = new Mark(SELECTED, 20, this.size, color);
+    this.#hovered = new Mark(HOVERED, 10, this.size, color);
+    this.#ghost = new Mark(COMING, 30, this.size, color);
+    this.group.add(this.#hovered.group, this.#selected.group, this.#ghost.group);
+  }
 
   get materials(): readonly Material[] { return [...this.#selected.materials, ...this.#hovered.materials, ...this.#ghost.materials]; }
 

@@ -39,7 +39,7 @@ async function atOnce(browser,url,errors){
   try{
     assert.equal(await p.getByRole('button',{name:/^(Apply|Cancel)/}).count(),0);
     // A drop is a step. Undo works right after it, with the keys of every system, and a reload at once shows what was there.
-    await drag([3850,1500],[4150,1500],async()=>{assert.match(await hint(),/^Bedroom 1 \+/);assert.equal(await at('saved').textContent(),'Editing…');for(const id of ['new','files','take-out','plan-options','project','undo'])assert.ok(await at(id).isEnabled(),id);});
+    await drag([3850,1500],[4150,1500],async()=>{assert.match(await hint(),/^Bedroom 1 \+/);assert.equal(await at('saved').textContent(),'Editing…');for(const id of ['new','compare-with','files','take-out','plan-options','project','undo'])assert.ok(await at(id).isEnabled(),id);});
     await saved();assert.equal(await moved(),4150);assert.match(await hint(),/^Bedroom 1 \+.* · Undo takes it back$/);
     await p.keyboard.press('Control+z');await saved();assert.equal(await moved(),3850);assert.match(await hint(),/^Undone · Bedroom 1 \+/);
     await p.keyboard.press('Control+y');await saved();assert.equal(await moved(),4150);await p.keyboard.press('Meta+z');await saved();assert.equal(await moved(),3850);

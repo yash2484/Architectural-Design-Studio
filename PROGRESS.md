@@ -1,8 +1,66 @@
 # Project progress
 
-**Now:** Switches and sockets are built on `feat/sockets`: the tool in Plan, plates in 3D, working switches in a walk, and pages for the electrician. The independent reviewer failed it twice and passed `69d7941` on the third look. PR 19 is ready to merge.
-**Next:** Merge PR 19. Fix what the first testers find. Then two versions side by side, and walls from a floor plan picture. [Directions](design/DIRECTIONS.md) has the research.
-**Waiting on you:** Your yes to merge PR 19. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Now:** Compare is in the header and New plan in the menu beside the plan's name, as Yash chose. The first independent review of PR 20 failed it for one fault, which is fixed. A second review comes next, and it is not live.
+**Next:** The apartment street in the real app, with a check that measures its speed and without the three speed fixes. Yash wants to see the numbers first. Then walls from a floor plan picture.
+**Waiting on you:** Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+
+## 2027-01-02 — Outside, second trial
+
+Yash found that the flat floated, that the garden house looked bad, and asked for a much better street. This is a trial outside the repository, in `C:\dev\outside-trial`. Nothing in the app changed.
+
+- **The flat's building:** three floors below and two above with the same windows, a landing with a railing and lamps at the front door, and the floors below in 3D. It is made for the Banyan plan only and does not follow edits.
+- **The street:** made in Blender 5.2 and shipped as twelve pictures, 2.7 MB for day and evening together. Trees, lamps, shrubs and skies are from Poly Haven (CC0). Haze and glow are added to the finished pictures; it is not true volumetric light.
+- **Frame time in a walk,** three runs each at 1440 × 900 on this laptop, evening, living room: half of the frames took at most 6 to 11 ms as now and 6 to 13 ms with the street. The slowest 5% began at 8 to 13 ms as now and at 16 ms with the street.
+- **Not checked:** phones, Safari, Firefox, and the memory that the pictures take.
+- **Houses:** ten references with their authors and licences were shown. No exterior is built until Yash chooses.
+
+## 2027-01-01 — Two plans side by side
+
+Yash approved the laptop mockup, scene 1 of `design/mockups/two-versions-and-words.html`. On 2027-01-02 he chose the place of its button: **Compare** in the header, and **New plan** in the menu beside the plan's name. After that change `npm run check` (813 unit tests, 6 speed limits) and `npm run journeys` for `in-plan`, `in-3d` and `in-walk` passed on this laptop.
+
+**Built:**
+
+- Two plans of one project in two panes, in Plan and in 3D, with one scale and one camera for both. **Work on this one** opens a plan in the editor.
+- Floor area per room with the difference, and a numbered list of what is different. Dashed graphite marks where something was and cobalt where it is. In 3D a chosen line is outlined in both homes instead.
+- `packages/compare` works out the differences and knows nothing of the browser. It also decides whether two plans are one home that was changed. For two different homes there is no list, and rooms are only matched by a name or purpose that exists once in both.
+- 3D uses one graphics context for both homes, and they share their surfaces. Leaving 3D or Compare gives everything back.
+
+**Checks by the author,** on this laptop in Chromium 145:
+
+- `npm run check` passed: 813 unit tests, the 6 speed limits, lint, types and build.
+- All 24 journey parts passed on the final code, one after another. They ran with `node benchmarks/workspace.cjs` against a server on port 5600, because port 5400, which `npm run journeys` uses, was reserved for Yash. `npm run journeys` itself was not run.
+- The new parts are `compare` and `compare3d`. With a camera that moves only one pane, both fail. At first `compare3d` passed with that fault, because the walls in the way go down in both homes. It now also turns two equal plans and compares their pictures.
+- One unit test, for furniture faces in the scene, took 15 minutes in one full run while the laptop was slow, and 17 seconds alone. The code before this branch also took 17 seconds.
+
+**Run again by the orchestrator** on `be55fe9`: `npm run check` passed with 813 unit tests and the 6 speed limits, and `npm run journeys` passed for `in-plan`, `in-3d` and `in-walk` on port 5400 and up. This is not the independent review.
+
+**3D against the normal view,** at 1440 × 900 on Intel Iris Xe, Willow beside a changed Willow:
+
+| | One home | Two homes |
+| --- | --- | --- |
+| Time between frames, p50 and p95 | 16.7 and 16.8 ms | 16.7 and 16.7 ms |
+| Frame when the script waits for the graphics card, p50 and p95 | 10.2 and 15.6 ms | 16.1 and 23.3 ms |
+| Textures and buffers | 31.5 and 2.3 MB | 36.4 and 4.5 MB |
+
+On the same laptop under load, the pair took up to 33.3 ms between frames at p95. If 3D was open in the editor, its memory stays in use beside that of the pair. Opening and closing Compare 40 times left nothing behind on the graphics card.
+
+**Independent review of `0fadb61`: FAIL.** A non-author Opus 5.6 reviewer ran all checks and journeys, 1,943 single edits and about 18,200 combined ones, and drove the build from 360 to 1920 px. Six of seven criteria passed. Its findings, and what was done:
+
+1. *Blocking.* A second click on **Compare** while its code was loading opened two windows on top of each other, and Compare opened over a **New plan** window. Now it opens once, and never over another window.
+2. After **Work on this one** in 3D, for somebody who came from Plan, the keyboard focus was on nothing. Now it is on the 3D view.
+3. An unused type is gone, and the rule for an earlier Willow is in one place.
+
+The `compare` journey covers the first and `compare3d` the second. On the reviewed build, `compare` fails.
+
+**Second review, of `f4084d9`: no verdict.** It ended when the laptop went to sleep. Before that, the reviewer saw the new step in `compare` fail with the page slowed fourfold, and once without that. The step held the code back for half a second and expected another window to be open by then. The code now waits for that window. The step passes at normal speed and slowed fourfold, and it fails on a build without the fix for two windows. The app itself did not change.
+
+**Known limits:** A number can lie over the name or area of a room when a change is in the middle of it. In 3D there are no numbers in the picture. A long list starts without marks. Some furniture of a heavily edited home can be listed as removed and new instead of moved.
+
+**Not checked:** Safari, Firefox, a real phone, a screen reader, and a review by someone who did not write it.
+
+## 2027-01-01 — PR 19 is live
+
+PR 19 was merged as `4c9de91` after Yash's yes. All 8 checks had passed on its last commit. The live site serves the same 14 files as a local build of `main`. The sockets and saving journeys and the walk's chapter for switches passed against the live site in Chromium 145. GitHub's own run on `main` had not finished when this was written. Safari, Firefox, real phones and a screen reader were not tested.
 
 ## 2026-12-31 — Switches and sockets
 

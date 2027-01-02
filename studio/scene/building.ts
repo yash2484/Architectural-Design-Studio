@@ -727,12 +727,13 @@ export class Building {
  */
 export class BuildingModel {
   readonly root = new Group();
-  readonly #surfaces = createSurfaces();
+  readonly #surfaces: ReturnType<typeof createSurfaces>;
+  readonly #borrowed: boolean;
   // An item can stand a quarter millimetre in front of a wall it overlaps, less than the depth buffer resolves from afar.
   // The offset keeps the item, and its warning, in front. A slope factor would pull edge-on legs and doors through thin tops.
   readonly #finishes = createFinishes({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
   /** Draws the furniture of the building. Add its meshes to the scene next to `root`, which only answers rays. */
-  readonly furnishings = new Furnishings(this.#finishes, this.#surfaces, this.#surfaces.surfaces.contact);
+  readonly furnishings: Furnishings;
   /** Which switches were pressed. It outlasts every plan. */
   readonly switches = new Switches();
   /** Draws everything else of the building in the same way. */
@@ -744,7 +745,11 @@ export class BuildingModel {
   #inside = false;
   #chosen = "";
 
-  constructor() {
+  /** Two homes in one picture can have the same surfaces, whose patterns take most of the memory. The model that `lender` is has to go last. */
+  constructor(lender?: BuildingModel) {
+    this.#borrowed = !!lender;
+    this.#surfaces = lender ? lender.#surfaces : createSurfaces();
+    this.furnishings = new Furnishings(this.#finishes, this.#surfaces, this.#surfaces.surfaces.contact);
     this.root.name = "plan";
     // It answers rays, which ignore this. `shell` and `furnishings` draw it.
     this.root.visible = false;
@@ -845,6 +850,6 @@ export class BuildingModel {
     this.#plan = this.#view = undefined;
     this.furnishings.dispose();
     this.shell.dispose();
-    for (const material of this.materials) material.dispose();
+    for (const material of this.#borrowed ? [...Object.values(this.#finishes), ...this.furnishings.materials] : this.materials) material.dispose();
   }
 }
