@@ -1,5 +1,5 @@
 import {
-  type Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, CubeTexture, DoubleSide, Group, LinearMipmapLinearFilter, Mesh, NoColorSpace, RepeatWrapping, ShaderMaterial,
+  type Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, CubeTexture, DataTexture, DoubleSide, Group, LinearMipmapLinearFilter, Mesh, NoColorSpace, RepeatWrapping, ShaderMaterial,
   SRGBColorSpace, type Texture, TextureLoader, Vector2, Vector3, Vector4,
 } from "three";
 import type { Surround } from "../../packages/plan/apartment.ts";
@@ -25,6 +25,17 @@ const LOOKS: Readonly<Record<Part, { readonly tint: number; readonly bright?: nu
   trim: { tint: 0xd6ccb8, bright: 1.3 }, band: { tint: 0xbfb6a5, bright: 1.3 }, ceiling: { tint: 0xe2ddd2 }, iron: { tint: 0x0c0e10 }, wood: { tint: 0x6b4a2c }, door: { tint: 0x203a35 }, mat: { tint: 0x4a3b2e },
   lamp: { tint: 0xffffff }, pane: { tint: 0xffffff },
 };
+
+/** The patterns of the building, each with its colour on average, which the walls have until their picture is there. */
+const PLAIN = { brick: [186, 171, 152], stone: [132, 121, 106], paving: [198, 191, 173] } as const;
+/** A normal that points straight out of the wall. */
+const FLAT = [128, 128, 255] as const;
+function plain([red, green, blue]: readonly [number, number, number], colour: boolean) {
+  const texture = new DataTexture(new Uint8Array([red, green, blue, 255]), 1, 1);
+  texture.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 /** Eight windows of other people, four by two: curtains, blinds and what one guesses of a room behind them. At night some have their lights on. */
 function windows(lit: boolean) {
@@ -86,7 +97,7 @@ class Tower {
       defines: { STOREY: STOREY.toFixed(2), STREET: STREET.toFixed(2), ...(this.#whole ? {} : { PALE: "" }), ...(skin ? { PATTERN: "" } : {}), ...(part === "pane" ? { PANE: "" } : part === "lamp" ? { LAMP: "" } : {}) },
       uniforms: {
         ...this.#uniforms, uTint: { value: new Color(tint).multiplyScalar(bright) }, uSize: { value: size },
-        uMap: { value: part === "pane" ? panes.day : skin?.colour ?? null }, uRelief: { value: part === "pane" ? panes.evening : skin?.relief ?? null },
+        uMap: part === "pane" ? { value: panes.day } : skin?.colour ?? { value: null }, uRelief: part === "pane" ? { value: panes.evening } : skin?.relief ?? { value: null },
       },
     });
     this.#materials.set(part, look);
@@ -127,7 +138,8 @@ class Tower {
 }
 
 interface Surfaces {
-  readonly all: ReadonlyMap<string, { readonly colour: Texture; readonly relief: Texture }>;
+  /** All materials with a pattern share its picture, so that they change together when it arrives. */
+  readonly all: ReadonlyMap<string, { readonly colour: { value: Texture }; readonly relief: { value: Texture } }>;
   readonly panes: Readonly<Record<Hour, Texture>>;
 }
 
@@ -144,7 +156,7 @@ export class Street {
   #shown: { near?: string; below?: string } = {};
   #gone = false;
   readonly #pictures = new Map<Hour, CubeTexture>();
-  readonly #asked = new Set<Hour>();
+  readonly #asked = new Set<string>();
   readonly #place = { uBoxLow: { value: new Vector3() }, uBoxHigh: { value: new Vector3() }, uTaken: { value: new Vector3() } };
   readonly #views = new Map<Hour, ShaderMaterial>();
   readonly #loaded: () => void;
@@ -152,28 +164,35 @@ export class Street {
   /** `loaded` runs whenever a picture has arrived that the next frame can show. */
   constructor(loaded: () => void) { this.#loaded = loaded; }
 
+  /** What the building is made of. Pictures that are missing are asked for, also those that failed before. */
   #load(): Surfaces {
-    if (this.#surfaces) return this.#surfaces;
-    const loader = new TextureLoader(), pattern = (name: string, colour: boolean) => {
-      const texture = loader.load(file(name), () => { if (!this.#gone) this.#loaded(); });
-      texture.wrapS = texture.wrapT = RepeatWrapping;
-      texture.anisotropy = 8;
-      texture.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
-      return texture;
-    };
-    this.#surfaces = {
-      all: new Map(["brick", "stone", "paving"].map(name => [name, { colour: pattern(`${name}-albedo`, true), relief: pattern(`${name}-normal`, false) }])),
+    this.#surfaces ??= {
+      all: new Map(Object.entries(PLAIN).map(([name, colour]) => [name, { colour: { value: plain(colour, true) }, relief: { value: plain(FLAT, false) } }])),
       panes: { day: windows(false), evening: windows(true) },
     };
+    const loader = new TextureLoader(), want = (name: string, slot: { value: Texture }, colour: boolean) => {
+      if (this.#asked.has(name)) return;
+      this.#asked.add(name);
+      loader.load(file(name), texture => {
+        if (this.#gone) { texture.dispose(); return; }
+        texture.wrapS = texture.wrapT = RepeatWrapping;
+        texture.anisotropy = 8;
+        texture.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
+        slot.value.dispose();
+        slot.value = texture;
+        this.#loaded();
+      }, undefined, () => this.#asked.delete(name));
+    };
+    for (const [name, { colour, relief }] of this.#surfaces.all) { want(`${name}-albedo`, colour, true); want(`${name}-normal`, relief, false); }
     return this.#surfaces;
   }
 
   /** Builds the one that is about to be seen, unless it stands already. `home` is the space the home takes up, and `floor` the height of its floor, both in metres. */
   show(which: "near" | "below", surround: Surround, home: Box3, floor: number) {
-    const key = JSON.stringify(surround), tower = this[which];
+    const key = JSON.stringify(surround), tower = this[which], surfaces = this.#load();
     if (this.#shown[which] !== key) {
       this.#shown[which] = key;
-      tower.show(surround, this.#load());
+      tower.show(surround, surfaces);
     }
     tower.group.position.y = floor;
     const { uBoxLow, uBoxHigh, uTaken } = this.#place;
@@ -227,7 +246,7 @@ export class Street {
     this.below.free();
     for (const material of this.#views.values()) material.dispose();
     for (const texture of this.#pictures.values()) texture.dispose();
-    for (const { colour, relief } of this.#surfaces?.all.values() ?? []) { colour.dispose(); relief.dispose(); }
+    for (const { colour, relief } of this.#surfaces?.all.values() ?? []) { colour.value.dispose(); relief.value.dispose(); }
     for (const texture of Object.values(this.#surfaces?.panes ?? {})) texture.dispose();
   }
 

@@ -1,10 +1,12 @@
 // An apartment in its building: the choice under Properties, the floors below in 3D, and the street in a walk. Where the walls, the landing and the railing go is in tests/apartment.test.ts.
 const assert=require('node:assert/strict');
-const {open,alike}=require('./scene.cjs'),{sheet}=require('./visitor.cjs'),{difference}=require('./pictures.cjs');
+const {open,alike}=require('./scene.cjs'),{sheet}=require('./visitor.cjs'),{difference,pixels}=require('./pictures.cjs');
 
 module.exports=async(browser,url)=>{
   await Promise.all([{viewport:{width:1280,height:800},reducedMotion:'reduce'},{viewport:{width:390,height:844},reducedMotion:'reduce',hasTouch:true}].map(options=>one(browser,url,options)));
 };
+/** How much of a picture is black or nearly. */
+const dark=picture=>{const {width,height,channels,data}=pixels(picture);let count=0;for(let i=0;i<data.length;i+=channels)if(data[i]+data[i+1]+data[i+2]<36)count++;return count/(width*height);};
 async function one(browser,url,options){
   let seen=0;const errors=[],it=await open(browser,url,'willow',options,errors),{p,at,push,exact,context}=it,narrow=options.viewport.width<900;
   const canvas=p.locator('#scene canvas'),still=()=>p.evaluate(()=>window.rest(200)),shot=()=>canvas.screenshot({style:'#walk-bar,#walk-map,#zoom,#touch-guide,#walk-stick{visibility:hidden!important}'});
@@ -27,6 +29,9 @@ async function one(browser,url,options){
     await push('model');await canvas.waitFor();await still();const house=await shot();
     await walk();const plain=await outside();assert.deepEqual(asked,[],'a house loads no street');await leave();
 
+    // The pictures of bricks, stone and paving do not arrive until later.
+    await p.route(/\/(brick|stone|paving)-/,route=>route.abort());
+
     // One click makes it an apartment. It is saved with the plan, and one Undo takes it back.
     await sheet(p);const label=p.locator('label',{has:home('An apartment')});
     if(narrow){const box=await label.boundingBox();assert.ok(box.height>=44,`the choice is ${box.height} high`);}
@@ -39,8 +44,11 @@ async function one(browser,url,options){
     await push('undo');await still();alike(again,await shot(),'a house after a second Undo');await push('redo');await still();alike(second,await shot(),'an apartment after a second Redo');assert.deepEqual(asked,[],'the street waits for a walk');const chosen=await exact();
 
     // Without its pictures the walk goes on under a plain sky, and the next one has the street.
-    await p.route(/\/day-[np][xyz]/,route=>route.abort());await walk();const bare=await outside();await p.waitForTimeout(500);await leave();
-    await p.unroute(/\/day-[np][xyz]/);asked.length=0;await walk();await arrived('day');const street=await outside();
+    await p.route(/\/day-[np][xyz]/,route=>route.abort());await walk();
+    await at('walk-room').selectOption({label:'Outside'});await still();const unbuilt=await shot(),black=dark(unbuilt);assert.ok(black<0.05,`without their pictures ${Math.round(black*100)}% of the walls are black`);
+    const bare=await outside();await p.waitForTimeout(500);await leave();
+    await p.unroute(/\/day-[np][xyz]/);await p.unroute(/\/(brick|stone|paving)-/);asked.length=0;await walk();await arrived('day');
+    await at('walk-room').selectOption({label:'Outside'});await still();differs(unbuilt,await shot(),'the bricks are asked for again');const street=await outside();
     differs(bare,street,'the street');differs(plain,street,'the landing');assert.equal(count('evening'),0,'the evening waits until somebody asks for it');
 
     // Nobody walks off the landing: whoever keeps walking at the street ends up at the railing or in a corner, and stays there.

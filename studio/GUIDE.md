@@ -112,7 +112,7 @@ Walls, windows, open doors and furniture stop you, and you go around the end of 
 
 Under **Properties**, **Drawing** has the choice **This home is**. Banyan is an apartment, and every other home starts as a house on plain ground.
 
-An apartment stands on the third floor of a building with the outline and the windows of your plan, and the building follows when you change a wall. In 3D you see the floors below it. In a walk there are two more floors above, houses across the street and, at the front door, a landing with a railing that stops you. Other doors to the outside get a balcony. Press **Evening** and the lamps on the landing and in the street are on. The street is the same for every home. Its pictures load when you start a walk, so on a slow connection you see a plain sky first. The choice is part of the plan and can be undone.
+An apartment stands on the third floor of a building with the outline and the windows of your plan, and the building follows when you change a wall. In 3D you see the floors below it. In a walk there are two more floors above, houses across the street and, at the front door, a landing with a railing that stops you. Another door to the outside gets a balcony if there are at least 70 cm of room in front of it, and two doors close to each other share one. Press **Evening** and the lamps on the landing and in the street are on. The street is the same for every home. Its pictures load when you start a walk, so on a slow connection you first see a plain sky and walls without bricks. The choice is part of the plan and can be undone.
 
 ## Print and export
 

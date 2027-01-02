@@ -1,8 +1,8 @@
 # Project progress
 
-**Now:** The building and the street around an apartment are in the app, with a check that measures their speed. They wait for their independent review. Compare is in PR 20, whose second review is running. Neither is live.
+**Now:** The building and the street around an apartment are in the app, with a check that measures their speed. The first independent review of PR 21 failed it for four faults, which are fixed, and a second one comes next. Compare is in PR 20, which passed its second review and its checks. Neither is live.
 **Next:** Yash decides about two freezes, with the numbers below. Then changes in words, and walls from a floor plan picture.
-**Waiting on you:** Whether to fix the freeze at the first evening, at the first walk, both or neither. Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Waiting on you:** A yes to merge PR 20. Whether to fix the freeze at the first evening, at the first walk, both or neither. Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
 ## 2027-01-02 — The apartment and its street in the app
 
@@ -32,6 +32,17 @@ Yash approved the street of the second trial for the app, for any flat, and aske
 | Pictures of the street on the graphics card, calculated | 0 MB | 134 MB for the day, 268 MB with the evening |
 
 The freeze at the start of a walk does not come from the street, because a house has it too.
+
+**Independent review of `5670a5b`: FAIL.** A non-author Opus 5.6 reviewer ran the checks and three journeys, 397 homes it generated and 15 odd ones in the app. The choice, houses as before and the looks passed. Its blocking findings, and what was done:
+
+- People walked through the railings of two balconies that touched. Decks that meet are one floor now, without a railing between them.
+- With two outside doors close together, the second one opened half onto nothing. Each door gets its whole balcony, and what two doors need is shared.
+- The stairs could fill a recess right up to a window, which then showed only bricks. They keep 2.5 m away, as the stair tower did already.
+- When a picture of the bricks did not arrive, the walls stayed black until a reload. They have a plain colour until it is there, and the next walk asks again.
+
+The tests had missed this, because every room in them had one size and no opening was near a corner. Both vary now, and seven of the 13 tests fail on the reviewed code. They also passed once on 3,000 homes instead of 300. The journey `apartment` covers the black walls and fails on the reviewed code.
+
+**Left as they are:** The trim of the front door is dark in the evening, like a door frame. Cladding at an inner corner can cover up to 15 cm of a window that is that close to it. If parts of a home connect only over the ground outside, one cannot walk between them in an apartment, but the list of rooms still goes there.
 
 **Not checked:** phones, Safari, Firefox, a weaker laptop, the laptop on battery, and whether the steps in `design/street` work for somebody else. Compare does not show the building in 3D.
 
@@ -82,6 +93,8 @@ On the same laptop under load, the pair took up to 33.3 ms between frames at p95
 3. An unused type is gone, and the rule for an earlier Willow is in one place.
 
 The `compare` journey covers the first and `compare3d` the second. On the reviewed build, `compare` fails.
+
+**Third run, on `d0af6f6`: PASS,** by the reviewer of the run below, without blocking findings. The new step passed 34 of 34 times, also slowed down to a twentieth, and failed 4 of 4 times on a build with the fault. One remark is left as it is: a menu that is opened while Compare still loads closes when Compare opens.
 
 **Second review, of `f4084d9`: no verdict.** It ended when the laptop went to sleep. Before that, the reviewer saw the new step in `compare` fail with the page slowed fourfold, and once without that. The step held the code back for half a second and expected another window to be open by then. The code now waits for that window. The step passes at normal speed and slowed fourfold, and it fails on a build without the fix for two windows. The app itself did not change.
 

@@ -13,17 +13,20 @@ import { apartmentParts, type Faces } from "../studio/scene/apartment.ts";
 
 /** The same homes in every run. */
 function dice(seed: number) { let now = seed; return () => { now = (now * 48271) % 2147483647; return now / 2147483647; }; }
-/** A home of square rooms on a grid, some of them left out, with doors and windows on some of its walls. It can have courtyards, wings, parts that only touch at a corner, and several outside doors. */
+/** A home of rooms on a grid whose columns and rows differ in size, some of them left out, with doors and windows on some of its walls. It can have courtyards, wings, parts that only touch at a corner, and several outside doors. */
 function shaped(seed: number): Plan | undefined {
-  const roll = dice(seed * 7919 + 1), size = 2 + Math.floor(roll() * 3), room = 2400 + 200 * Math.floor(roll() * 8), taken = new Set<string>(), walls: Wall[] = [], openings: Opening[] = [];
+  const roll = dice(seed * 7919 + 1), size = 2 + Math.floor(roll() * 3), lines = () => Array.from({ length: size }).reduce<number[]>(all => [...all, all.at(-1) as number + 1500 + 100 * Math.floor(roll() * 25)], [0]), xs = lines(), ys = lines(), taken = new Set<string>(), walls: Wall[] = [], openings: Opening[] = [];
   for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) if (roll() < 0.62) taken.add(`${i} ${j}`);
   const at = (i: number, j: number) => taken.has(`${i} ${j}`);
   const add = (i: number, j: number, across: boolean) => {
-    const start = { x: i * room, y: j * room }, end = across ? { x: start.x + room, y: start.y } : { x: start.x, y: start.y + room }, one = at(i, j), other = across ? at(i, j - 1) : at(i - 1, j);
+    const start = { x: xs[i] as number, y: ys[j] as number }, end = across ? { x: xs[i + 1] as number, y: start.y } : { x: start.x, y: ys[j + 1] as number }, long = Math.max(end.x - start.x, end.y - start.y), one = at(i, j), other = across ? at(i, j - 1) : at(i - 1, j);
     if (!one && !other) return;
     const id = `${across ? "h" : "v"}${i}.${j}`, outer = one !== other, pick = roll();
     walls.push({ id, start, end, thickness: outer ? 200 : 100 });
-    if (pick < (outer ? 0.55 : 0.9)) openings.push({ id: `o-${id}`, host: id, kind: outer ? (pick < 0.12 ? "door" : pick < 0.16 ? "passage" : "window") : "door", offset: 500 + Math.floor(roll() * 400), width: 900 });
+    // Many openings stand close to a corner, and some walls have two.
+    const offset = 150 + 50 * Math.floor(roll() * 8), second = offset + 900 + 50 * (1 + Math.floor(roll() * 28)), kind = (pick: number): Opening["kind"] => outer ? (pick < 0.16 ? "door" : pick < 0.2 ? "passage" : "window") : "door";
+    if (pick < (outer ? 0.6 : 0.9)) openings.push({ id: `o-${id}`, host: id, kind: kind(pick), offset, width: 900 });
+    if (outer && pick < 0.3 && second + 1050 <= long) openings.push({ id: `p-${id}`, host: id, kind: kind(roll() / 2), offset: second, width: 900 });
   };
   for (let i = 0; i <= size; i++) for (let j = 0; j <= size; j++) { if (i < size) add(i, j, true); if (j < size) add(i, j, false); }
   const plan: Plan = { revision: 0, level: { id: "level", elevation: 0 }, home: "apartment", walls, openings, rooms: [], items: [] };
@@ -114,15 +117,22 @@ test("the home, its stairs and its decks never share a place, and every open sid
         const flat = out.x === 0, line = flat ? from.y : from.x, near = flat ? (out.y < 0 ? y + h : y) : out.x < 0 ? x + w : x, [lo, hi] = flat ? [x, x + w] : [y, y + h], [a, b] = flat ? [from.x, to.x] : [from.y, to.y];
         return line === near ? sum + Math.max(0, Math.min(hi as number, Math.max(a, b)) - Math.max(lo as number, Math.min(a, b))) : sum;
       }, 0);
-      assert.equal(rails.reduce((sum, rail) => sum + long(rail), 0) + wall, 2 * (w + h), `${name} ${[x, y, w, h]}`);
+      // Or another deck, and then one walks on to it.
+      const next = decks.reduce((sum, { box: [a, b, c, d] }) => sum + (a + c === x || a === x + w ? Math.max(0, Math.min(y + h, b + d) - Math.max(y, b)) : b + d === y || b === y + h ? Math.max(0, Math.min(x + w, a + c) - Math.max(x, a)) : 0), 0);
+      assert.equal(rails.reduce((sum, rail) => sum + long(rail), 0) + wall + next, 2 * (w + h), `${name} ${[x, y, w, h]}`);
     }
   }
 });
 
 test("nobody can walk off the landing or a balcony, or out of any door into the air", () => {
   const half = BODY_MM.width / 2;
+  /** Whoever stands on a deck keeps half a body away from every railing of it. */
+  const aired = (decks: Surround["decks"], p: Point) => decks.every(({ rails }) => rails.every(({ from, to, out }) => {
+    const along = out.x ? p.y : p.x, [a, b] = out.x ? [from.y, to.y] : [from.x, to.x], off = (p.x - from.x) * out.x + (p.y - from.y) * out.y;
+    return along < Math.min(a, b) || along > Math.max(a, b) || off > 1 || off < 1 - half;
+  }));
   for (const [name, plan, view, { decks }] of cases) {
-    const floor = walkable(plan, view), solid = [...view.solids.values()].flat(), held = (p: Point) => decks.some(({ box }) => inside(box, p, half - 1)) || view.faces.some(({ outline }) => contains(outline, p)) || [...view.cuts.values(), ...solid].some(box => inside(box, p, -1)) || decks.some(({ box }) => inside(box, p));
+    const floor = walkable(plan, view), solid = [...view.solids.values()].flat(), held = (p: Point) => view.faces.some(({ outline }) => contains(outline, p)) || [...view.cuts.values(), ...solid].some(box => inside(box, p, -1)) || decks.some(({ box }) => inside(box, p, -1)) && aired(decks, p);
     for (const { at, out, off } of outward(plan, view)) {
       const way = { x: out.x * 9000, y: out.y * 9000 }, before = { x: at.x - out.x * (off + 300), y: at.y - out.y * (off + 300) };
       const there = floor.step(before, way);
@@ -130,6 +140,64 @@ test("nobody can walk off the landing or a balcony, or out of any door into the 
       for (const side of [{ x: out.y * 30000, y: out.x * 30000 }, { x: -out.y * 30000, y: -out.x * 30000 }]) { const end = floor.step(there, side); assert.ok(held(end), `${name} goes on to ${end.x}, ${end.y}`); }
     }
   }
+});
+
+/** A home with these corners and openings, each by its wall, its distance from the start of the wall and its width. */
+function drawn(corners: readonly (readonly [number, number])[], inner: readonly (readonly [number, number, number, number])[], openings: readonly (readonly [wall: number, kind: Opening["kind"], offset: number, width: number])[]): Plan {
+  const at = corners.map(([x, y]) => ({ x, y })), walls = [...at.map((start, i): Wall => ({ id: `w${i}`, start, end: at[(i + 1) % at.length] as Point, thickness: 200 })), ...inner.map(([a, b, c, d], i): Wall => ({ id: `w${at.length + i}`, start: { x: a, y: b }, end: { x: c, y: d }, thickness: 100 }))];
+  return { revision: 0, level: { id: "level", elevation: 0 }, home: "apartment", walls, openings: openings.map(([wall, kind, offset, width], i): Opening => ({ id: `o${i}`, host: `w${wall}`, kind, offset, width })), rooms: [], items: [] };
+}
+const around = (plan: Plan) => { const view = analyze(plan); return { view, ...surroundOf(plan, view) as Surround }; };
+
+test("nobody walks through a railing", () => {
+  const half = BODY_MM.width / 2;
+  let crossed = 0;
+  for (const [name, plan, view, { decks }] of cases) {
+    const floor = walkable(plan, view);
+    for (const { rails } of decks) for (const { from, to, out } of rails) for (const part of [0.1, 0.5, 0.9]) {
+      const p = { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }, start = { x: p.x - out.x * (half + 60), y: p.y - out.y * (half + 60) }, here = floor.step(start, { x: 0, y: 0 });
+      // Nobody can stand there, for instance in the corner beside a wall.
+      if (Math.abs(here.x - start.x) + Math.abs(here.y - start.y) > 1) continue;
+      const end = floor.step(start, { x: out.x * 3000, y: out.y * 3000 });
+      crossed++;
+      assert.ok((end.x - p.x) * out.x + (end.y - p.y) * out.y < 0, `${name}: through the railing at ${p.x}, ${p.y}`);
+    }
+  }
+  assert.ok(crossed > 1000, `${crossed} places`);
+});
+
+test("an outside door stands on a deck with its whole width, or on none", () => {
+  for (const [name, plan, view, { decks }] of cases) for (const { id, kind, out, at, off, width } of outward(plan, view)) if (kind !== "window") {
+    const held = Array.from({ length: 31 }, (_, i) => { const along = (i / 30 - 0.5) * (width - 4), p = { x: at.x + out.x * (off + 5) + Math.abs(out.y) * along, y: at.y + out.y * (off + 5) + Math.abs(out.x) * along }; return decks.some(({ box: [x, y, w, h] }) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h); });
+    assert.ok(held.every(one => one === held[0]), `${name}: ${id} is half in the air`);
+  }
+});
+
+test("the stairs keep away from the front of every window and door", () => {
+  let near = 0;
+  for (const [name, plan, view, { core }] of cases) for (const { id, out, at, off, width } of outward(plan, view)) {
+    const reach = 2500, x = at.x + out.x * off, y = at.y + out.y * off, zone: Box = out.x ? [out.x < 0 ? x - reach : x, y - width / 2, reach, width] : [x - width / 2, out.y < 0 ? y - reach : y, width, reach];
+    for (const [a, b, w, h] of core) { near++; assert.ok(a >= zone[0] + zone[2] || zone[0] >= a + w || b >= zone[1] + zone[3] || zone[1] >= b + h, `${name}: ${id} looks at the stairs`); }
+  }
+  assert.ok(near > 500);
+});
+
+test("two doors beside each other share a balcony, whatever lies between them", () => {
+  for (let gap = 150; gap <= 2000; gap += 50) {
+    const plan = drawn([[0, 0], [9000, 0], [9000, 6000], [0, 6000]], gap < 200 ? [] : [[6100 - gap / 2, 0, 6100 - gap / 2, 6000]], [[0, "door", 4000, 900], [2, "door", 2000, 900], [2, "door", 2900 + gap, 900]]), { view, decks } = around(plan);
+    const first = { x: 9000 - 2450, y: 6000 + 600 }, second = { x: 9000 - 2900 - gap - 450, y: 6000 + 600 };
+    const holds = (p: Point) => decks.findIndex(({ box }) => inside(box, p, -1));
+    assert.ok(holds(first) >= 0 && holds(second) >= 0, `${gap}: both doors have a place to stand`);
+    const end = walkable(plan, view).step(first, { x: -(900 + gap), y: 0 }), shared = gap < 1800;
+    assert.equal(Math.abs(end.x - second.x) < 2, shared, `${gap}: ends at ${end.x}`);
+  }
+});
+
+test("a window in a recess looks across it, not at the bricks of the stairs", () => {
+  const plan = drawn([[0, 0], [13000, 0], [13000, 8000], [10000, 8000], [10000, 4000], [4000, 4000], [4000, 8000], [0, 8000]], [[4000, 0, 4000, 4000], [9400, 0, 9400, 4000], [10000, 0, 10000, 4000]], [[6, "door", 1500, 900], [3, "window", 1500, 1200]]), surround = around(plan);
+  const skin = apartmentParts(surround, true).parts.get("skin") as Faces;
+  assert.ok(looks([10, 1.5, 5.9], { x: -1, y: 0 }, skin) >= 2.3);
+  assert.ok(surround.stairs && surround.decks.length === 1);
 });
 
 test("with the front door on any side, the landing runs along that whole side and the stairs stand at its end", () => {

@@ -9,12 +9,12 @@ type View = ReturnType<typeof analyze>;
 const LANDING = 1900, BALCONY = 1400;
 /** Less than this is no place to stand. */
 const NARROW = 700;
-/** What a balcony has beside its door, on both sides. */
+/** What a balcony has beside its door, on both sides. With less than this up to the next one, both are one balcony. */
 const BESIDE = 600;
 /** The stairs stand in a corner that the home leaves free if it is at least this large. Else they get a tower of their own. */
 const STAIRS = { least: 2000, wide: 2600, out: 4200, door: 1000 } as const;
-/** The stairs stay this far away from the front of any window. */
-const SIGHT = 2500;
+/** The stairs stay this far away from the front of any window or outside door, and this far beside it, where the cladding goes. */
+const SIGHT = 2500, MARGIN = 150;
 /** A corner deeper than this belongs to somebody else's windows. */
 const DEEP = 8000;
 
@@ -33,7 +33,7 @@ export interface Edge {
 /** A floor outside the home that people can stand on. */
 export interface Deck {
   readonly box: Box;
-  /** Its open sides, which need a railing. */
+  /** Its open sides, which need a railing. Where it meets another deck one walks on. */
   readonly rails: readonly { readonly from: Point; readonly to: Point; readonly out: Point }[];
   /** The landing at the front door leads to the stairs. Any other deck is a balcony. */
   readonly landing: boolean;
@@ -187,9 +187,20 @@ function build(plan: Plan, view: View): Surround | undefined {
     return Math.min(least, Math.max(0, (face - line) * (out.x + out.y)));
   }, most);
 
+  const level = new Map(plan.walls.map(wall => [wall.id, axis(wall).horizontal]));
   const exits = waysOut(plan, view).map(({ cut, into }) => {
     const out = { x: -into.x, y: -into.y }, flat = into.x === 0, [left, top, right, bottom] = ends(cut);
     return { out, flat, thick: flat ? cut[3] : cut[2], line: out.x < 0 ? left : out.x > 0 ? right : out.y < 0 ? top : bottom, span: (flat ? [left, right] : [top, bottom]) as readonly [number, number] };
+  });
+  /** What lies in front of the openings that lead outside. */
+  const sights = plan.openings.flatMap(({ id, host }): Box[] => {
+    const cut = view.cuts.get(id), flat = level.get(host) === true;
+    if (!cut || clear(cut)) return [];
+    const [left, top, right, bottom] = ends(cut), span = flat ? [left, right] as const : [top, bottom] as const;
+    return [-1, 1].flatMap(by => {
+      const out = flat ? { x: 0, y: by } : { x: by, y: 0 }, line = flat ? (by < 0 ? top : bottom) : by < 0 ? left : right;
+      return clear(placed(line, out, span, [0, 1])) ? [placed(line, out, [span[0] - MARGIN, span[1] + MARGIN], [0, SIGHT])] : [];
+    });
   });
   const decks: { box: Box; landing: boolean }[] = [], core: Box[] = [];
   let stairs: Surround["stairs"], front: Surround["front"];
@@ -200,7 +211,7 @@ function build(plan: Plan, view: View): Surround | undefined {
     front = { at: point(flat, (span[0] + span[1]) / 2, line), out };
     if (deep >= NARROW) {
       // The landing runs along the whole side of the building, or up to what stands in its way.
-      const reach = [...span] as [number, number], cellsAlong = flat ? bare.xs : bare.ys;
+      const reach = [...span] as [number, number], cellsAlong = [...new Set([...flat ? bare.xs : bare.ys, ...sights.flatMap(([x, y, w, h]) => flat ? [x, x + w] : [y, y + h])])].filter(value => value >= far[0] && value <= far[1]).sort((a, b) => a - b);
       let corner: { from: number; to: number; deep: number } | undefined;
       for (const side of [0, 1] as const) {
         const steps = side ? cellsAlong.filter(value => value > span[1]) : cellsAlong.filter(value => value < span[0]).reverse();
@@ -211,7 +222,7 @@ function build(plan: Plan, view: View): Surround | undefined {
           const free = room(line, back, part, DEEP + 1);
           if (free > 0) {
             const behind = placed(line, back, part, [0, free]);
-            if (free > DEEP || cuts.some(({ box: [x, y, w, h] }) => overlaps([x - 1, y - 1, w + 2, h + 2], behind))) break;
+            if (free > DEEP || !clear(behind, sights)) break;
             core.push(behind);
             corner = corner && (corner.to === part[0] || corner.from === part[1]) ? { from: Math.min(corner.from, part[0]), to: Math.max(corner.to, part[1]), deep: Math.min(corner.deep, free) } : { from: part[0], to: part[1], deep: free };
           }
@@ -222,8 +233,7 @@ function build(plan: Plan, view: View): Surround | undefined {
       if (corner && corner.to - corner.from >= STAIRS.least && corner.deep >= STAIRS.least) stairs = { at: point(flat, (corner.from + corner.to) / 2, line), out };
       else {
         // At the end of the landing that is nearer to the front door, if it gets that far.
-        const sides = ([0, 1] as const).filter(side => reach[side] === far[side]).sort((a, b) => Math.abs(reach[a] - span[a]) - Math.abs(reach[b] - span[b])), level = new Map(plan.walls.map(wall => [wall.id, axis(wall).horizontal]));
-        const sights = plan.openings.flatMap(({ id, host }): Box[] => { const box = view.cuts.get(id); if (!box) return []; const [x, y, w, h] = box; return [level.get(host) ? [x, y - SIGHT, w, h + 2 * SIGHT] : [x - SIGHT, y, w + 2 * SIGHT, h]]; });
+        const sides = ([0, 1] as const).filter(side => reach[side] === far[side]).sort((a, b) => Math.abs(reach[a] - span[a]) - Math.abs(reach[b] - span[b]));
         // A tower that would hide a window is only as deep as the landing, or stands at the other end.
         const towers = sides.flatMap(side => [Math.max(STAIRS.out, deep), deep].map(far => {
           const end = reach[side];
@@ -234,23 +244,36 @@ function build(plan: Plan, view: View): Surround | undefined {
       }
     }
   }
-  for (const { out, line, span } of others) {
-    const taken = [...own, ...core, ...decks.map(({ box }) => box)], threshold = placed(line, out, span, [0, 1]);
-    if (decks.some(({ box }) => overlaps(box, threshold))) continue;
-    for (const beside of [BESIDE, 0]) {
-      const wide = [span[0] - beside, span[1] + beside] as const, deep = [BALCONY, NARROW].find(far => clear(placed(line, out, wide, [0, far]), taken));
-      if (!deep) continue;
-      decks.push({ box: placed(line, out, wide, [0, deep]), landing: false });
-      break;
+  const taken = [...own, ...core];
+  /** What is left of a box beside the decks that are there already, in boxes of its own. */
+  const left = (box: Box) => {
+    const there = decks.map(one => one.box).filter(one => overlaps(one, box)), cells = new Cells([box, ...there], []);
+    cells.within(box, (i, j) => cells.set(i, j, HOME));
+    for (const one of there) cells.within(one, (i, j) => cells.set(i, j, EMPTY));
+    return cells.joined(what => what === HOME);
+  };
+  for (const { out, flat, line, span } of others) {
+    // A deck that is there already can hold this door, or only a part of it. The rest gets a balcony that joins it.
+    const threshold = placed(line, out, span, [0, 1]), rest = left(threshold);
+    if (!rest.length) continue;
+    const wide = [span[0] - BESIDE, span[1] + BESIDE] as [number, number];
+    for (const { box } of decks) {
+      if (!overlaps(box, placed(line, out, [wide[0] - BESIDE, wide[1] + BESIDE], [0, 1]))) continue;
+      const [x, y, right, bottom] = ends(box), from = flat ? x : y, to = flat ? right : bottom;
+      if (to < wide[0]) wide[0] = to; else if (from > wide[1]) wide[1] = from;
     }
+    const held = rest.length > 1 || rest[0]?.[flat ? 2 : 3] !== span[1] - span[0], free = room(line, out, span, NARROW);
+    const places = [wide, [span[0] - BESIDE, span[1] + BESIDE] as const, span].flatMap(wide => [BALCONY, NARROW, ...held && free ? [free] : []].map(deep => placed(line, out, wide, [0, deep])));
+    const place = places.find(box => clear(box, taken));
+    if (place) decks.push(...left(place).map(box => ({ box, landing: false })));
   }
 
   // The whole building, with what was added beside the home.
   const cells = new Cells([...walls, ...core, ...decks.map(({ box }) => box)], outlines);
   for (const box of core) cells.within(box, (i, j) => cells.set(i, j, CORE));
   for (const box of own) cells.within(box, (i, j) => cells.set(i, j, HOME));
-  const solid = [...own, ...core];
   const rails = ({ box }: { readonly box: Box }): Deck["rails"] => {
+    const firm = [...taken, ...decks.map(one => one.box)];
     const [left, top, right, bottom] = ends(box), sides = [
       { from: { x: right, y: top }, to: { x: left, y: top }, out: { x: 0, y: -1 } }, { from: { x: left, y: top }, to: { x: left, y: bottom }, out: { x: -1, y: 0 } },
       { from: { x: left, y: bottom }, to: { x: right, y: bottom }, out: { x: 0, y: 1 } }, { from: { x: right, y: bottom }, to: { x: right, y: top }, out: { x: 1, y: 0 } },
@@ -260,7 +283,7 @@ function build(plan: Plan, view: View): Surround | undefined {
       const open: [number, number][] = [], lines = (flat ? cells.xs : cells.ys).filter(value => value >= low && value <= high);
       for (let i = 1; i < lines.length; i++) {
         const part = [lines[i - 1] as number, lines[i] as number] as const, last = open.at(-1);
-        if (!clear(placed(line, out, part, [0, 1]), solid)) continue;
+        if (!clear(placed(line, out, part, [0, 1]), firm)) continue;
         if (last && last[1] === part[0]) last[1] = part[1]; else open.push([...part]);
       }
       return open.map(([from, to]) => a < b ? { from: point(flat, from, line), to: point(flat, to, line), out } : { from: point(flat, to, line), to: point(flat, from, line), out });
