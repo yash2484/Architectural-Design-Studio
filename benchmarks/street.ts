@@ -92,8 +92,11 @@ async function open(browser: Browser, url: string, kind: "house" | "apartment", 
 }
 async function speed(page: Page, kind: string) {
   const street = kind === "apartment";
-  if (street) note(kind, "walk until the street shows, ms", await until(page, "#walk")); else await page.click("#walk");
-  await page.waitForTimeout(1500);
+  const start = await gaps(page, async () => {
+    if (street) note(kind, "walk until the street shows, ms", await until(page, "#walk")); else await page.click("#walk");
+    await page.waitForTimeout(street ? 1500 : 3500);
+  });
+  note(kind, "start of the first walk, longest freeze, ms", start.worst);
   for (const hour of ["day", "evening"]) {
     if (hour === "evening") {
       const first = await gaps(page, async () => { await page.click("#walk-evening"); await page.waitForTimeout(SWITCH); });
