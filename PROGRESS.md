@@ -1,8 +1,8 @@
 # Project progress
 
-**Now:** The building and the street around an apartment are in the app, with a check that measures their speed. The first independent review of PR 21 failed it for four faults, which are fixed, and a second one comes next. Compare is in PR 20, which passed its second review and its checks. Neither is live.
+**Now:** The building and the street around an apartment are in the app, with a check that measures their speed. They are in PR 21. Compare is in PR 20. Both passed their independent review, and neither is live.
 **Next:** Yash decides about two freezes, with the numbers below. Then changes in words, and walls from a floor plan picture.
-**Waiting on you:** A yes to merge PR 20. Whether to fix the freeze at the first evening, at the first walk, both or neither. Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
+**Waiting on you:** A yes to merge PR 20 and then PR 21. Whether to fix the freeze at the first evening, at the first walk, both or neither. Which kind of house the garden home should become, from ten references. Who the studio is for first, a limit for the AI trials, and what the friends reported.
 
 ## 2027-01-02 — The apartment and its street in the app
 
@@ -41,6 +41,8 @@ The freeze at the start of a walk does not come from the street, because a house
 - When a picture of the bricks did not arrive, the walls stayed black until a reload. They have a plain colour until it is there, and the next walk asks again.
 
 The tests had missed this, because every room in them had one size and no opening was near a corner. Both vary now, and seven of the 13 tests fail on the reviewed code. They also passed once on 3,000 homes instead of 300. The journey `apartment` covers the black walls and fails on the reviewed code.
+
+**Second review, of `012ed5c`: PASS,** by the same reviewer, without blocking findings. In 594 homes it generated, no door was half covered, every open side of a deck had a railing and no stairs stood within 2.5 m in front of an opening. Banyan and Willow as apartments gave the same pictures as before the fixes. Its remarks are left as they are: joined balconies in tight recesses can have pieces of 5 to 40 cm (40 of 594 homes), and 10 of 594 homes lost the door to the stairs, because the stairs found no place that is far enough from the windows.
 
 **Left as they are:** The trim of the front door is dark in the evening, like a door frame. Cladding at an inner corner can cover up to 15 cm of a window that is that close to it. If parts of a home connect only over the ground outside, one cannot walk between them in an apartment, but the list of rooms still goes there.
 
